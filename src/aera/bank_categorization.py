@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import Decimal
+import math
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 
@@ -34,6 +35,7 @@ class LineSuggestion:
     confidence: float  # 0.0 .. 1.0
     reason: str
     question: Optional[str] = None
+    source: str = "fallback"  # "llm" or "fallback"
 
 
 @dataclass
@@ -123,28 +125,38 @@ class Categorizer:
             question = None
 
             r = None
+            source = "fallback"
             if llm_results:
                 # Accept either a positional list or a list of {index: ...} records.
                 if isinstance(llm_results, dict):
                     r = llm_results.get(i) or llm_results.get(str(i))
-                else:
+                elif isinstance(llm_results, list):
                     for item in llm_results:
                         if isinstance(item, dict) and item.get("index") == i:
                             r = item
                             break
                     if r is None and i < len(llm_results):
                         r = llm_results[i]
-            if r:
+            if isinstance(r, dict):
                 cand = r.get("account_id")
                 if cand in account_ids:
                     suggested = cand
-                    confidence = float(r.get("confidence", 0.5))
-                    reason = str(r.get("reason", "LLM suggestion"))
+                    source = "llm"
+                    try:
+                        confidence = float(r.get("confidence", 0.5))
+                    except (TypeError, ValueError):
+                        confidence = 0.0
+                    if not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0:
+                        confidence = 0.0
+                        question = "The model gave an invalid confidence; please review this suggestion."
+                    reason = str(r.get("reason", "LLM suggestion"))[:500]
                     q = r.get("question")
-                    if q:
-                        question = str(q)
+                    if q and question is None:
+                        question = str(q)[:500]
                 else:
                     question = f"LLM suggested unknown account {cand!r}; please choose."
+            elif r is not None:
+                question = "The model returned an invalid suggestion; please choose an account."
 
             if suggested is None:
                 # deterministic fallback
@@ -171,14 +183,15 @@ class Categorizer:
                 else:
                     confidence = 0.0
                     reason = "No keyword match"
-                    question = (f"Which account should '{line.description}' ({line.amount}) be posted to?")
+                    if question is None:
+                        question = (f"Which account should '{line.description}' ({line.amount}) be posted to?")
 
             if question is not None and suggested is None:
                 questions.append(question)
 
             suggestions.append(LineSuggestion(
                 index=i, line=line, suggested_account_id=suggested,
-                confidence=confidence, reason=reason, question=question,
+                confidence=confidence, reason=reason, question=question, source=source,
             ))
 
         return CategorizationProposal(lines=suggestions, questions=questions)

@@ -104,6 +104,88 @@ def _loan_payload(loan):
     return loan.to_dict() if hasattr(loan, "to_dict") else dict(loan)
 
 
+def _raw_ai_settings(ws):
+    """The company's saved provider settings, including the provider name, without any key."""
+    from aera.company_records import load_state
+    saved = load_state(CompanyStore(ws.path)).get("ai_settings") or {}
+    if not isinstance(saved, dict):
+        return {}
+    return {key: saved[key] for key in ("provider", "url", "model") if saved.get(key)}
+
+
+def _safe_ai_url(url, llm_client):
+    """A model-server URL safe for display: no user:password part."""
+    text = str(url or "")
+    return llm_client.redact(text) if text else ""
+
+
+def _reject_ai_url_credentials(url):
+    parsed = urlparse(str(url or ""))
+    if parsed.username is not None or parsed.password is not None:
+        raise ApiError(400, "Put credentials in the API key field, not in the server address.")
+
+
+def _public_schedule(record, role):
+    """Redact the external backup folder path for non-admin backup users."""
+    out = dict(record or {})
+    if role != "admin":
+        folder = str(out.get("external_folder", "") or "")
+        out["external_folder"] = ""
+        out["external_folder_configured"] = bool(folder)
+    return out
+
+
+def _public_backups(entries, role):
+    """Backup list safe for display: non-admin backup users see folder names, not server paths."""
+    if role == "admin":
+        return entries
+    out = []
+    for entry in entries or []:
+        row = dict(entry)
+        folder = str(row.get("folder", "") or "")
+        row["folder"] = Path(folder).name if folder else ""
+        row["folder_path_hidden"] = bool(folder)
+        out.append(row)
+    return out
+
+
+def _public_backup_result(result, role):
+    """Keep server folder paths out of a scheduled-backup result for non-admin backup users."""
+    out = dict(result or {})
+    if role != "admin":
+        backup = out.get("backup")
+        if isinstance(backup, dict):
+            folder = str(backup.get("folder", "") or "")
+            out["backup"] = {**backup, "folder": "", "folder_configured": bool(folder)}
+        removed = out.get("removed")
+        if isinstance(removed, list):
+            out["removed"] = [Path(str(item)).name for item in removed]
+    return out
+
+
+def _ai_server_status(ws):
+    from aera import ai_service, llm_client
+    server = _raw_ai_settings(ws)
+    status = dict(ai_service.provider_status(server))
+    credential = {"api_key_set": False, "host": ""}
+    if server.get("url"):
+        try:
+            cred = llm_client.credential_status(server["url"])
+            credential = {"api_key_set": bool(status.get("api_key_set") or cred.get("stored")),
+                          "host": cred.get("host", "")}
+        except Exception:
+            pass
+    status = dict(status, api_key_set=credential["api_key_set"])
+    if status.get("url"):
+        status["url"] = _safe_ai_url(status["url"], llm_client)
+    if status.get("error"):
+        status["error"] = llm_client.redact(status["error"])
+    public = dict(server)
+    if public.get("url"):
+        public["url"] = _safe_ai_url(public["url"], llm_client)
+    return {"settings": public, "status": status, "credential": credential}
+
+
 INDEX_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aera Web</title>
@@ -302,6 +384,7 @@ function drawScreen(){
   const id='f-'+f.name;const v=state.values[f.name]??f.default;
   h+='<div><label for="'+id+'">'+esc(f.label)+'</label>';
   if(f.options){h+='<select id="'+id+'">';for(const o of f.options){h+='<option'+(String(v)===String(o)?' selected':'')+'>'+esc(o)+'</option>';}h+='</select>';}
+  else if(f.type==='file'){h+='<input id="'+id+'" type="file" onchange="readFileField('+hq(f.name)+',this)">';}
   else{h+='<input id="'+id+'" value="'+esc(v)+'">';}
   h+='</div>';
  }
@@ -312,8 +395,12 @@ function drawScreen(){
  if(state.results){h+=screenTable(Object.assign({},state.results,{editable:false,name:'results'}),-1);}
  $('main').innerHTML=h;
 }
+function readFileField(name,input){
+ const f=input.files&&input.files[0];if(!f){state.values[name]='';return;}
+ const r=new FileReader();r.onload=()=>{state.values[name]=String(r.result||'');};r.onerror=()=>{state.values[name]='';toast('Could not read the chosen file.');};r.readAsDataURL(f);
+}
 function keepInputs(){
- for(const f of screenData.fields){const el=$('f-'+f.name);if(el){state.values[f.name]=el.value;}}
+ for(const f of screenData.fields){const el=$('f-'+f.name);if(el&&el.type!=='file'){state.values[f.name]=el.value;}}
  for(const el of document.querySelectorAll('input[data-t]')){screenData.tables[+el.dataset.t].rows[+el.dataset.r][+el.dataset.c]=el.value;}
 }
 function addRow(ti){keepInputs();const t=screenData.tables[ti];t.rows.push(t.columns.map(()=>''));drawScreen();}
@@ -337,6 +424,7 @@ async function screenAction(name){
  try{
   const out=await api('POST','/api/screen',{path:state.path,key:state.screenKey,action:name,values,tables});
   state.message=out.message||'';state.results=out.results||null;
+  for(const f of screenData.fields){if(f.type==='file'){delete state.values[f.name];}}
   if(out.values){Object.assign(state.values,out.values);}
   if(out.file){saveFile(out.file.filename,out.file.content_b64);}
   if(out.tables){for(const t of screenData.tables){if(out.tables[t.name]){t.rows=out.tables[t.name];}}drawScreen();return;}
@@ -349,7 +437,7 @@ function saveFile(name,b64){
  const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
  const url=URL.createObjectURL(new Blob([bytes]));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 }
-const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:itemized','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','s:statereturns','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
+const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','s:checkdesigner','s:positivepay','attachments','s:mileage','s:vehicles']],['Import inbox',['banking','s:rules','s:bankimports','s:statementreview']],['Customers and vendors',['parties','documents','s:itemized','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','s:statereturns','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
 const TOOLBAR=/*TOOLBAR*/[];
 const ICONS=/*ICONS*/{};
 const CHEVRON='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
@@ -511,8 +599,9 @@ async function show(panel){
     '<div class="panel"><h2>Add or edit loan</h2><div class="row"><div><label>Loan id</label><input id="l-id"></div><div><label>Name</label><input id="l-name"></div><div><label>Principal</label><input id="l-principal" inputmode="decimal"></div><div><label>Annual rate (0.05 = 5%)</label><input id="l-rate" inputmode="decimal"></div><div><label>Number of payments</label><input id="l-periods" inputmode="numeric"></div><div><label>Paid</label><select id="l-every">'+LOAN_EVERY.map(x=>'<option value="'+x[0]+'">'+esc(x[1])+'</option>').join('')+'</select></div><div><label>First payment date</label><input id="l-first" type="date"></div></div>'+
     '<p><button class="primary" onclick="saveLoan()">Save loan</button></p><p id="lmsg" class="error"></p></div>';
   }else if(panel==='taxora'){
-   const d=await api('GET','/api/taxora?path='+p);
-   main.innerHTML='<div class="panel"><h2>Taxora export</h2><p class="note">Trial balance, profit and loss, balance sheet, assets and depreciation schedule.</p>'+pretty(d)+'</div>';
+   const d=await api('GET','/api/taxora?path='+p);state.taxora=d;
+   main.innerHTML='<div class="panel"><h2>Taxora export</h2><p class="note">Versioned export with trial balance, transactions, profit and loss, balance sheet, assets, depreciation and source hashes. Download it for Taxora or another preparer.</p><p><button onclick="downloadTaxora()">Download export JSON</button></p>'+pretty(d)+'</div>'+
+    '<div class="panel"><h2>Taxora return package</h2><p class="note">Upload the JSON package returned by Taxora. Financial-book adjustments need your approval and post once through the ledger; tax-only overlays stay outside the financial books. A stale package is refused.</p><div class="row"><div><label for="tr-file">Return package file</label><input id="tr-file" type="file" accept=".json,application/json" onchange="loadJsonFile(this,&quot;tr-json&quot;)"></div></div><div><label for="tr-json">Or paste the return package JSON</label><textarea id="tr-json" rows="5"></textarea></div><p><label><input type="checkbox" id="tr-approved"> I approve posting the financial-book adjustments in this package</label></p><p><button class="primary" onclick="importTaxoraReturn()">Import return package</button></p><p id="tr-msg" role="status"></p></div>';
   }else if(panel==='banking'){
    const [st,accts]=await Promise.all([api('GET','/api/banking?path='+p),api('GET','/api/accounts?path='+p)]);
    const book=st.book;const all=book?book.lines:[];const open=all.filter(l=>l.status==='unmatched'||l.status==='categorised');const view=state.bankView||'open';
@@ -572,13 +661,17 @@ async function show(panel){
     '<div class="panel"><h2>Add attachment</h2><div class="row"><div><label>Transaction id</label><input id="at-tx"></div><div><label>File</label><input id="at-file" type="file"></div></div><p><button class="primary" onclick="addAttachment()">Upload</button></p><p id="atmsg" class="error"></p><p class="note">Saved postings: '+esc((posts.postings||[]).map(x=>x.command_id+' '+x.posted_on+' '+x.description).join(' | '))+'</p></div>';
   }else if(panel==='backups'){
    const sch=await api('GET','/api/backup/schedule?path='+p);
-   main.innerHTML='<div class="panel"><h2>Backup schedule</h2><div class="row"><div><label>External folder</label><input id="b-folder" value="'+esc(sch.external_folder||'')+'"></div><div><label>Keep</label><input id="b-keep" value="'+esc(sch.keep||30)+'"></div><div><label>Interval days</label><input id="b-days" value="'+esc(sch.interval_days||7)+'"></div></div><p><button class="primary" onclick="saveSchedule()">Save schedule</button> <button onclick="runBackup(true)">Back up now</button> <button onclick="runBackup(false)">Run if due</button></p><p class="note">Last backup: '+esc(sch.last_backup||'never')+'</p><p id="bmsg" class="error"></p></div>'+'<div class="panel"><h2>Backup folders and restore</h2><div class="row"><div><label>Backups root folder</label><input id="br-root" value="'+esc(sch.external_folder||'')+'"></div><div><label>Restore to new company file (.aera)</label><input id="br-dest"></div><div><label>Backup folder to restore</label><input id="br-folder"></div></div><p><button onclick="listBackupRoot()">List backups</button> <button onclick="restoreBackup()">Restore to new file</button></p><p id="br-msg" class="error"></p><div id="br-out" class="data"></div></div>';
+   main.innerHTML='<div class="panel"><h2>Backup schedule</h2><div class="row"><div><label>External folder</label><input id="b-folder" value="'+esc(sch.external_folder||'')+'"></div><div><label>Keep</label><input id="b-keep" value="'+esc(sch.keep||30)+'"></div><div><label>Interval days</label><input id="b-days" value="'+esc(sch.interval_days||7)+'"></div></div><p><button class="primary" onclick="saveSchedule()">Save schedule</button> <button onclick="runBackup(true)">Back up now</button> <button onclick="runBackup(false)">Run if due</button></p><p class="note">Last backup: '+esc(sch.last_backup||'never')+'</p>'+(sch.external_folder_configured&&!sch.external_folder?'<p class="note">An external backup folder is configured. Only an admin can see its path.</p>':'')+'<p id="bmsg" class="error"></p></div>'+'<div class="panel"><h2>Backup folders and restore</h2><div class="row"><div><label>Backups root folder</label><input id="br-root" value="'+esc(sch.external_folder||'')+'"></div><div><label>Restore to new company file (.aera)</label><input id="br-dest"></div><div><label>Backup folder to restore</label><input id="br-folder"></div></div><p><button onclick="listBackupRoot()">List backups</button> <button onclick="restoreBackup()">Restore to new file</button></p><p id="br-msg" class="error"></p><div id="br-out" class="data"></div></div>';
   }else if(panel==='ai'){
-   const props=await api('GET','/api/ai/proposals?path='+p);const ais=await api('GET','/api/ai/settings?path='+p);
-   let prows='';for(const x of props.slice().reverse()){prows+='<tr><td>'+esc(x.action)+'</td><td>'+pretty(x.params)+'</td><td>'+esc(x.reason)+'</td><td>'+esc(x.status+(x.result?': '+x.result:''))+'</td><td>'+(x.status==='pending'?'<button onclick="decideAi('+hq(x.id)+',true)">Approve</button> <button onclick="decideAi('+hq(x.id)+',false)">Reject</button>':'')+'</td></tr>';}
-   main.innerHTML='<div class="panel"><h2>Proposed actions</h2><p class="note">Nothing happens until you approve it.</p><table><tr><th>Action</th><th>Details</th><th>Why</th><th>Status</th><th></th></tr>'+prows+'</table></div>'+
-   '<div class="panel"><h2>Model server</h2><p class="note">Admins choose it. With a server on another computer, account and customer names are sent to it. Empty uses the server setting.</p><div class="row"><div><label for="ai-url">Server address</label><input id="ai-url" value="'+esc(ais.url||'')+'" placeholder="http://127.0.0.1:11434"></div><div><label for="ai-model">Model</label><input id="ai-model" value="'+esc(ais.model||'')+'" placeholder="llama3.2"></div></div><p><button onclick="saveAiServer()">Save</button> <button onclick="checkAiServer()">Check server</button></p><p id="ai-smsg" role="status"></p></div>'+
-   '<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><p><label><input type="checkbox" id="ai-use"> Use the model server</label></p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><div id="ai-out" class="data"></div></div>'+
+   const props=await api('GET','/api/ai/proposals?path='+p);const ais=await api('GET','/api/ai/provider?path='+p);
+   let prows='';for(const x of props.slice().reverse()){const why=esc(x.reason)+(x.source?' ('+esc(x.source)+(x.confidence!==undefined&&x.confidence!==null?', '+esc(x.confidence):'')+')':'');prows+='<tr><td>'+esc(x.action)+'</td><td>'+pretty(x.params)+'</td><td>'+why+'</td><td>'+esc(x.status+(x.result?': '+x.result:''))+'</td><td>'+(x.status==='pending'?'<button onclick="decideAi('+hq(x.id)+',true)">Approve</button> <button onclick="decideAi('+hq(x.id)+',false)">Reject</button>':'')+'</td></tr>';}
+   const cfg=ais.settings||{};const status=ais.status||{};const keyOn=!!status.api_key_set;
+   const opts=[['auto','Auto-detect'],['ollama','Ollama (local)'],['openai','OpenAI-compatible'],['atlas','Atlas gateway']];
+   let provopts='';for(const [v,l] of opts){provopts+='<option value="'+v+'"'+(String(cfg.provider||status.provider||'auto')===v?' selected':'')+'>'+l+'</option>';}
+   const statustext=status.configured?('Configured: '+esc(status.provider||'auto')+' at '+esc(status.url||'')+' / '+esc(status.model||'')+(keyOn?', API key stored':'')+(status.error?'; '+esc(status.error):'')):'No model server configured';
+   main.innerHTML='<div class="panel"><h2>Proposed actions</h2><p class="note">Nothing happens until you approve it. Proposals keep their source and confidence.</p><div class="scroll"><table><tr><th>Action</th><th>Details</th><th>Why</th><th>Status</th><th></th></tr>'+prows+'</table></div></div>'+
+   '<div class="panel"><h2>Model provider</h2><p class="note">Admins choose it. Aera stays complete without AI; local-first Ollama is the default. An OpenAI-compatible or Atlas gateway sends account and customer names to that server. API keys are stored outside the company file and are never shown again.</p><div class="row"><div><label for="ai-provider">Provider</label><select id="ai-provider">'+provopts+'</select></div><div><label for="ai-url">Server address</label><input id="ai-url" value="'+esc(cfg.url||'')+'" placeholder="http://127.0.0.1:11434"></div><div><label for="ai-model">Model</label><input id="ai-model" value="'+esc(cfg.model||'')+'" placeholder="llama3.2"></div></div><div class="row"><div><label for="ai-key">API key (optional; write-only)</label><input id="ai-key" type="password" autocomplete="off" placeholder="'+(keyOn?'Key stored; enter a new one to replace':'Not set')+'"></div></div><p><button onclick="saveAiServer()">Save provider</button> <button onclick="saveAiKey()">Save key</button> <button onclick="deleteAiKey()">Delete key</button> <button onclick="checkAiServer()">Check server</button></p><p id="ai-smsg" role="status">'+statustext+'</p></div>'+
+   '<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional AI (local Ollama or a configured compatible server). Proposals only; nothing is posted.</p><p><label><input type="checkbox" id="ai-use"> Use the model server</label></p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><div id="ai-out" class="data"></div></div>'+
     '<div class="panel"><h2>Categorise bank lines</h2><div class="row"><div><label>One bank line per row: date, description, amount</label><textarea id="ai-lines" rows="4" placeholder="2026-03-04, Office Depot, -42.10"></textarea></div></div><p><button class="primary" onclick="categorizeAi()">Propose accounts</button></p><div id="ai-proposal" class="data"></div></div>';
   }else if(panel==='benchmarks'){
    const d=await api('GET','/api/benchmarks?path='+p);
@@ -1019,7 +1112,9 @@ async function runBackup(force){
   $('bmsg').innerHTML=pretty(d);
  }catch(e){$('bmsg').textContent=e.message;}
 }
-async function saveAiServer(){try{await api('POST','/api/ai/settings',{path:state.path,url:$('ai-url').value,model:$('ai-model').value});$('ai-smsg').textContent='Saved.';}catch(e){$('ai-smsg').textContent=e.message;}}
+async function saveAiServer(){try{await api('POST','/api/ai/provider',{path:state.path,provider:$('ai-provider').value,url:$('ai-url').value,model:$('ai-model').value});$('ai-smsg').textContent='Provider saved.';}catch(e){$('ai-smsg').textContent=e.message;}}
+async function saveAiKey(){try{const key=$('ai-key').value;if(!key){throw new Error('Enter an API key first.');}const d=await api('POST','/api/ai/key',{path:state.path,action:'save',url:$('ai-url').value,key:key});$('ai-key').value='';$('ai-smsg').textContent=d.api_key_set?'API key saved outside the company file.':'Key not saved.';}catch(e){$('ai-smsg').textContent=e.message;}}
+async function deleteAiKey(){try{if(!await ask('Delete the stored API key?','The key for this server is removed from this computer. Nothing in the company file changes.',[],'Delete',true)){return;}const d=await api('POST','/api/ai/key',{path:state.path,action:'delete',url:$('ai-url').value});$('ai-smsg').textContent=d.api_key_set?'Key still set in the environment.':'API key removed.';}catch(e){$('ai-smsg').textContent=e.message;}}
 async function checkAiServer(){try{const d=await api('POST','/api/ai/check',{path:state.path});$('ai-smsg').textContent=d.message;}catch(e){$('ai-smsg').textContent=e.message;}}
 async function askAi(){
  try{
@@ -1038,6 +1133,30 @@ async function categorizeAi(){
   const d=await api('POST','/api/ai/categorize',{path:state.path,lines:lines,use_llm:$('ai-use').checked});
   $('ai-proposal').innerHTML=pretty(d);
  }catch(e){$('ai-proposal').textContent=e.message;}
+}
+function b64Text(text){
+ const bytes=new TextEncoder().encode(String(text));let bin='';
+ for(let i=0;i<bytes.length;i+=0x8000){bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));}
+ return btoa(bin);
+}
+async function downloadTaxora(){
+ try{const d=state.taxora||await api('GET','/api/taxora?path='+encodeURIComponent(state.path));state.taxora=d;saveFile('taxora-export.json',b64Text(JSON.stringify(d)));}
+ catch(e){toast(e.message);}
+}
+function loadJsonFile(input,target){
+ const f=input.files&&input.files[0];if(!f)return;
+ const r=new FileReader();r.onload=()=>{$(target).value=String(r.result||'');};r.onerror=()=>toast('Could not read the chosen file.');r.readAsText(f);
+}
+async function importTaxoraReturn(){
+ try{
+  const text=$('tr-json').value.trim();if(!text)throw new Error('Choose a return package file or paste its JSON first.');
+  let pkg;try{pkg=JSON.parse(text);}catch(e){throw new Error('The return package is not valid JSON.');}
+  if(!pkg||typeof pkg!=='object'||Array.isArray(pkg))throw new Error('The return package must be a JSON object.');
+  if(!$('tr-approved').checked)throw new Error('Tick the approval box before importing financial-book adjustments.');
+  if(!await ask('Import Taxora return package?','Approved financial-book adjustments post once through the ledger. Tax-only overlays stay outside the books.',[],'Import'))return;
+  const d=await api('POST','/api/taxora/returned',{path:state.path,package:pkg,approved:true});
+  $('tr-msg').textContent='Imported package '+d.package_id+'; ledger changed: '+(d.ledger_changed?'yes':'no')+'; tax-only overlays: '+(d.tax_only_overlays||[]).length+'.';
+ }catch(e){$('tr-msg').textContent=e.message;}
 }
 async function saveBenchmark(){
  try{
@@ -1066,7 +1185,7 @@ class AeraWebHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         return
 
-    def _body(self):
+    def _body(self, max_length=2_000_000):
         if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
             raise ApiError(415, "request body must be sent as application/json")
         try:
@@ -1075,7 +1194,7 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             raise ApiError(400, "Content-Length is not a number") from None
         if length < 0:
             raise ApiError(400, "Content-Length must not be negative")
-        if length > 2_000_000:
+        if length > max_length:
             raise ApiError(413, "request body is too large")
         if length == 0:
             return {}
@@ -1245,6 +1364,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/ai/settings":
             self._require(session, "ai")
             return _json(self, 200, services.ai_settings(ws))
+        if route == "/api/ai/provider":
+            self._require(session, "ai")
+            return _json(self, 200, _ai_server_status(ws))
         if route == "/api/ai/proposals":
             self._require(session, "ai")
             from aera.ui import ai_actions
@@ -1301,11 +1423,13 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                                       "reason": v.reason, "lines": len(v.lines)} for v in book.versions])
         if route == "/api/backup/schedule":
             self._require(session, "backup")
-            return _json(self, 200, services.read_backup_schedule(ws))
+            return _json(self, 200, _public_schedule(services.read_backup_schedule(ws), session["role"]))
         if route == "/api/backups":
             self._require(session, "backup")
-            root = params.get("root", [""])[0] or services.read_backup_schedule(ws).get("external_folder", "")
-            return _json(self, 200, services.list_backups(root) if root else [])
+            root = params.get("root", [""])[0]
+            if not root:
+                root = services.read_backup_schedule(ws).get("external_folder", "")
+            return _json(self, 200, _public_backups(services.list_backups(root), session["role"]) if root else [])
         if route == "/api/benchmarks":
             from aera.benchmark_store import list_benchmarks as _list
             return _json(self, 200, [{"metric": r.metric, "value": str(r.value), "unit": r.unit, "source": r.source,
@@ -1327,6 +1451,18 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, services.tax_estimate(year, wages))
         if route == "/api/banking":
             return _json(self, 200, services.banking_state(ws))
+        if route == "/api/banking/reviews":
+            from aera import statement_review
+            provider_id = params.get("provider_id", [None])[0] or None
+            return _json(self, 200, statement_review.review_history(CompanyStore(ws.path), provider_id))
+        if route == "/api/vehicles/evidence":
+            self._require(session, "records")
+            import base64
+            from aera import vehicle_records as vr
+            store = CompanyStore(ws.path)
+            evidence_id = params.get("evidence_id", [""])[0]
+            record, data = vr.read_evidence(store, evidence_id)
+            return _json(self, 200, {"record": record, "data_b64": base64.b64encode(data).decode("ascii")})
         if route == "/api/banking/simplefin":
             self._require(session, "records")
             return _json(self, 200, services.simplefin_status(ws))
@@ -1339,9 +1475,13 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/backups/list":
             self._require(session, "backup")
             root = params.get("root", [""])[0]
+            if not root and session["role"] != "admin":
+                root = services.read_backup_schedule(ws).get("external_folder", "")
             if not root:
-                raise ApiError(400, "root folder is required")
-            return _json(self, 200, services.list_backups(root))
+                if session["role"] == "admin":
+                    raise ApiError(400, "root folder is required")
+                return _json(self, 200, [])
+            return _json(self, 200, _public_backups(services.list_backups(root), session["role"]))
         if route == "/api/register":
             account_id = params.get("account_id", [""])[0]
             if not account_id:
@@ -1376,7 +1516,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         params = parse_qs(parsed.query)
         try:
             self._check_host()
-            body = self._body()
+            # File-bearing JSON posts carry base64 content: allow up to 10 MiB of file bytes plus overhead.
+            body = self._body(16_000_000 if route in ("/api/screen", "/api/attachments", "/api/ocr/statement") else 2_000_000)
             if route in ("/api/setup", "/api/companies/create", "/api/demo") and not self._local_client():
                 raise ApiError(403, "this action is only available on the computer running the server")
             if route == "/api/login":
@@ -1505,20 +1646,21 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/screens":
             return _json(self, 200, web_screens.listing(session["role"]))
         ws = self._workspace_for(session, params.get("path", [session["path"]])[0])
+        key = params.get("key", [""])[0]
+        if key not in web_screens.SCREENS:
+            raise ApiError(404, "there is no such screen")
         try:
-            return _json(self, 200, web_screens.describe(ws, params.get("key", [""])[0], session["role"]))
-        except KeyError:
-            raise ApiError(404, "there is no such screen") from None
+            return _json(self, 200, web_screens.describe(ws, key, session["role"]))
         except security.AccessDenied as error:
             raise ApiError(403, str(error)) from None
 
     def _screen_action(self, session, ws, body):
+        if body.get("key", "") not in web_screens.SCREENS:
+            raise ApiError(404, "there is no such screen")
         try:
             return _json(self, 200, web_screens.act(
                 ws, body.get("key", ""), body.get("action", ""), body.get("values"), body.get("tables"),
                 session["role"], session["username"], self._write_guard))
-        except KeyError:
-            raise ApiError(404, "there is no such screen") from None
         except security.AccessDenied as error:
             raise ApiError(403, str(error)) from None
 
@@ -1740,10 +1882,17 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                                      "credential": services.simplefin_status(ws)["credential"]})
         if route == "/api/backup/restore":
             self._require(session, "backup")
-            folder = body.get("folder", "")
+            folder = str(body.get("folder", "") or "").strip()
             destination = str(body.get("destination", "")).strip()
             if not destination.lower().endswith(".aera"):
                 raise ApiError(400, "destination must be a new .aera file path")
+            if session["role"] != "admin":
+                configured = str(services.read_backup_schedule(ws).get("external_folder", "") or "")
+                if not configured:
+                    raise ApiError(400, "No external backup folder is configured.")
+                if not folder or Path(folder).name != folder or folder in (".", ".."):
+                    raise ApiError(400, "Choose a backup folder name from the backup list.")
+                folder = str(Path(configured) / folder)
             result = services.restore_backup_to(folder, destination)
             return _json(self, 201, result)
         if route == "/api/budgets":
@@ -1768,16 +1917,27 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, {"ok": True})
         if route == "/api/backup/schedule":
             self._require(session, "backup")
-            record = services.save_backup_schedule(ws, body.get("external_folder", ""),
+            folder = str(body.get("external_folder", "") or "").strip()
+            if session["role"] != "admin" and not folder:
+                # Non-admin users are shown a blank external folder; keep the saved path while
+                # they change the keep count or interval.
+                folder = str(services.read_backup_schedule(ws).get("external_folder", "") or "")
+            record = services.save_backup_schedule(ws, folder,
                                                    keep=body.get("keep", 30), interval_days=body.get("interval_days", 7))
-            return _json(self, 200, record)
+            return _json(self, 200, _public_schedule(record, session["role"]))
         if route == "/api/backup/run":
             self._require(session, "backup")
             result = services.run_backup_schedule(ws, force=bool(body.get("force", False)))
-            return _json(self, 200, result)
+            return _json(self, 200, _public_backup_result(result, session["role"]))
         if route == "/api/ai/categorize":
             self._require(session, "ai")
-            proposal = services.ai_categorize(ws, body.get("lines", []), use_llm=bool(body.get("use_llm", False)))
+            from aera import ai_service
+            types, names, _cash = services.company_types(ws)
+            accounts = [{"account_id": aid, "name": names.get(aid, aid), "account_type": types[aid]}
+                        for aid in sorted(types)]
+            proposal = ai_service.categorize_bank_lines(body.get("lines", []), accounts,
+                                                         use_llm=bool(body.get("use_llm", False)),
+                                                         server=_raw_ai_settings(ws))
             return _json(self, 200, proposal)
         if route == "/api/ai/decide":
             self._require(session, "ai")
@@ -1786,27 +1946,73 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             if body.get("approve") is not True:
                 return _json(self, 200, ai_actions.reject(ws, body.get("id", "")))
             row = next((r for r in ai_actions.proposals(ws) if r["id"] == body.get("id")), {})
-            if row.get("action") == "record_transaction":
+            if row.get("action") in ("record_transaction", "post_journal"):
                 self._require(session, "post")
                 self._write_guard(ws)
             return _json(self, 200, ai_actions.approve(ws, body.get("id", "")))
         if route == "/api/ai/settings":
             self._require(session, "users")  # admins choose where company data may be sent
             return _json(self, 200, services.save_ai_settings(ws, body.get("url", ""), body.get("model", "")))
+        if route == "/api/ai/provider":
+            self._require(session, "users")  # admins choose where company data may be sent
+            from aera import llm_client
+            from aera.company_records import update_group
+            try:
+                provider = llm_client.normalize_provider(body.get("provider", "auto"))
+                url = str(body.get("url", "") or "").strip()
+                model = str(body.get("model", "") or "").strip()
+                if url:
+                    url = llm_client.validate_url(url)
+                    _reject_ai_url_credentials(url)
+                    if not model:
+                        raise ValueError("Enter the model name.")
+                    # Validate the provider/URL combination before saving; this makes no network call.
+                    llm_client.provider_config({"provider": provider, "url": url, "model": model})
+                else:
+                    model = ""
+            except (ValueError, llm_client.LLMProviderError) as error:
+                raise ApiError(400, str(error)) from None
+            data = {"provider": provider, "url": url, "model": model} if url else {}
+            update_group(CompanyStore(ws.path), "ai_settings", dict, lambda _c: (data, data))
+            return _json(self, 200, _ai_server_status(ws))
+        if route == "/api/ai/key":
+            self._require(session, "users")
+            from aera import llm_client
+            action = str(body.get("action", "save")).strip().lower()
+            url = str(body.get("url", "") or "").strip()
+            if not url:
+                raise ApiError(400, "Save the provider server address first.")
+            try:
+                url = llm_client.validate_url(url)
+                _reject_ai_url_credentials(url)
+                if action == "save":
+                    llm_client.save_api_key(url, body.get("key", ""))
+                elif action == "delete":
+                    llm_client.delete_api_key(url)
+                else:
+                    raise ValueError("action must be save or delete")
+            except (ValueError, llm_client.LLMProviderError) as error:
+                raise ApiError(400, str(error)) from None
+            status = _ai_server_status(ws)["status"]
+            host = str(llm_client.credential_status(url).get("host", ""))
+            return _json(self, 200, {"api_key_set": bool(status.get("api_key_set")), "host": host})
         if route == "/api/ai/check":
             self._require(session, "users")
-            from aera.ai_service import model_server
-            from aera.ollama_client import check_setup
-            url, model = model_server(services.ai_settings(ws))
-            if not url:
-                return _json(self, 200, {"message": "No model server is set."})
+            from aera import ai_service, llm_client
             try:
-                return _json(self, 200, {"message": check_setup(url, model)})
-            except ValueError as error:
-                return _json(self, 200, {"message": str(error)})
+                message = ai_service.check_provider(_raw_ai_settings(ws))
+            except Exception as error:
+                message = str(error)
+            return _json(self, 200, {"message": llm_client.redact(message)})
         if route == "/api/ai/ask":
             self._require(session, "ai")
-            answer = services.ai_ask(ws, body.get("question", ""), use_llm=bool(body.get("use_llm", False)))
+            from aera import ai_service
+            question = body.get("question", "")
+            postings = read_postings(CompanyStore(ws.path))
+            context = {"company": ws.name, "postings_count": len(postings),
+                       "latest_posting_date": max((p["posted_on"] for p in postings), default=None)}
+            answer = ai_service.ask_bookkeeper(question, context, use_llm=bool(body.get("use_llm", False)),
+                                               server=_raw_ai_settings(ws))
             return _json(self, 200, answer)
         if route == "/api/benchmarks":
             self._require(session, "records")
@@ -1828,6 +2034,22 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             results = services.import_taxora_adjustments(ws, body.get("proposals", []), actor=session["username"],
                                                         approved=bool(body.get("approved", False)))
             return _json(self, 200, {"results": results})
+        if route == "/api/taxora/returned":
+            self._require(session, "post")
+            from aera import taxora_import
+            package = body.get("package")
+            if not isinstance(package, dict):
+                raise ApiError(400, "package must be the JSON object returned by Taxora")
+            if body.get("approved") is not True:
+                raise ApiError(400, "Posting returned adjustments requires explicit approval")
+            original = body.get("original_export")
+            if original is not None and not isinstance(original, dict):
+                raise ApiError(400, "original_export must be an object when supplied")
+            if package.get("adjustments") and ws.service is None:
+                self._write_guard(ws)
+            result = taxora_import.import_returned_package(
+                ws.service, ws.path, package, actor=session["username"], approved=True, original_export=original)
+            return _json(self, 200, result)
         if route == "/api/company/password":
             self._require(session, "users")
             services.change_company_password(ws, body.get("new_password", ""))
@@ -1892,6 +2114,73 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             except ValueError:
                 raise ApiError(400, "data_b64 is not valid base64") from None
             return _json(self, 200, services.read_receipt(data, body.get("file_name", "")))
+        if route == "/api/ocr/statement":
+            self._require(session, "records")
+            import base64
+            from aera import ocr, statement_review
+            raw = str(body.get("data_b64", ""))
+            if raw.startswith("data:") and "," in raw:
+                raw = raw.split(",", 1)[1]
+            try:
+                data = base64.b64decode(raw.encode("ascii"), validate=True)
+            except Exception:
+                raise ApiError(400, "data_b64 is not valid base64") from None
+            if not data:
+                raise ApiError(400, "The statement file is empty.")
+            year_text = str(body.get("year", "") or "").strip()
+            if year_text:
+                try:
+                    year = int(year_text)
+                except ValueError:
+                    raise ApiError(400, "year must be a whole number") from None
+                if not 1900 <= year <= 9999:
+                    raise ApiError(400, "year must be a four-digit year")
+            else:
+                year = date.today().year
+            page = body.get("page")
+            if page in (None, ""):
+                page_no = None
+            else:
+                try:
+                    page_no = int(page)
+                except (TypeError, ValueError):
+                    raise ApiError(400, "page must be a whole number") from None
+                if page_no < 1:
+                    raise ApiError(400, "page must be 1 or more")
+            pages = ocr.pdf_pages(data)
+            if page_no is not None and page_no > len(pages):
+                raise ApiError(400, f"Page {page_no} is not in this PDF. It has {len(pages)} page(s).")
+            report = ocr.statement_lines_report(pages, year)
+            diagnosis = statement_review.diagnose_saved(CompanyStore(ws.path), report, page=page_no)
+            return _json(self, 200, {"lines": report.get("lines", []), "unresolved": report.get("unresolved", []),
+                                     "diagnosis": diagnosis, "page_count": len(pages)})
+        if route == "/api/banking/correct":
+            self._require(session, "records")
+            from aera import statement_review
+            provider_id = str(body.get("provider_id", "") or "").strip()
+            if not provider_id:
+                raise ApiError(400, "provider_id is required")
+            statement_line = body.get("statement_line")
+            if statement_line is not None and not isinstance(statement_line, dict):
+                raise ApiError(400, "statement_line must be an object")
+            flags = body.get("flags") or ()
+            if isinstance(flags, str):
+                flags = [part.strip() for part in flags.split(",") if part.strip()]
+            def _blank_none(key):
+                value = body.get(key)
+                if isinstance(value, str) and not value.strip():
+                    return None
+                return value.strip() if isinstance(value, str) else value
+            result = statement_review.apply_reviewed_correction(
+                CompanyStore(ws.path), provider_id, date=_blank_none("date"), amount=_blank_none("amount"),
+                description=_blank_none("description"), actor=session["username"], reason=body.get("reason", ""),
+                page=_blank_none("page"), statement_line=statement_line, flags=flags,
+                confidence=_blank_none("confidence"))
+            return _json(self, 200, result)
+        if route == "/api/banking/reviews":
+            self._require(session, "records")
+            from aera import statement_review
+            return _json(self, 200, statement_review.review_history(CompanyStore(ws.path)))
         if route == "/api/banking/categorise":
             self._require(session, "records")
             services.bank_categorise(ws, body.get("provider_id", ""), body.get("account_id", ""))

@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "recorded": "2026-12-28",
+  "platform": "Linux x86_64 (Ubuntu 24.04 container)",
+  "scope": "Headless library-only GnuCash 5.17 build with SQL and Python bindings. Separate from the Windows MSYS2/UCRT64 baseline.",
+  "source": {
+    "repository": "https://github.com/Gnucash/gnucash",
+    "version": "5.17",
+    "commit": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+    "release_archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+    "submodule_path": "third_party/gnucash",
+    "patches_applied": false
+  },
+  "toolchain_lock": {
+    "file": "scripts/gnucash-linux-lock.json",
+    "sha256": "5478b702abdde5c8beca8c346cc8f3da054474b25c88dd17280e3eb91dc95dbc",
+    "conda_packages": 90,
+    "native_libraries": [
+      {
+        "name": "libdbi",
+        "version": "0.9.0",
+        "sha256": "dafb6cdca524c628df832b6dd0bf8fabceb103248edb21762c02d3068fca4503"
+      },
+      {
+        "name": "libdbi-drivers",
+        "version": "0.9.0",
+        "sha256": "43d2eacd573a4faff296fa925dd97fbf2aedbf1ae35c6263478210c61004c854"
+      }
+    ],
+    "validator": "scripts/gnucash-linux-build.py"
+  },
+  "build_configuration": {
+    "generator": "Ninja",
+    "build_type": "RelWithDebInfo",
+    "cmake_options": {
+      "WITH_GNUCASH": "OFF",
+      "WITH_PYTHON": "ON",
+      "WITH_SQL": "ON",
+      "WITH_AQBANKING": "OFF",
+      "WITH_OFX": "OFF"
+    },
+    "prefixes": {
+      "environment": ".runtime/gnc-env",
+      "local_libdbi": ".runtime/gnc-local",
+      "build": ".runtime/gnc-build",
+      "install": ".runtime/gnc-install"
+    },
+    "test_locales": "LOCPATH=.runtime/locales (en_US.UTF-8, en_GB.UTF-8, fr_FR.UTF-8); required by upstream test-qof/test-gnc-numeric date-locale tests"
+  },
+  "commands": [
+    {
+      "command": "python3 scripts/gnucash-linux-build.py --check",
+      "exit_code": 0,
+      "result": "LOCK OK: GnuCash 5.17, 90 pinned packages, 2 pinned native libraries"
+    },
+    {
+      "command": "python3 scripts/gnucash-linux-build.py --verify --run-tests --junit .runtime/gnc-junit-verified.xml",
+      "exit_code": 0,
+      "result": "100% tests passed out of 87; binding probe 5.17 revision 0e30267; LOCK VERIFIED"
+    }
+  ],
+  "upstream_tests": {
+    "framework": "CTest",
+    "total": 87,
+    "passed": 87,
+    "failed": 0,
+    "disabled": 0,
+    "skipped": 0,
+    "exit_code": 0,
+    "log": "evidence/gnucash/gnucash-5.17-upstream-tests.txt",
+    "log_sha256": "3d405a9c70583fa243bdfda16a6d40942a8700d20bbfe151323958d8bc4515b9",
+    "junit": "evidence/gnucash/gnucash-5.17-upstream-junit.xml",
+    "junit_sha256": "3d15e918866c72f97663706c64ef40cbfed3f551f1725ec974c4d2bec869b4ba",
+    "includes": [
+      "test-qof",
+      "test-gnc-numeric",
+      "test-backend-dbi",
+      "test-xml-*",
+      "python-bindings"
+    ]
+  },
+  "python_bindings_probe": {
+    "version": "5.17",
+    "revision": "0e30267",
+    "module": "gnucash/_gnucash_core_c.so, gnucash/gnucash_business.py importable",
+    "result": "passed"
+  },
+  "aera_native_tests": {
+    "date": "2026-12-28",
+    "command": "AERA_RUN_NATIVE=1 AERA_GNUCASH_PYTHON=.runtime/gnc-env/bin/python AERA_GNUCASH_MODULE_PATH=.runtime/gnc-install/lib/python3.13/site-packages AERA_GNUCASH_BUILD_DIR=.runtime/gnc-build PYTHONPATH=src .runtime/venv/bin/python -m pytest -q tests/test_native*.py tests/test_payroll_posting_native.py tests/test_sample_company_native.py tests/test_arap_posting.py tests/test_xml_engine.py tests/ui/test_banking_page_native.py",
+    "passed": 116,
+    "failed": 0,
+    "skipped": 0,
+    "subtests_passed": 29,
+    "exit_code": 0,
+    "log": "evidence/gnucash/gnucash-5.17-aera-native.txt",
+    "log_sha256": "2c24d804aa5530669056031dbf48ead29883cf7a98b976c0c3d3fd3c89f5112e",
+    "note": "Full native selection after the XML engine changes, including tests/test_xml_engine.py, which passes with the native engine."
+  },
+  "not_verified": [
+    "Windows upstream test suite and Windows MSYS2/UCRT64 build remain the separate windows-gnucash-engine baseline.",
+    "Bit-for-bit identical binaries across machines are not claimed; the lock is a pinned-input reproducible build definition, not binary attestation.",
+    "GnuCash GUI and optional AqBanking/OFX modules are out of scope (WITH_GNUCASH=OFF, WITH_AQBANKING=OFF, WITH_OFX=OFF)."
+  ],
+  "fresh_reproducible_rebuild": {
+    "command": "python3 scripts/gnucash-linux-build.py --build --root .runtime/gnucash-repro --jobs 4 --evidence evidence/gnucash/gnucash-5.17-repro",
+    "exit_code": 0,
+    "result": "REPRODUCIBLE_BUILD_VERIFIED",
+    "environment_packages_verified": 90,
+    "upstream_tests": {
+      "total": 87,
+      "passed": 87,
+      "failed": 0,
+      "skipped": 0
+    },
+    "binding_probe": {
+      "version": "5.17",
+      "revision": "0e30267"
+    },
+    "evidence_directory": "evidence/gnucash/gnucash-5.17-repro/",
+    "result_file": "evidence/gnucash/gnucash-5.17-repro/reproducible-build-result.json",
+    "result_file_sha256": "611322eaf8b0321aa66d3abfac6eff0ce36d8a370e34936b33f7366d4fa7f25f",
+    "note": "Ran from a fresh empty root with the pinned 90-package conda environment, pinned libdbi sources, pinned GnuCash commit, generated test locales, build, check target, CTest/JUnit, install and binding probe."
+  }
+}

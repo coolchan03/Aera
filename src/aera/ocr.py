@@ -311,28 +311,337 @@ def receipt_fields(text, confidence=1.0):
     for name, value in (("vendor", vendor), ("date", day), ("total", total)):
         if not value:
             notes.append(f"No {name} was found.")
-    return {"vendor": vendor, "date": day, "total": total, "confidence": round(confidence, 2), "notes": notes}
+    unresolved = [name for name, value in (("vendor", vendor), ("date", day), ("total", total)) if not value]
+    return {"vendor": vendor, "date": day, "total": total, "confidence": round(confidence, 2), "notes": notes,
+            "unresolved": unresolved}
 
 
-_STATEMENT_LINE = re.compile(r"^(\d{1,2}/\d{1,2}(?:/\d{2,4})?)\s+(.+?)\s+(" + _MONEY + r")(?:\s+" + _MONEY + r")?$")
+# --- statement rows ---------------------------------------------------------------------------------
+# A single amount column is read as signed (positive means money in, as the importer has always done).
+# Explicit markers win: leading or trailing minus, parentheses or DR mean money out; + or CR mean money in.
+# Debit/Credit columns need a header, a delimiter that keeps empty cells, a running balance that ties, or all
+# three numeric columns. Anything else is put in the unresolved list instead of being guessed.
+_DATE_TOKEN = r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}(?:/\d{2,4})?)"
+_ROW_START = re.compile(rf"^(?P<date>{_DATE_TOKEN})(?=\s|\||$)\s*\|?\s*(?P<rest>.*)$")
+_AMOUNT_NUM = r"(?:\d{1,3}(?:,\d{3})*|\d+)\.\d{2}"
+_MONEY_FIELD = rf"(?:[+-]?\(?[$£€]?{_AMOUNT_NUM}\)?-?(?:\s*(?:DR|CR))?)"
+_END_AMOUNT = re.compile(rf"(?:^|\s)(?P<token>{_MONEY_FIELD})\s*$", re.I)
+_PLAIN_NUMBER = re.compile(rf"^{_AMOUNT_NUM}$")
+
+_HEADER_LABELS = (
+    ("transaction date", "date"), ("posted date", "date"), ("posting date", "date"),
+    ("amount debited", "debit"), ("amount credited", "credit"), ("running balance", "balance"),
+    ("withdrawals", "debit"), ("withdrawal", "debit"), ("debits", "debit"), ("debit", "debit"),
+    ("payments", "debit"), ("payment", "debit"), ("credits", "credit"), ("credit", "credit"),
+    ("deposits", "credit"), ("deposit", "credit"), ("balance", "balance"), ("amount", "amount"),
+    ("description", "description"), ("details", "description"), ("narrative", "description"),
+    ("transaction", "description"), ("payee", "description"), ("memo", "description"), ("date", "date"),
+)
+_HEADER_RE = re.compile(r"\b(?:" + "|".join(re.escape(label) for label, _kind in _HEADER_LABELS) + r")\b",
+                        re.I)
+_HEADER_KIND = dict(_HEADER_LABELS)
 
 
-def statement_lines(pages, year):
-    """[{date, description, amount, page, confidence}] from statement pages: each line that starts with a date
-    and ends with an amount (an optional running balance after it is left out). year fills dates without one."""
-    out = []
-    for page in pages:
-        for raw in page["text"].splitlines():
-            found = _STATEMENT_LINE.match(raw.strip())
-            if not found:
+class _RowProblem(ValueError):
+    """One statement row cannot be read without guessing. It is reported, never imported."""
+
+
+def _header_columns(line):
+    """Column kinds in order when the line is a statement table header, else None."""
+    found = [(match.start(), _HEADER_KIND[match.group(0).lower()]) for match in _HEADER_RE.finditer(line)]
+    kinds = [kind for _start, kind in found]
+    if len(kinds) < 3 or "date" not in kinds:
+        return None
+    if not any(kind in ("amount", "debit", "credit") for kind in kinds):
+        return None
+    if any(kind in ("debit", "credit") for kind in kinds) and not {"debit", "credit"} <= set(kinds):
+        return None
+    if kinds.count("date") != 1:
+        return None
+    return kinds
+
+
+def _money_token(token, *, allow_zero=False):
+    """(amount, explicit sign marker present) from one statement amount field. Raises _RowProblem."""
+    text = str(token or "").strip().upper()
+    if not text:
+        raise _RowProblem("missing amount")
+    marker = ""
+    for suffix in (" DR", " CR"):
+        if text.endswith(suffix):
+            marker, text = suffix.strip(), text[:-len(suffix)].rstrip()
+            break
+    parenthesized = text.startswith("(") and text.endswith(")")
+    if parenthesized:
+        text = text[1:-1].strip()
+    trailing_minus = text.endswith("-")
+    if trailing_minus:
+        text = text[:-1].strip()
+    currency = ""
+    if text[:1] in ("+", "-"):
+        currency, text = text[:1], text[1:].strip()
+    if text[:1] in ("$", "£", "€"):
+        text = text[1:].strip()
+    if currency and (marker or parenthesized or trailing_minus):
+        raise _RowProblem("conflicting sign marks on an amount")
+    if marker == "DR" and trailing_minus:
+        raise _RowProblem("conflicting sign marks on an amount")
+    if marker == "CR" and (currency == "-" or trailing_minus):
+        raise _RowProblem("conflicting sign marks on an amount")
+    if not _PLAIN_NUMBER.fullmatch(text):
+        raise _RowProblem("amount is not written with two decimal places")
+    try:
+        value = Decimal(text.replace(",", ""))
+    except InvalidOperation:
+        raise _RowProblem("amount is not a decimal") from None
+    if value == 0 and not allow_zero:
+        raise _RowProblem("amount is zero")
+    negative = bool(parenthesized or trailing_minus or currency == "-" or marker == "DR")
+    explicit = bool(parenthesized or trailing_minus or currency or marker)
+    return (-value if negative else value), explicit
+
+
+def _peel_amounts(text):
+    """(description text, [amount tokens]) by taking amount fields from the end only."""
+    amounts = []
+    rest = text.rstrip()
+    while len(amounts) < 5:
+        match = _END_AMOUNT.search(rest)
+        if match is None:
+            break
+        token = match.group("token")
+        try:
+            _money_token(token, allow_zero=True)
+        except _RowProblem:
+            break
+        amounts.insert(0, token)
+        rest = rest[:match.start()].rstrip()
+    return rest, amounts
+
+
+def _statement_date(token, year):
+    token = token.strip()
+    if "-" in token:
+        try:
+            return date.fromisoformat(token).isoformat()
+        except ValueError:
+            raise _RowProblem("date is not a real calendar date") from None
+    parts = token.split("/")
+    if len(parts) == 2:
+        if year is None:
+            raise _RowProblem("year is missing and no statement year was given")
+        full = year
+    elif len(parts[2]) == 4:
+        full = int(parts[2])
+    else:
+        if year is None:
+            raise _RowProblem("year is missing and no statement year was given")
+        full = 2000 + int(parts[2])
+    try:
+        return date(full, int(parts[0]), int(parts[1])).isoformat()
+    except (ValueError, IndexError):
+        raise _RowProblem("date is not a real calendar date") from None
+
+
+def _clean_description(text):
+    clean = re.sub(r"\s+", " ", str(text or "").replace("|", " ").replace("\t", " ")).strip()
+    if not clean:
+        raise _RowProblem("description is missing")
+    return clean
+
+
+def _check_balance(previous, amount, balance, flags):
+    if previous is not None and balance is not None and previous + amount != balance:
+        flags.append("running_balance_mismatch")
+    return balance if balance is not None else previous
+
+
+def _amounts_from_header(header, raw_text, amounts, previous_balance):
+    """Resolve amount and optional balance using header columns. Returns (amount, balance, flags)."""
+    flags = []
+    numeric_kinds = [kind for kind in header if kind in ("amount", "debit", "credit", "balance")]
+    if len(numeric_kinds) != len(set(numeric_kinds)):
+        raise _RowProblem("statement header has duplicate amount columns")
+
+    # Pipe or tab delimiters keep empty cells, so map every cell to its header column.
+    if "|" in raw_text or "\t" in raw_text:
+        parts = raw_text.split("|") if "|" in raw_text else raw_text.split("\t")
+        parts = [part.strip() for part in parts]
+        expected_after_date = len(header) - 1
+        if len(parts) == expected_after_date:
+            columns = list(zip(header[1:], parts))
+            desc = _clean_description(" ".join(value for kind, value in columns if kind == "description"))
+            cells = {}
+            for kind, value in columns:
+                if kind in numeric_kinds:
+                    cells[kind] = value
+            debit = _money_token(cells.get("debit", ""), allow_zero=True)[0] if cells.get("debit", "").strip() not in ("", "-") else Decimal("0")
+            credit = _money_token(cells.get("credit", ""), allow_zero=True)[0] if cells.get("credit", "").strip() not in ("", "-") else Decimal("0")
+            if debit < 0 or credit < 0:
+                raise _RowProblem("debit or credit column has a negative marker")
+            if "debit" in numeric_kinds or "credit" in numeric_kinds:
+                if debit and credit:
+                    raise _RowProblem("both debit and credit are filled")
+                if "amount" in numeric_kinds:
+                    raise _RowProblem("statement header mixes amount with debit or credit columns")
+                amount = credit - debit
+                if amount == 0:
+                    raise _RowProblem("amount is zero")
+                if (credit or debit) and not (cells.get("credit", "").strip() or cells.get("debit", "").strip()):
+                    raise _RowProblem("debit or credit is missing")
+            else:
+                if not cells.get("amount", "").strip():
+                    raise _RowProblem("amount is missing")
+                amount, explicit = _money_token(cells["amount"])
+                if not explicit and amount > 0:
+                    flags.append("sign_unmarked")
+            balance = None
+            if "balance" in numeric_kinds and cells.get("balance", "").strip() not in ("", "-"):
+                balance, _explicit = _money_token(cells["balance"], allow_zero=True)
+            previous = _check_balance(previous_balance, amount, balance, flags)
+            return desc, amount, balance, previous, flags
+
+    # Rows whose blank cells were collapsed to spaces.
+    if not numeric_kinds:
+        raise _RowProblem("statement header has no amount column")
+    if "debit" in numeric_kinds or "credit" in numeric_kinds:
+        parsed = [_money_token(token, allow_zero=True) for token in amounts]
+        if "amount" in numeric_kinds:
+            raise _RowProblem("statement header mixes amount with debit or credit columns")
+        if len(parsed) == len(numeric_kinds):
+            values = {kind: parsed[i][0] for i, kind in enumerate(numeric_kinds)}
+        elif (len(parsed) == 2 and set(numeric_kinds) == {"debit", "credit", "balance"}
+              and previous_balance is not None):
+            first, balance_value = parsed[0][0], parsed[1][0]
+            if previous_balance - first == balance_value:
+                values = {"debit": first, "balance": balance_value}
+                flags.append("sign_from_running_balance")
+            elif previous_balance + first == balance_value:
+                values = {"credit": first, "balance": balance_value}
+                flags.append("sign_from_running_balance")
+            else:
+                raise _RowProblem("amount column is ambiguous and the running balance does not tie")
+        else:
+            raise _RowProblem("amount columns are ambiguous without separate empty cells")
+        debit, credit = values.get("debit", Decimal("0")), values.get("credit", Decimal("0"))
+        if debit < 0 or credit < 0:
+            raise _RowProblem("debit or credit column has a negative marker")
+        if debit and credit:
+            raise _RowProblem("both debit and credit are filled")
+        amount = credit - debit
+        if amount == 0:
+            raise _RowProblem("amount is zero")
+        balance = values.get("balance")
+    else:
+        parsed = [_money_token(token) for token in amounts]
+        if len(parsed) == 1 and numeric_kinds == ["amount"]:
+            amount, explicit = parsed[0]
+            if not explicit and amount > 0:
+                flags.append("sign_unmarked")
+            balance = None
+        elif len(parsed) == len(numeric_kinds) and numeric_kinds[0] == "amount":
+            amount, explicit = parsed[0]
+            if not explicit and amount > 0:
+                flags.append("sign_unmarked")
+            balance = _money_token(amounts[1], allow_zero=True)[0] if len(amounts) > 1 else None
+        else:
+            raise _RowProblem("amount columns cannot be matched to the header")
+    previous = _check_balance(previous_balance, amount, balance, flags)
+    return None, amount, balance, previous, flags
+
+
+def _resolve_statement_row(line, year, header, previous_balance, page_confidence, method):
+    """(row dict, new previous balance) or raises _RowProblem."""
+    match = _ROW_START.match(line)
+    if match is None:
+        raise _RowProblem("row does not start with a date")
+    day = _statement_date(match.group("date"), year)
+    raw_rest = match.group("rest").strip()
+    flags = ["low_confidence"] if method == "ocr" and page_confidence < 0.8 else []
+    desc = None
+    balance = previous_balance
+    if header is not None:
+        rest_text, amounts = _peel_amounts(raw_rest)
+        desc, amount, row_balance, balance, header_flags = _amounts_from_header(
+            header, raw_rest, amounts, previous_balance)
+        flags.extend(header_flags)
+        if desc is None:
+            desc = _clean_description(rest_text)
+    else:
+        rest_text, amounts = _peel_amounts(raw_rest)
+        if not amounts:
+            raise _RowProblem("no amount was found")
+        if len(amounts) > 2:
+            raise _RowProblem("more than two amounts without a header: ambiguous columns")
+        amount, explicit = _money_token(amounts[0])
+        if not explicit and amount > 0:
+            flags.append("sign_unmarked")
+        row_balance = _money_token(amounts[1], allow_zero=True)[0] if len(amounts) == 2 else None
+        balance = _check_balance(previous_balance, amount, row_balance, flags)
+        desc = _clean_description(rest_text)
+    row = {"date": day, "description": desc, "amount": amount, "page": None,
+           "confidence": page_confidence, "method": method, "flags": flags}
+    if row_balance is not None:
+        row["running_balance"] = format(row_balance, "f")
+    return row, balance
+
+
+def statement_lines_report(pages, year=None):
+    """Parse statement pages into resolved rows plus explicit unresolved rows and per-page summaries.
+
+    Returns {"lines", "unresolved", "pages"}. Each line keeps its page, confidence and method, and carries
+    flags (for example low_confidence, sign_unmarked, running_balance_mismatch). A row whose amount or
+    columns cannot be determined without guessing is never returned as a line; it is listed under
+    "unresolved" with its page, line number, raw text and reason. year fills dates written without a year.
+    """
+    year_value = None
+    if isinstance(year, int) and not isinstance(year, bool) and 1000 <= year <= 9999:
+        year_value = year
+    elif isinstance(year, str) and year.strip().isdigit() and len(year.strip()) == 4:
+        year_value = int(year.strip())
+    out, unresolved, summaries = [], [], []
+    header = None
+    previous_balance = None
+    for page_index, page in enumerate(pages or (), 1):
+        page_no = page.get("page", page_index)
+        try:
+            page_no = int(page_no)
+        except (TypeError, ValueError):
+            page_no = page_index
+        text = str(page.get("text") or "")
+        try:
+            confidence = float(page.get("confidence", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            confidence = 0.0
+        method = str(page.get("method") or "")
+        page_lines = page_unresolved = 0
+        for line_number, raw in enumerate(text.splitlines(), 1):
+            line = raw.strip()
+            if not line:
                 continue
-            when, description, amount = found.groups()
-            parts = when.split("/")
-            full = int(parts[2]) + (2000 if len(parts[2]) == 2 else 0) if len(parts) == 3 else int(year)
+            parsed_header = _header_columns(line)
+            if parsed_header:
+                header = parsed_header
+                continue
+            if _ROW_START.match(line) is None:
+                continue
             try:
-                day = date(full, int(parts[0]), int(parts[1])).isoformat()
-            except ValueError:
+                row, previous_balance = _resolve_statement_row(line, year_value, header, previous_balance,
+                                                               confidence, method)
+            except _RowProblem as problem:
+                page_unresolved += 1
+                unresolved.append({"page": page_no, "line": line_number, "text": line,
+                                   "reason": str(problem), "flags": ["unresolved"]})
                 continue
-            out.append({"date": day, "description": description.strip(), "amount": money(amount),
-                        "page": page["page"], "confidence": page["confidence"]})
-    return out
+            row["page"] = page_no
+            out.append(row)
+            page_lines += 1
+        summaries.append({"page": page_no, "confidence": round(confidence, 2), "method": method,
+                          "lines": page_lines, "unresolved": page_unresolved})
+    return {"lines": out, "unresolved": unresolved, "pages": summaries}
+
+
+def statement_lines(pages, year=None):
+    """Resolved [{date, description, amount, page, confidence, method, flags}] statement rows. Pages are
+    kept; rows that cannot be read without guessing are omitted here and returned by statement_lines_report."""
+    return statement_lines_report(pages, year)["lines"]

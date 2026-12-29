@@ -892,3 +892,95 @@ See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).
   those runs.
 - The local Android `0.4.0` build and emulator evidence remains in `evidence/android-0.4.0-2026-12-25.md`.
   Android `0.5.0` and the Windows/web builds are started through GitHub Actions for this release.
+
+## 2026-12-28 feature-completion pass (Freebuff; app 1.0.0-pre8, Android 0.5.0)
+
+- SimpleFIN is archived indefinitely by owner decision: `docs/SIMPLEFIN.md` moved to
+  `docs/archive/SIMPLEFIN.md` with an archive notice; `docs/feature-registry.json` uses the new `archived`
+  status; `scripts/feature_registry.py` accepts it; release checklist and roadmap no longer require a live
+  provider token. Existing local-fixture tests still run and pass as reference code.
+- New/changed features verified on the Linux VM with synthetic fixtures:
+  - Itemized AR/AP credit returns and posted item-linked document reversal; over-return, early-return,
+    insufficient-stock, duplicate void/return and void-with-credit-note refusals (`tests/test_itemized_returns.py`).
+  - Checks: named layouts, offsets, test page and check-book conversion (`tests/test_check_designer.py`); positive
+    pay: delimited/fixed-width profiles, validation, libraries and atomic exports
+    (`tests/test_positive_pay_profiles.py`). Desktop Checks page and web/Android screen covered.
+  - Vehicles: persisted vehicles/trips, evidence hashes, annual CSV/PDF, expense comparison, durable mileage vs
+    actual claims and ledger tie-out (`tests/test_vehicle_records_persisted.py`), plus desktop/web screen coverage.
+  - Payroll/tax: 2026 withholding coverage for all 50 states and DC (42 wage-tax, 9 no-wage-tax);
+    `tests/test_state_withholding.py`, `tests/test_state_withholding_dc_ma_nm.py`, payroll and direct-deposit
+    tests passed. TX/MS worksheets are declared final with no e-file feature.
+  - OCR/statements: stronger parsing with unresolved-row flags and fail-closed PDF import
+    (`tests/test_statement_parsing.py`), saved correction history with permissions and posted/matched refusals
+    (`tests/test_statement_review.py`), viewer correction workflow on desktop and web, and the real Tesseract
+    5.5.6 picture test passed using the portable local install.
+  - AI/LLM/Atlas: Ollama and OpenAI-compatible/Atlas providers, owner-only redacted credential file, setup checks,
+    journal proposals, batch bank-line categorisation and expanded scoped MCP tools (`tests/test_llm_client.py`,
+    `tests/test_mcp_extended.py`).
+  - Taxora: export, strict schema, return import, idempotent retry, tax-only overlays and synthetic round trip
+    (`tests/test_taxora_roundtrip.py` and `tests/test_taxora_export.py`; 13 passed, 1 skipped because the real
+    Taxora app is absent).
+  - Backup/upgrade/power loss: fsync, permissions, staged verify, source-change refusal and killed-process
+    checkpoints for migration, backup and restore (`tests/test_power_loss.py`, `tests/test_backup.py`,
+    `tests/test_migrations.py`, `tests/test_upgrade.py`, fixture `tests/fixtures/upgrade/company-v1.0.0-pre4-multigroup.gz`).
+  - Browser edition: GnuCash record preservation, encrypted open/reopen, Pyodide PBKDF2 fallback, backup,
+    AI explanation and archive behavior; real Chromium/Pyodide click-through recorded in
+    `evidence/browser-chromium-2026-12-28.txt`.
+  - Web/Android parity: new web screens/routes for checks and positive pay, vehicles, statement corrections,
+    Taxora return import, and expanded AI proposals (`tests/test_web_parity_extensions.py`); non-admin backup
+    path redaction and restore confinement fixed (`tests/test_web.py`). Android full-edition WebView capabilities
+    and release-signing wiring documented and statically checked (`tests/test_android_full_edition.py`,
+    `docs/android/README.md`); no Android device or release APK was built in this pass.
+  - GnuCash Linux: pinned headless 5.17 build with reproducible rebuild, upstream CTest 87/87 and binding probe
+    (`evidence/gnucash/gnucash-5.17-linux-build.json`); native rerun including `tests/test_xml_engine.py` passed
+    (116 tests; log and hashes updated in the evidence JSON).
+- Documentation updated: `docs/feature-registry.json` (26 features, new checks/vehicles/Taxora/GnuCash-build
+  entries), `docs/WHAT_IS_LEFT.md`, `docs/ROADMAP.md`, `docs/release/RELEASE_CHECKLIST.md`, `docs/OCR.md`,
+  `docs/android/README.md`, `README.md`; SBOM regenerated from pinned packages (31 components).
+- Verified during this pass (before the final pre-commit review):
+  - Backend/payroll/OCR/registry/release batch (checks, positive pay, vehicles, LLM, MCP, itemized returns,
+    statement parsing/review, Taxora round trip, state withholding, OCR, power loss, payroll, state returns,
+    direct deposit, web design, Android static, release metadata): **294 passed, 106 subtests passed**.
+  - Full web test files (`tests/test_web*.py`, 14 files): **142 passed, 15 subtests passed**.
+  - Browser suite (`test_browser.py`, `test_xml_engine.py`, `test_web_offline_page.py`, `test_web_page_script.py`):
+    **62 passed, 2 skipped, 3 subtests passed**; `node --check browser/boot.js browser/worker.js` passed;
+    `scripts/build_pages.py .runtime/site-check` passed.
+  - Native GnuCash 5.17 batch including `tests/test_xml_engine.py`, payroll/sample company/ARAP posting and
+    banking native UI: **116 passed, 29 subtests passed**.
+  - Desktop UI focused batch (`tests/ui/test_desktop_new_features.py`, `test_ai_actions.py`,
+    `test_receivables_pages.py`, `test_document_editor.py`, `test_inventory_page.py`, `test_worksheets.py`,
+    `test_banking_statement_page.py`, `test_workspaces_and_accessibility.py`): **49 passed**.
+  - `scripts/feature_registry.py --check`: 26 features, app 1.0.0-pre8, Android 0.5.0 (versionCode 5);
+    `scripts/make_sbom.py --check`: up to date; `tests/test_release_metadata.py` and
+    `tests/test_android_full_edition.py`: 23 passed.
+- Final pre-commit review fixes (2026-12-28):
+  - Taxora v1 contract implemented and documented; tax-only overlays now live in the company file's
+    `taxora_overlays` records group (included in backup/encryption) instead of a sidecar file, and a reused
+    command ID with changed posting content is refused before posting. Evidence records keep the 2026-12-01
+    draft hashes as historical and list the current v1 schema/spec hashes.
+  - Massachusetts annual $2,000 FICA deduction cap carried across saved pay runs; LLM URLs reject userinfo and
+    redirects are same-origin only; statement viewer corrections update only the saved bank line with audit
+    history and return no line for nonmatching pages; non-admin backup schedule saves keep the configured folder;
+    batch AI categorisation pre-validates every line before approving any; itemized credit rollback keeps and
+    retries a credit note whose ledger posting already exists; stale UI shard imports fixed.
+  - Alignment: `INTEGRATION_SPEC.md` rewritten for implemented v1 (draft-to-v1 breaking changes listed),
+    `docs/WHAT_IS_LEFT.md` historical checklists reconciled with the 2026-12-28 pass, feature-registry
+    loans/leases gaps and OCR wording corrected, `docs/BROWSER.md` updated to the Chromium evidence,
+    GnuCash native log/hash/lock evidence refreshed, pytest-qt MIT license override added and SBOM checked.
+- Final full-suite rerun on the reviewed tree (Linux, synthetic fixtures, pytest 9.1.1, PySide6 6.12.1 offscreen):
+  - Full non-UI suite (`PYTHONPATH=src:tests pytest -q tests --ignore=tests/ui`): **2075 passed, 86 skipped,
+    896 subtests passed**, exit 0, 533.65 s.
+  - Qt UI suite in three shards (all 53 non-native files under `tests/ui`): **375 passed** (128 + 107 + 140),
+    0 failed, 0 skipped, exit 0.
+  - Native GnuCash 5.17 suite including `tests/test_xml_engine.py`: **116 passed, 29 subtests passed**, exit 0;
+    log `evidence/gnucash/gnucash-5.17-aera-native.txt` matches `evidence/gnucash/gnucash-5.17-linux-build.json`.
+  - Targeted audit-fix run (`tests/test_llm_client.py`, `tests/test_gnucash_linux_build.py`,
+    `tests/test_release_metadata.py`, `tests/test_taxora_roundtrip.py`): **67 passed, 4 subtests passed**, exit 0;
+    separate Taxora export/round-trip check (`tests/test_taxora_roundtrip.py`, `tests/test_taxora_export.py`):
+    **13 passed, 1 skipped** (real Taxora app absent), exit 0.
+  - `scripts/feature_registry.py --check`, `scripts/make_sbom.py --check`, `git diff --check`: all exit 0.
+- Not verified or blocked in this pass: Windows desktop build with bundled OCR and Windows GnuCash 5.17
+  engine/upstream tests; signed Windows installer and release-signed Android APK (no certificate or keystore);
+  real Android device, real printer/check stock and bank positive-pay acceptance; real external Taxora
+  application; live AI model server; real hardware power loss; real scanner/printer statement accuracy; and an
+  outside human or firm security review.

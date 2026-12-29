@@ -1,100 +1,78 @@
-"""Optional local LLM adapter for Ollama.
+"""Optional local LLM adapter for Ollama (and OpenAI-compatible gateways via llm_client).
 
-Aera is local-first: the LLM is optional. This module provides a thin HTTP client
-that turns an Ollama model into the callable expected by ``aera.bank_categorization.Categorizer``.
-
-Nothing here is required for categorisation to work; when Ollama is unavailable the
-deterministic keyword matcher is used instead.
+Aera is local-first: the LLM is optional.  ``make_categorizer_llm`` and
+``make_chat_llm`` keep their original Ollama signatures, while
+``aera.llm_client`` adds OpenAI/Atlas-compatible endpoints and key handling.
 """
 from __future__ import annotations
 
 import json
+import os
 import urllib.request
-import urllib.error
 from typing import Any, Callable, List, Optional
+
+from aera import llm_client
+from aera.llm_client import LLMConfig, LLMProviderError
 
 
 class OllamaUnavailable(RuntimeError):
     pass
 
 
+def _provider_is_openai(base_url: str) -> bool:
+    environ = dict(os.environ)
+    configured = str(environ.get("AERA_LLM_PROVIDER", "") or "").strip()
+    if configured:
+        try:
+            return llm_client.normalize_provider(configured) == "openai"
+        except LLMProviderError:
+            return False
+    return llm_client.infer_provider(base_url, "auto") == "openai"
+
+
+def _request_opener(url_opener):
+    if url_opener is None:
+        return None
+
+    def request_opener(request, timeout=None):
+        return url_opener(request.full_url, timeout)
+    return request_opener
+
+
 def make_categorizer_llm(
-    *, base_url: str = "http://127.0.0.1:11434", model: str = "llama3.2",
+    *, base_url: str = llm_client.DEFAULT_OLLAMA_URL, model: str = llm_client.DEFAULT_MODEL,
     timeout: float = 30.0,
 ) -> Callable[[str, List[dict]], Any]:
     """Return a callable suitable for ``Categorizer(llm=...)``.
 
-    The callable sends the transaction list to Ollama and parses a JSON array of
-    ``{index, account_id, confidence, reason, question}`` records. On any failure
-    it returns ``None`` so the caller falls back to the deterministic matcher.
+    Sends the transaction list to the configured model and parses a JSON array
+    of ``{index, account_id, confidence, reason, question}`` records.  On any
+    failure it returns ``None`` so the caller falls back to deterministic rules.
     """
-
-    def llm(prompt: str, lines: List[dict]) -> Optional[List[dict]]:
-        body = {
-            "model": model,
-            "stream": False,
-            "format": "json",
-            "messages": [
-                {"role": "system", "content": prompt},
-                {"role": "user", "content": json.dumps(lines)},
-            ],
-        }
+    if _provider_is_openai(base_url):
         try:
-            request = urllib.request.Request(
-                base_url.rstrip("/") + "/api/chat",
-                data=json.dumps(body).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                raw = json.loads(response.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-            return None
-        content = (raw.get("message") or {}).get("content") if isinstance(raw, dict) else None
-        if not isinstance(content, str):
-            return None
-        try:
-            parsed = json.loads(content)
-        except ValueError:
-            return None
-        if isinstance(parsed, dict):
-            # Accept {"suggestions": [...]} or {"results": [...]} wrappers.
-            for key in ("suggestions", "results", "items", "lines"):
-                if isinstance(parsed.get(key), list):
-                    parsed = parsed[key]
-                    break
-        if not isinstance(parsed, list):
-            return None
-        return parsed
-
-    return llm
+            config = llm_client.provider_config({"url": base_url, "model": model}, timeout=timeout)
+        except LLMProviderError:
+            return lambda _prompt, _lines: None
+        return llm_client.make_json_llm(config)
+    config = LLMConfig(provider="ollama", url=base_url, model=model, timeout=timeout)
+    return llm_client.make_json_llm(config)
 
 
-def make_chat_llm(*, base_url: str = "http://127.0.0.1:11434", model: str = "llama3.2",
+def make_chat_llm(*, base_url: str = llm_client.DEFAULT_OLLAMA_URL, model: str = llm_client.DEFAULT_MODEL,
                   timeout: float = 30.0) -> Callable[[str, List[dict]], Optional[str]]:
-    """Return a chat callable (system prompt, messages) -> reply text, or None on any failure."""
-    def llm(prompt: str, messages: List[dict]) -> Optional[str]:
-        body = {"model": model, "stream": False,
-                "messages": [{"role": "system", "content": prompt}]}
-        if isinstance(messages, list):
-            for item in messages:
-                if isinstance(item, dict):
-                    body["messages"].append({"role": "user", "content": json.dumps(item, default=str)})
+    """Return a chat callable ``(system prompt, messages) -> reply text`` or None on any failure."""
+    if _provider_is_openai(base_url):
         try:
-            request = urllib.request.Request(
-                base_url.rstrip("/") + "/api/chat", data=json.dumps(body).encode("utf-8"),
-                headers={"Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                raw = json.loads(response.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-            return None
-        content = (raw.get("message") or {}).get("content") if isinstance(raw, dict) else None
-        return content.strip() if isinstance(content, str) and content.strip() else None
-
-    return llm
+            config = llm_client.provider_config({"url": base_url, "model": model}, timeout=timeout)
+        except LLMProviderError:
+            return lambda _prompt, _messages: None
+        return llm_client.make_chat_llm(config)
+    config = LLMConfig(provider="ollama", url=base_url, model=model, timeout=timeout)
+    return llm_client.make_chat_llm(config)
 
 
-def ollama_available(base_url: str = "http://127.0.0.1:11434", timeout: float = 3.0) -> bool:
+def ollama_available(base_url: str = llm_client.DEFAULT_OLLAMA_URL, timeout: float = 3.0) -> bool:
     try:
         with urllib.request.urlopen(base_url.rstrip("/") + "/api/tags", timeout=timeout) as response:
             return response.status == 200
@@ -102,12 +80,19 @@ def ollama_available(base_url: str = "http://127.0.0.1:11434", timeout: float = 
         return False
 
 
-def installed_models(base_url: str = "http://127.0.0.1:11434", timeout: float = 5.0, opener=None) -> List[str]:
-    """Names of the models the Ollama server has (its /api/tags list). Raises ValueError when it can't be reached."""
-    import json
-    opener = opener or urllib.request.urlopen
+def installed_models(base_url: str = llm_client.DEFAULT_OLLAMA_URL, timeout: float = 5.0, opener=None) -> List[str]:
+    """Names of the models the server has (Ollama's /api/tags or OpenAI's /v1/models).
+
+    Raises ValueError when it can't be reached or does not answer with a model list.
+    """
+    if _provider_is_openai(base_url):
+        try:
+            config = llm_client.provider_config({"url": base_url, "model": llm_client.DEFAULT_MODEL}, timeout=timeout)
+            return llm_client.list_models(config, opener=_request_opener(opener))
+        except LLMProviderError as error:
+            raise ValueError(str(error)) from None
     try:
-        with opener(base_url.rstrip("/") + "/api/tags", timeout=timeout) as response:
+        with (opener or urllib.request.urlopen)(base_url.rstrip("/") + "/api/tags", timeout=timeout) as response:
             data = json.loads(response.read().decode("utf-8"))
     except Exception as error:
         raise ValueError(f"The model server at {base_url} can't be reached ({error.__class__.__name__}).") from None
@@ -119,6 +104,12 @@ def installed_models(base_url: str = "http://127.0.0.1:11434", timeout: float = 
 
 def check_setup(base_url: str, model: str, *, opener=None) -> str:
     """One sentence on whether the server answers and has the chosen model."""
+    if _provider_is_openai(base_url):
+        try:
+            config = llm_client.provider_config({"url": base_url, "model": model})
+            return llm_client.check_setup(config, opener=_request_opener(opener))
+        except LLMProviderError as error:
+            raise ValueError(str(error)) from None
     names = installed_models(base_url, opener=opener)
     if not names:
         return f"The server answers but has no models. Install one there, for example: ollama pull {model}"

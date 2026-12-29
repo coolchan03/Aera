@@ -57,30 +57,134 @@ class XmlEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(NativeEngineError, "not in the book"):
             self.engine.inspect(broken, snapshot.metadata)
 
-    def test_unsupported_business_subledger_is_refused(self):
+    def test_business_subledger_is_preserved_when_the_book_is_read_and_changed(self):
         self.post()
         snapshot = CompanyStore(self.path).read()
         xml = gzip.decompress(snapshot.native_payload).replace(
             b"</gnc:book>",
             b'<gnc:GncInvoice version="2.0.0"><invoice:guid>abc</invoice:guid></gnc:GncInvoice></gnc:book>')
-        with self.assertRaisesRegex(NativeEngineError, "does not support"):
-            self.engine.inspect(gzip.compress(xml, mtime=0), snapshot.metadata)
+        payload = gzip.compress(xml, mtime=0)
+        result = self.engine.inspect(payload, snapshot.metadata)
+        self.assertEqual(len(result.details["transactions"]), 1)
+        root = next(a["id"] for a in result.details["accounts"] if a["type"] == "ROOT")
+        changed = self.engine.create_account(payload, snapshot.metadata, {
+            "name": "Kept", "code": "", "description": "", "account_type": "EXPENSE",
+            "parent_id": root, "placeholder": False})
+        self.assertIn(b'<gnc:GncInvoice version="2.0.0">', gzip.decompress(changed.native_payload))
+        self.assertIn(b"<invoice:guid>abc</invoice:guid>", gzip.decompress(changed.native_payload))
+        # The preserved record still reads back with the same transaction.
+        self.assertEqual(len(self.engine.inspect(changed.native_payload, snapshot.metadata)
+                             .details["transactions"]), 1)
 
-    def test_unknown_transaction_feature_is_refused(self):
-        self.post()
+    def test_extra_transaction_fields_are_preserved_and_rewrite_is_refused(self):
+        receipt = self.post()
         snapshot = CompanyStore(self.path).read()
         xml = gzip.decompress(snapshot.native_payload).replace(
             b"<trn:splits>", b'<trn:assoc><trn:type>tax</trn:type></trn:assoc><trn:splits>', 1)
-        with self.assertRaisesRegex(NativeEngineError, "does not support"):
-            self.engine.inspect(gzip.compress(xml, mtime=0), snapshot.metadata)
+        payload = gzip.compress(xml, mtime=0)
+        result = self.engine.inspect(payload, snapshot.metadata)
+        self.assertEqual(len(result.details["transactions"]), 1)
+        root = next(a["id"] for a in result.details["accounts"] if a["type"] == "ROOT")
+        changed = self.engine.create_account(payload, snapshot.metadata, {
+            "name": "Added", "code": "", "description": "", "account_type": "EXPENSE",
+            "parent_id": root, "placeholder": False})
+        self.assertIn(b"<trn:assoc><trn:type>tax</trn:type></trn:assoc>",
+                      gzip.decompress(changed.native_payload))
+        bank, income = self.accounts("BANK")[0], self.accounts("INCOME")[0]
+        from datetime import date
+        from aera.models import ValidatedPosting, ValidatedSplit
+        posting = ValidatedPosting(receipt.command_id, snapshot.metadata["company_id"], date(2026, 3, 6),
+                                   "USD", 100, "Changed", (ValidatedSplit(bank, 500, ""),
+                                                         ValidatedSplit(income, -500, "")))
+        with self.assertRaisesRegex(NativeEngineError, "cannot rewrite safely"):
+            self.engine.edit_transaction(payload, snapshot.metadata, receipt.native_transaction_id, posting,
+                                         override_reconciled=False)
 
-    def test_another_currency_declaration_is_refused(self):
+    def test_split_slots_and_account_lots_are_preserved_and_unsafe_merges_are_refused(self):
         self.post()
         snapshot = CompanyStore(self.path).read()
+        xml = gzip.decompress(snapshot.native_payload)
+        xml = xml.replace(b"<split:reconciled-state>n</split:reconciled-state>",
+                          b"<split:slots><slot><slot:key>note</slot:key><slot:value type=\"string\">kept"
+                          b"</slot:value></slot></split:slots><split:reconciled-state>n</split:reconciled-state>", 1)
+        bank_id = self.accounts("BANK")[0].encode()
+        marker = b"<act:id type=\"guid\">" + bank_id + b"</act:id>"
+        xml = xml.replace(marker, marker + b"<act:lots><gnc:lot><lot:id type=\"guid\">" + b"a" * 32
+                          + b"</lot:id></gnc:lot></act:lots>", 1)
+        payload = gzip.compress(xml, mtime=0)
+        result = self.engine.inspect(payload, snapshot.metadata)
+        self.assertEqual(len(result.details["transactions"]), 1)
+        changed = self.engine.update_account(payload, snapshot.metadata, self.accounts("BANK")[0],
+                                             {"description": "Edited"})
+        out = gzip.decompress(changed.native_payload)
+        self.assertIn(b"<slot:key>note</slot:key>", out)
+        self.assertIn(b"<gnc:lot>", out)
+        with self.assertRaisesRegex(NativeEngineError, "owns GnuCash lots"):
+            self.engine.merge_accounts(payload, snapshot.metadata, self.accounts("BANK")[0],
+                                       self.accounts("ASSET")[0])
+
+    def test_unused_foreign_declarations_are_preserved_but_foreign_accounts_are_refused(self):
+        self.post()
+        snapshot = CompanyStore(self.path).read()
+        original = gzip.decompress(snapshot.native_payload)
+        # An extra commodity declaration that no account or transaction uses does not change USD balances.
+        foreign = original.replace(b"<gnc:commodity version=\"2.0.0\">",
+                                   b'<gnc:commodity version="2.0.0"><cmdty:space>CURRENCY</cmdty:space>'
+                                   b'<cmdty:id>EUR</cmdty:id></gnc:commodity><gnc:commodity version="2.0.0">', 1)
+        result = self.engine.inspect(gzip.compress(foreign, mtime=0), snapshot.metadata)
+        self.assertEqual(len(result.details["transactions"]), 1)
+        root = next(a["id"] for a in result.details["accounts"] if a["type"] == "ROOT")
+        changed = self.engine.create_account(gzip.compress(foreign, mtime=0), snapshot.metadata, {
+            "name": "Kept currency", "code": "", "description": "", "account_type": "EXPENSE",
+            "parent_id": root, "placeholder": False})
+        self.assertIn(b"<cmdty:id>EUR</cmdty:id>", gzip.decompress(changed.native_payload))
+        # An account that actually uses another currency is refused because its balance would not mean USD.
+        import re
+        account_eur = re.sub(rb"<act:commodity>.*?</act:commodity>",
+                             b"<act:commodity><cmdty:space>CURRENCY</cmdty:space><cmdty:id>EUR</cmdty:id></act:commodity>",
+                             original, count=1, flags=re.S)
+        with self.assertRaisesRegex(NativeEngineError, "Unsupported currency"):
+            self.engine.inspect(gzip.compress(account_eur, mtime=0), snapshot.metadata)
+        # A transaction in another currency is refused too.
+        transaction_eur = re.sub(rb"<trn:currency>.*?</trn:currency>",
+                                 b"<trn:currency><cmdty:space>CURRENCY</cmdty:space><cmdty:id>EUR</cmdty:id></trn:currency>",
+                                 original, count=1, flags=re.S)
+        with self.assertRaisesRegex(NativeEngineError, "Unsupported currency"):
+            self.engine.inspect(gzip.compress(transaction_eur, mtime=0), snapshot.metadata)
+
+    def test_preserved_records_block_unsafe_account_deletion_and_merging(self):
+        self.post()
+        snapshot = CompanyStore(self.path).read()
+        unused = self.accounts("ASSET")[0]
         xml = gzip.decompress(snapshot.native_payload).replace(
-            b"<cmdty:id>USD</cmdty:id>", b"<cmdty:id>EUR</cmdty:id>", 1)
-        with self.assertRaisesRegex(NativeEngineError, "does not support"):
-            self.engine.inspect(gzip.compress(xml, mtime=0), snapshot.metadata)
+            b"</gnc:book>", b"<gnc:note><gnc:account-ref>" + unused.encode() + b"</gnc:account-ref></gnc:note></gnc:book>")
+        payload = gzip.compress(xml, mtime=0)
+        with self.assertRaisesRegex(NativeEngineError, "used by preserved GnuCash records"):
+            self.engine.delete_account(payload, snapshot.metadata, unused)
+        with self.assertRaisesRegex(NativeEngineError, "used by preserved GnuCash records"):
+            self.engine.merge_accounts(payload, snapshot.metadata, unused, self.accounts("BANK")[0])
+        # An account that owns lots is also never deleted silently.
+        marker = b"<act:id type=\"guid\">" + self.accounts("ASSET")[0].encode() + b"</act:id>"
+        lot_xml = gzip.decompress(snapshot.native_payload).replace(
+            marker, marker + b"<act:lots><gnc:lot><lot:id type=\"guid\">" + b"b" * 32
+            + b"</lot:id></gnc:lot></act:lots>", 1)
+        with self.assertRaisesRegex(NativeEngineError, "owns GnuCash lots"):
+            self.engine.delete_account(gzip.compress(lot_xml, mtime=0), snapshot.metadata,
+                                       self.accounts("ASSET")[0])
+
+    def test_transaction_referenced_by_a_preserved_record_is_not_deleted(self):
+        receipt = self.post()
+        snapshot = CompanyStore(self.path).read()
+        xml = gzip.decompress(snapshot.native_payload).replace(
+            b"</gnc:book>", b"<gnc:note><gnc:transaction-ref>" + receipt.native_transaction_id.encode()
+            + b"</gnc:transaction-ref></gnc:note></gnc:book>")
+        payload = gzip.compress(xml, mtime=0)
+        with self.assertRaisesRegex(NativeEngineError, "used by preserved GnuCash records"):
+            self.engine.delete_transaction(payload, snapshot.metadata, receipt.native_transaction_id,
+                                           override_reconciled=False)
+        # The preserved record and transaction can still be read.
+        result = self.engine.inspect(payload, snapshot.metadata)
+        self.assertEqual(len(result.details["transactions"]), 1)
 
     def test_the_example_company_builds(self):
         workspace = sample_company.create(self.folder / "S.aera", self.engine)

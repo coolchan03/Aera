@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REGISTRY = ROOT / "docs" / "feature-registry.json"
 APP_INIT = ROOT / "src" / "aera" / "__init__.py"
 
-STATUSES = ("implemented_tested", "partial", "not_verified", "blocked")
+STATUSES = ("implemented_tested", "partial", "not_verified", "blocked", "archived")
 PLATFORMS = ("desktop", "web", "android", "browser", "server", "release", "ci")
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

@@ -83,3 +83,18 @@ class AIActionTests(unittest.TestCase):
         row = ai_actions.approve(self.ws, made["id"])
         self.assertEqual(row["status"], "done", row["result"])
         self.assertEqual(len(services.read_accounts(self.ws)["postings"]), before + 1)
+
+    def test_batch_bank_categorisation_failure_changes_no_lines(self):
+        book = services.banking_state(self.ws)["book"]
+        first = book["lines"][0]
+        before = {line["provider_id"]: line["category_account_id"] for line in book["lines"]}
+        item = {"action": "categorise_bank_lines", "params": {"lines": [
+            {"line_id": first["provider_id"], "account": "Operating expenses"},
+            {"line_id": "missing-synthetic-line", "account": "Sales"}]}, "reason": "batch"}
+        made = ai_actions.submit(self.ws, [item], "test")[0]
+        row = ai_actions.approve(self.ws, made["id"])
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("no saved bank line", row["result"])
+        after = {line["provider_id"]: line["category_account_id"]
+                 for line in services.banking_state(self.ws)["book"]["lines"]}
+        self.assertEqual(after, before)

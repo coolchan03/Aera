@@ -44,3 +44,13 @@ class PayrollActionTests(unittest.TestCase):
                "salary": "1000", "pretax": "100", "posttax": "50"}
         result = services.create_pay_run(self.ws, "R5", "2026-12-04", "p", [row]).results[0]
         self.assertEqual((result.pretax, result.posttax, result.fica_wages), (D("100"), D("50"), D("900.00")))
+
+    def test_massachusetts_annual_fica_deduction_cap_carries_across_saved_runs(self):
+        row = {"employee_id": "E-MA", "name": "Synthetic MA Employee", "state": "MA",
+               "filing_status": "single", "pay_periods": "1", "salary": "30000"}
+        first = services.create_pay_run(self.ws, "MA-1", "2026-03-06", "p", [row]).results[0]
+        second = services.create_pay_run(self.ws, "MA-2", "2026-03-13", "p", [row]).results[0]
+        self.assertEqual((first.ss_employee, first.medicare_employee, first.state_income_tax),
+                         (D("1860.00"), D("435.00"), D("1400.00")))
+        # The first run used the full $2,000 cap, so the second run gets no FICA deduction.
+        self.assertEqual(second.state_income_tax, D("1500.00"))

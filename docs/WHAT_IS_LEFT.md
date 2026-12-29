@@ -1,5 +1,42 @@
 # What is left to do
 
+## 2026-12-28 feature-completion pass (version 1.0.0-pre8; Android 0.5.0, versionCode 5)
+
+Done and verified on 2026-12-28 on Linux with synthetic fixtures (details and counts in `PROGRESS.md` and
+`docs/feature-registry.json`):
+- **SimpleFIN archived indefinitely** by owner decision. `docs/archive/SIMPLEFIN.md` keeps the reference; the
+  registry status is `archived`. Live-provider testing is no longer a release requirement.
+- Itemized invoice/bill credit returns and posted item-linked document reversal, with over-return, early-return,
+  insufficient-stock and repeat/void refusals; itemized and inventory desktop/web screens updated.
+- Checks: named check layouts, calibration offsets, PDF/test page, check-book conversion to layouts; positive pay:
+  delimited/fixed-width bank profiles, strict validation, profile libraries, atomic exports and desktop/web screens.
+- Vehicles: persisted vehicles/trips, evidence hashes, annual CSV/PDF reports, expense comparison, durable
+  mileage-vs-actual claims with lock rules and ledger tie-out; desktop/web screens.
+- Payroll/tax: 2026 withholding coverage for all 50 states and DC (42 wage-tax jurisdictions, 9 no-wage-tax states),
+  direct-deposit NACHA validation, and final TX/MS worksheets with no e-file features.
+- OCR/statements: stronger statement/receipt parsing with unresolved-row flags, fail-closed PDF import, saved
+  correction history, desktop/web statement review and viewer. Tesseract 5.5.6 ran on Linux; the Windows bundle
+  was not built here.
+- Browser: GnuCash record preservation, encrypted open/reopen, Pyodide PBKDF2 fallback, backup/AI/OCR/archive
+  behaviour and a real Chromium/Pyodide click-through (`evidence/browser-chromium-2026-12-28.txt`).
+- Web/Android parity: new web screens and routes (checks/positive pay, vehicles, statement corrections, Taxora
+  return import, expanded AI proposals), non-admin backup path redaction and restore confinement, and Android
+  full-edition WebView capabilities documented and statically checked. No real Android device run was done in
+  this pass.
+- AI/LLM/Atlas: Ollama and OpenAI-compatible/Atlas providers, owner-only API-key file, redaction and setup checks,
+  journal proposals, batch bank-line categorisation and expanded scoped MCP tools. No live model server was run.
+- Backup/upgrade: fsync, permissions, staged verify, source-change refusal and killed-process power-loss
+  checkpoints for migration, backup and restore; synthetic pre4 multi-group fixture. No real hardware power cut.
+- Taxora: export, schema, strict return import, idempotent retry, tax-only overlays and synthetic round trip;
+  the real external Taxora app is absent, so interoperability is unverified.
+- GnuCash: pinned headless 5.17 Linux build, upstream CTest 87/87, binding probe, fresh reproducible rebuild and
+  Aera native round trip (116 passed including XML engine tests). Windows MSYS2/UCRT64 engine build remains open.
+
+Still open or unverified: Windows desktop build with bundled OCR and Windows GnuCash engine; signed Windows
+installer and release-signed Android APK (no certificates/keystore); real Android device, real printer/check
+stock and bank positive-pay acceptance; real Taxora application; live AI model server; real hardware power loss;
+real outside human/firm security review. Windows remains a separate verification environment.
+
 ## 2026-12-25 release version (1.0.0-pre8; Android 0.5.0, versionCode 5)
 
 - Release version bump from the verified third-pass tree: app `1.0.0-pre8`, Android `0.5.0` (`versionCode` 5),
@@ -104,14 +141,14 @@ Done in this pass (details and evidence: [audit/2026-12-25-remediation.md](audit
 - Desktop assets/loans tables with search and sorting; grouped filterable settings; conspicuous nonposting inventory
   banner; web inventory hint; Android font scaling, state restore and renderer-crash handling; pages CI runs browser tests.
 
-Items listed as open after this first pass were taken up in the second pass above; the list below applies unless
-an item names a 2026-12-25 pass.
+Items listed as open after this first pass were taken up in the second pass above. The older sections below are
+historical records; the 2026-12-28 section at the top gives the current status.
 
 As of 2026-12-24. All three CI builds (Windows bundle, Android APK, Windows tests with the GnuCash engine) passed on
 commit 88e06e2e. Per-milestone detail: [architecture/milestone-acceptance.md](architecture/milestone-acceptance.md).
 Only milestone M01 is formally accepted.
 
-## Owner answers later on 2026-12-24
+## Owner answers later on 2026-12-24 (historical input; see 2026-12-28 status above)
 - Merge of PR #26 and pre-release v1.0.0-pre5: approved in chat.
 - There are no older company files, so upgrade testing from earlier pre-releases is dropped.
 - Payroll is in the Houston and Jackson (MS) metro areas: no local income tax to build.
@@ -119,22 +156,20 @@ Only milestone M01 is formally accepted.
 - Design pass: first round done (toolbar, pictured home workflow, money snapshot).
 - Wanted: a GitHub Pages version that runs in the browser (new, example or uploaded company; download when done).
 
-## Paused on 2026-12-24 at the owner's request (owner's answers of 16:23 UTC that day)
+## Paused on 2026-12-24 at the owner's request (historical snapshot; current status is the 2026-12-28 section above)
 - [ ] Merge PR #26 into main: the owner said yes. The Windows run with GnuCash passed on commit 03b210be (run
       51624368917); the later commits (licence, web AI server, Delaware, OCR) passed the Linux tests only.
 - [ ] Publish pre-release v1.0.0-pre5 after the merge, with the Windows and Android builds attached (GPL 3 now
       allows binaries) and the web version (the source or the Windows bundle, which serves the web page). Then
       publish a new pre-release every so often so a recent build always exists.
-- [ ] Texas and Mississippi payroll for clients: Texas has no income tax; check the Texas Workforce Commission
-      wage base and quarterly report (Form C-3) and the Mississippi MDES quarterly report, and build each return.
-      Mississippi withholding is already in (2026 flowchart). Their sites are now allowed under Network access.
-- [ ] Withholding still refused: DC (no 2026 formula found on OTR's site yet), Massachusetts (mass.gov answered
-      403), New Mexico (FYI-104 for 2026 found only on a non-state mirror). Delaware was added 2026-12-24.
+- [x] Texas and Mississippi payroll worksheets: built and tested on 2026-12-28 (Texas Form C-3 and Mississippi
+      MDES quarterly worksheets, no e-file). State unemployment returns remain an owner item below.
+- [x] Withholding for DC, DE, MA and NM: built and tested on 2026-12-28; all 50 states and DC now have 2026
+      coverage (42 wage-tax jurisdictions, 9 no-wage-tax states).
 - [ ] Employer HSA rules for CA, NJ and PA, and a check of California unemployment wages with HSA (EDD DE 231TP).
-- [ ] OCR: built 2026-12-24 on Tesseract (receipts on the desktop Documents page and the web Attachments page;
-      PDF bank statements import with each line's page kept and the PDF attached). Windows packaging wiring for
-      Tesseract and pypdfium2, and the Bank review Statement page button, were added 2026-12-25. Still to do:
-      build and try the Windows bundle, and a full OCR run on Windows.
+- [x] OCR: built and tested on Linux with Tesseract 5.5.6 on 2026-12-28 (receipts, PDF bank statement pages and
+      attachment, statement review, correction history and viewer). Building and trying the Windows bundle and a
+      full OCR run on Windows remain open (see owner items).
 - [ ] UI closer to QuickBooks Desktop/Online and Slowbooks (github.com/VonHoltenCodes/SlowBooks-Pro-2026, study
       it and reimplement, reusing code only where its licence allows), using the UI UX Pro Max skill
       (github.com/nextlevelbuilder/ui-ux-pro-max-skill). Already built: home screen, several windows, bank
@@ -147,11 +182,10 @@ Only milestone M01 is formally accepted.
 - [ ] Buy a code-signing certificate. How: buy an OV or EV code-signing certificate and add it to the build secrets.
 - [ ] Market value quote service for assets, if wanted. How: name a service and give its API key; Aera records
       values from any named provider and ships none.
-- [ ] Live bank feed. How: create a SimpleFIN Bridge access token and set AERA_SIMPLEFIN_ACCESS_URL.
-- [ ] Upgrade and rollback testing beyond pre4. How: send company files made with pre1, pre2 and pre3 (synthetic
-      or copies with client data removed).
-- [ ] 2026 withholding for DC, DE, MA and NM. How: share each jurisdiction's 2026 withholding guide, or say to read
-      the ones on their tax sites. Payroll refuses these until then.
+- [x] Live bank feed: archived indefinitely by owner decision on 2026-12-28; no SimpleFIN token is needed.
+- [x] Upgrade and rollback testing beyond pre4: dropped by owner decision on 2026-12-24 (no older company files).
+      A synthetic pre4 company fixture is tested for upgrade, backup and restore.
+- [x] 2026 withholding for DC, DE, MA and NM: built and tested on 2026-12-28.
 - [ ] Employer HSA contributions in CA, NJ and PA. How: say to read EDD DE 231TP, NJ-WT and PA REV-415 for them.
 - [ ] Local income taxes in payroll. How: list the cities or school districts you pay people in.
 - [ ] State unemployment returns. How: say which states you file unemployment returns in; each state's own
@@ -162,14 +196,16 @@ Only milestone M01 is formally accepted.
 - [ ] Check printing alignment. How: in Checks > Layout, print a sample page on your check stock and move each item
       until it lines up (or say how far it is off).
 - [ ] E-filing. How: get the IRS (or state) e-file specification and a transmitter or filer code.
-- [ ] Text recognition (OCR) for scanned receipts and statements. How: choose an OCR engine to bundle or connect.
+- [x] Text recognition (OCR) for scanned receipts and statements: built and tested on Linux with Tesseract 5.5.6
+      on 2026-12-28; the Windows bundle and a full Windows OCR run remain open under the real Windows test above.
 - [ ] Taxora round trip. How: run the real Taxora app against an Aera export and share the file it returns.
 - [ ] Encryption review. How: choose an outside reviewer. (Encryption stays off by default: owner decision 2026-12-24.)
 - [ ] Check payroll and tax form figures against official tables before relying on them.
 
 ## Features not built
-- [ ] Bank imports: keeping the PDF page behind each line waits on PDF and scanned statement import (see text
-      recognition above). (Suggestions show how sure they are, rule or a percentage from past lines; desktop and
+- [x] Bank imports: keeping the PDF page behind each line is built and tested on 2026-12-28. PDF statements
+      import with each line's page kept and the PDF attached, and the desktop/web statement viewer opens the
+      page behind a saved line. (Suggestions show how sure they are, rule or a percentage from past lines; desktop and
       web show each imported file with its SHA-256 and reverse a whole import, 2026-12-24.)
 - [ ] Report drill-down on a real screen: summary to ledger to entry, customer or vendor to their invoices or bills,
       and a job, project, class or fund amount to its entries all work on the web and desktop (2026-12-24), tested
@@ -184,4 +220,6 @@ Only milestone M01 is formally accepted.
       owner choice.)
 - [ ] Power-loss tests on real hardware and restore on real hardware. (Killed writes that leave a torn file with a
       rollback journal, and 100,000-entry files and 5,000-line bank imports, are tested on Linux since 2026-12-24.)
-- [ ] A locked, reproducible build and a recorded upstream GnuCash test run.
+- [x] A locked, reproducible build and a recorded upstream GnuCash test run on Linux 5.17 (2026-12-28:
+      87/87 upstream tests, fresh reproducible rebuild, 116 Aera native tests). The Windows MSYS2/UCRT64 engine
+      build remains open.

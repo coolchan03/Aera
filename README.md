@@ -2,7 +2,11 @@
 
 Aera Desktop is a Windows-first accounting application under development, intended as a QuickBooks alternative. Aera Online (web) and Aera Mobile (Android, which opens the web version from your own server) use the same accounting service and company files. GnuCash is the ledger foundation; the application does not maintain a substitute ledger.
 
-## Current pass: 2026-12-25 third-pass follow-up (release version 1.0.0-pre8; Android 0.5.0)
+## Current pass: 2026-12-28 feature-completion pass (release version 1.0.0-pre8; Android 0.5.0)
+
+This pass completes the remaining feature gaps on synthetic fixtures: itemized credit returns and posted document reversal; checks, check designer and positive-pay profiles; persisted vehicles with evidence, reports, claims and ledger tie-out; 2026 payroll withholding for all 50 states and DC plus direct-deposit validation; final TX/MS worksheets without e-file; stronger OCR statement parsing, review corrections and viewer; browser edition hardened and click-through tested in real Chromium/Pyodide; web/Android parity screens including checks, vehicles, statement corrections, Taxora return import and expanded AI proposals; OpenAI-compatible/Atlas model support with redacted owner-only credentials and expanded MCP tools; hardened backup/upgrade power-loss checkpoints; Taxora export/return schema round trip; and a pinned headless GnuCash 5.17 Linux build with 87/87 upstream tests, a reproducible rebuild and 116 passing native tests. SimpleFIN is archived indefinitely by owner decision ([docs/archive/SIMPLEFIN.md](docs/archive/SIMPLEFIN.md)). Details and exact verification counts are in [PROGRESS.md](PROGRESS.md) and [docs/feature-registry.json](docs/feature-registry.json).
+
+Still unverified or blocked: Windows desktop build with bundled OCR and the Windows GnuCash engine; signed Windows installer and release-signed Android APK (no certificates/keystore); real Android device, real printer/check stock and bank positive-pay acceptance; real Taxora application; live AI model server; real hardware power loss; and an outside human or firm security review.
 
 The first pass (pre6 / 0.3.0) fixed the December 24 audit's top browser data-loss risks and several UI/accessibility
 gaps: no work-file deletion, validated uploads, Download / Discard / Cancel guard, IndexedDB recovery copy with
@@ -75,7 +79,7 @@ The reproducible next steps and pins are in [docs/GNUCASH_BASELINE.md](docs/GNUC
 
 The foundation stores an opaque native XML snapshot plus application metadata, drafts, audit records and receipts inside a versioned .aera SQLite envelope. A separate native worker stages changes. Candidate native bytes must reopen in a fresh worker and match the supported logical snapshot before atomic publication.
 
-Desktop, web and Android versions exist and cover banking, invoices and bills, reports, payroll, tax forms, assets and inventory, but only the first of 24 milestones is formally accepted. See docs/architecture/milestone-acceptance.md for what each one lacks. Starter charts do not establish industry compliance; draft Taxora schemas do not establish interoperability; no nationwide tax or filing coverage is claimed.
+Desktop, web and Android versions exist and cover banking, invoices and bills, reports, payroll, tax forms, assets and inventory, but only the first of 24 milestones is formally accepted. See docs/architecture/milestone-acceptance.md for what each one lacks. Starter charts do not establish industry compliance; implemented Taxora schemas and a synthetic round trip do not establish interoperability with an external Taxora build; no e-filing or filing transmission is claimed.
 
 The governing documents are:
 
@@ -84,7 +88,7 @@ The governing documents are:
 - [MILESTONES.md](MILESTONES.md): observable acceptance gates.
 - [FOUNDATION_PLAN.md](FOUNDATION_PLAN.md): foundation execution sequence.
 - [PROGRESS.md](PROGRESS.md): verified evidence and blockers.
-- [INTEGRATION_SPEC.md](INTEGRATION_SPEC.md): draft Aera-Taxora contract.
+- [INTEGRATION_SPEC.md](INTEGRATION_SPEC.md): Aera-Taxora v1 contract and draft-to-v1 changes.
 - [AGENTS.md](AGENTS.md): development and evidence rules.
 - [design-system/aera/README.md](design-system/aera/README.md): design-system entry point; generated artifacts do not imply a rendered application is complete.
 

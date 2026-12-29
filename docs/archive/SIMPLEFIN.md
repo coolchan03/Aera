@@ -1,5 +1,9 @@
 # SimpleFIN bank feed: credential lifecycle, hardening and acceptance
 
+> **ARCHIVED 2026-12-28.** SimpleFIN work is archived indefinitely by owner decision. This document is kept
+> for reference only; no further development, live-provider testing or release requirement is planned.
+> Existing local-fixture code and tests remain in the tree.
+
 Status: implementation and local-fixture tests are complete. **Live-provider acceptance has not been
 run**: no SimpleFIN Bridge token was available on 2026-12-25. The live acceptance test is skipped
 unless a real credential is set.

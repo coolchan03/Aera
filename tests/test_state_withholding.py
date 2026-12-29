@@ -36,9 +36,10 @@ class IllinoisTests(unittest.TestCase):
         with self.assertRaises(p.PayrollV1Error):
             self.run_il(None)
 
-    def test_other_states_stay_refused(self):
-        with self.assertRaises(StateWithholdingError):
-            withholding("MA", D("800"), 52, {})
+    def test_unknown_jurisdictions_stay_refused(self):
+        for code in ("XX", "PR", ""):
+            with self.assertRaises(StateWithholdingError):
+                withholding(code, D("800"), 52, {})
 
 
 class FlatRateStateTests(unittest.TestCase):

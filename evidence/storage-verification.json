@@ -1,6 +1,7 @@
 {
   "recorded_at_utc": "2026-12-01T05:01:09.768501+00:00",
   "scope": "Storage format v2 and draft Taxora contracts; synthetic payloads are test-only",
+  "historical_note": "Recorded 2026-12-01 against the draft Taxora contract. Superseded by the implemented v1 contract; the sha256 values below are the historical 2026-12-01 checkpoint values and no longer match later revisions. See current_taxora_contract for current hashes.",
   "pure_tests": {
     "run": 19,
     "passed": true,
@@ -38,5 +39,15 @@
     "INTEGRATION_SPEC.md": "b6445592fb46201afa883347939e2670e823f3f4279aec61ced75ca4154c28c2",
     "schemas/taxora-transfer-v1.schema.json": "e233c0597cfd71a0342ca8ed8bd192316191f0bf4abde870f163aa57a3b87138",
     "schemas/taxora-adjustment-v1.schema.json": "eff34fbfe626e044f5ce406527a35df6aab19da32f3dcffa3a451f5286a73c50"
+  },
+  "current_taxora_contract": {
+    "recorded_at_utc": "2026-12-28",
+    "status": "Aera implements the v1 export, strict return import, tax-only overlays and synthetic round trip; interoperability with an external Taxora build is unverified.",
+    "sha256": {
+      "INTEGRATION_SPEC.md": "d9202547ee8b8fc63df97a8cd80546f696b110d28d64aabe0fd397166462e4bb",
+      "schemas/taxora-transfer-v1.schema.json": "6d836c8664bbc3330cc012ba77e543bcf9ee62386dd0ab5695ffab2220e3c813",
+      "schemas/taxora-adjustment-v1.schema.json": "a4f1ff63723d01a6346a2d69e24eac9f8f7d17a7c7a84e9f9ad74db50a5b7220",
+      "schemas/taxora-return-v1.schema.json": "0bc43a0166586a86e9ee651e0ad2527cbc5a485dc86692b8fc0ff03530299e58"
+    }
   }
 }

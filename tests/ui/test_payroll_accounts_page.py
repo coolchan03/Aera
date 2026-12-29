@@ -17,7 +17,7 @@ from aera.payroll_accounts import PAYROLL_ROLES
 from aera.storage import CompanyStore
 from aera.ui import services
 from aera.ui.shell import MainWindow
-from test_chart_accounts_controlled import ControlledLedgerEngine
+from tests.test_chart_accounts_controlled import ControlledLedgerEngine
 
 APP = QApplication.instance() or QApplication([])
 CHOICE = "aera.ui.payroll_page.QInputDialog.getItem"

@@ -1037,7 +1037,8 @@ class BankingPage(QWidget):
                                           "amount": format(found.amount, "f")}
         from aera.ui.statement_viewer import StatementViewerDialog
         dialog = StatementViewerDialog(self, data=data, file_name=record["file_name"], page=source.get("page", 1),
-                                       provider_id=provider_id, line=line)
+                                       provider_id=provider_id, line=line, store=self._store(), actor=ACTOR,
+                                       on_saved=lambda _line: self.refresh())
         self.last_statement_dialog = dialog
         self._show(f"Opened {record['file_name']}, page {source.get('page', 1)}. This window does not post.")
         if execute:

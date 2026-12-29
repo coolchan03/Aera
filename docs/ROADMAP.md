@@ -20,8 +20,8 @@ Needed before v1.0 final:
 
 ## v1.1 (finish what v1 left partly built)
 
-1. **build** Live SimpleFIN sync: real HTTP calls, token storage, the sync button (moved after v1 by owner). **owner** supplies a SimpleFIN token for the live check.
-2. **build** Native tests for the banking review screen and reconciled-posting changes on the real engine (on Linux and Windows).
+1. **archived (2026-12-28)** SimpleFIN bank feed: archived indefinitely by owner decision; reference kept at [archive/SIMPLEFIN.md](archive/SIMPLEFIN.md).
+2. **done on Linux (2026-12-28)** Native tests for the banking review screen and reconciled-posting changes on the real GnuCash 5.17 engine: 116 native tests passed. **Windows** native run remains open.
 3. **build** Save attachments in the company file (memory-only today).
 4. **build** Loans and fixed-asset screens, saved in the company file. Port the wanted parts (loan amortization, accruals, check register, fund features) from the unmerged early branches `worktree-agent-a427bc169114cfd1e` and `worktree-agent-a9b1da8ce26f789ef` by hand; do not merge them (they delete about 33,000 lines).
 5. **done (2026-12-21, Phase E)** Cash-flow categories for equity, asset and liability movements: non-cash assets are investing, liabilities and equity are financing; the report no longer refuses those movements. `src/aera/ui/report_view.py`.
@@ -40,13 +40,13 @@ Needed before v1.0 final:
 ## v2.0 (security, payroll depth, release operations)
 
 1. **M04 Security and backup** (build + owner): encrypted company files including staging, attachments and backups; optional application and company passwords; roles and scoped authorization (this also settles who may override linked-document changes); scheduled external backups with rotation.
-2. **Payroll depth** (source + build): state income-tax withholding and state unemployment for every state with a wage tax, each rule with source URL and read date; unsourced values stay MISSING, never zero.
+2. **done (2026-12-28, Linux fixtures)** Payroll depth: 2026 state income-tax withholding coverage for all 50 states and DC (42 wage-tax jurisdictions, 9 no-wage-tax states), with source rules recorded; direct-deposit NACHA validation. Special local taxes remain out of scope.
 3. **M23 Release and operations** (build + owner): signed Windows installer and uninstaller, migration and rollback, dependency and license inventory (GnuCash GPL, PySide6 LGPL, openpyxl, pypdf, reportlab) with a notice file, the distribution license decision, diagnostics.
 4. **M00 Repository and native baseline** (build): archival hashes, license notices and a reproducible GnuCash build recorded, on Windows too.
 
 ## Later versions (paused by owner)
 
-- **M20 Taxora round trip**: tax-basis exports and returned adjusting entries through the common posting path.
+- **M20 Taxora round trip**: tax-basis exports and returned adjusting entries through the common posting path. **partly built (2026-12-28)**: export, schema, strict return import, idempotent retry, tax-only overlays and synthetic round trip; real Taxora interop unverified.
 - **M21 Optional AI and automation**: optional local AI for OCR, categorizing, PDF statement reading and proposals, always with human approval; Aera must stay complete with no AI.
 - **M22 Online, mobile and multi-user**: same ledger contract served to web and Android, single writer, conflict handling.
 - **Benchmarking**: saved for later by owner.

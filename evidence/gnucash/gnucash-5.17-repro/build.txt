@@ -1,0 +1,385 @@
+
+$ /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake --build /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build --parallel 4
+[1/342] Generating iso-4217-currencies.c
+[2/342] Generating swig-runtime.h
+[3/342] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/libgnucash/core-utils && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -D SRC=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/libgnucash/core-utils/gnc-vcs-info.h.in -D DST=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/libgnucash/core-utils/gnc-vcs-info.h -D SRC_DIR=/workspace/chats/fd0751dda0c3a0c4c6fe9033/third_party/gnucash -D SHELL="/usr/bin/bash" -P /workspace/chats/fd0751dda0c3a0c4c6fe9033/third_party/gnucash/cmake/git2version-info.cmake
+[4/342] Generating swig-core-utils-guile.c
+[5/342] Generating swig-app-utils-guile.cpp
+[6/342] Building C object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/binreloc.c.o
+[7/342] Building C object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-environment.c.o
+[8/342] Building C object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-gkeyfile-utils.c.o
+[9/342] Building C object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-glib-utils.c.o
+[10/342] Building CXX object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-prefs.cpp.o
+[11/342] Building C object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-locale-utils.c.o
+[12/342] Generating swig-engine.cpp
+[13/342] Building CXX object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-unicode.cpp.o
+[14/342] Building C object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-version.c.o
+[15/342] Building C object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-path.c.o
+[16/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/Recurrence.cpp.o
+[17/342] Building CXX object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-locale-utils.cpp.o
+[18/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/Query.cpp.o
+[19/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/SX-book.cpp.o
+[20/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/SchedXaction.cpp.o
+[21/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/Scrub2.cpp.o
+[22/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/Scrub3.cpp.o
+[23/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/ScrubBusiness.c.o
+[24/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/ScrubBudget.c.o
+[25/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/Scrub.cpp.o
+[26/342] Building CXX object libgnucash/core-utils/CMakeFiles/gnc-core-utils.dir/gnc-filepath-utils.cpp.o
+[27/342] Linking CXX shared library lib/libgnc-core-utils.so
+[28/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/TransLog.cpp.o
+[29/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/cap-gains.cpp.o
+[30/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/cashobjects.cpp.o
+[31/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-accounting-period.c.o
+[32/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/Split.cpp.o
+[33/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/Transaction.cpp.o
+[34/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-aqbanking-templates.cpp.o
+[35/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-budget.cpp.o
+[36/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/Account.cpp.o
+[37/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-engine.cpp.o
+[38/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-date.cpp.o
+[39/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-event.c.o
+[40/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-commodity.cpp.o
+[41/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-hooks.c.o
+[42/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-features.cpp.o
+[43/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-int128.cpp.o
+[44/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-lot.cpp.o
+[45/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-euro.cpp.o
+[46/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-option-date.cpp.o
+[47/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-option-impl.cpp.o
+[48/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-option.cpp.o
+[49/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-optiondb.cpp.o
+[50/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-datetime.cpp.o
+[51/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-session.c.o
+[52/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-rational.cpp.o
+[53/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-uri-utils.c.o
+[54/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/engine-helpers.c.o
+[55/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/guid.cpp.o
+[56/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/policy.cpp.o
+[57/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-pricedb.cpp.o
+[58/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncAddress.c.o
+[59/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncBusiness.c.o
+[60/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncBillTerm.c.o
+[61/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncCustomer.c.o
+[62/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncEmployee.c.o
+[63/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncIDSearch.c.o
+[64/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncEntry.c.o
+[65/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncJob.c.o
+[66/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-numeric.cpp.o
+[67/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncInvoice.c.o
+[68/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncOrder.c.o
+[69/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncOwner.c.o
+[70/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncTaxTable.c.o
+[71/342] Building C object libgnucash/engine/CMakeFiles/gnc-engine.dir/gncVendor.c.o
+[72/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qof-backend.cpp.o
+[73/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/gnc-timezone.cpp.o
+[74/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofclass.cpp.o
+[75/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofevent.cpp.o
+[76/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/kvp-frame.cpp.o
+[77/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofid.cpp.o
+[78/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/kvp-value.cpp.o
+[79/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofobject.cpp.o
+[80/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qoflog.cpp.o
+[81/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofbook.cpp.o
+[82/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofquerycore.cpp.o
+[83/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofquery.cpp.o
+[84/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qof-string-cache.cpp.o
+[85/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/QuickFill.c.o
+[86/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/file-utils.c.o
+[87/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-account-merge.c.o
+[88/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofutil.cpp.o
+[89/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-addr-quickfill.c.o
+[90/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-entry-quickfill.c.o
+[91/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofsession.cpp.o
+[92/342] Building CXX object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-autoclear.cpp.o
+[93/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-prefs-utils.c.o
+[94/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-state.c.o
+[95/342] Building CXX object libgnucash/engine/CMakeFiles/gnc-engine.dir/qofinstance.cpp.o
+[96/342] Building CXX object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-ui-balances.cpp.o
+[97/342] Building CXX object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-ui-util.cpp.o
+[98/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-account-xml-v2.cpp.o
+[99/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-address-xml-v2.cpp.o
+[100/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-bill-term-xml-v2.cpp.o
+[101/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-book-xml-v2.cpp.o
+[102/342] Building CXX object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-gsettings.cpp.o
+[103/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-budget-xml-v2.cpp.o
+[104/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-commodity-xml-v2.cpp.o
+[105/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-customer-xml-v2.cpp.o
+[106/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-employee-xml-v2.cpp.o
+[107/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-entry-xml-v2.cpp.o
+[108/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-freqspec-xml-v2.cpp.o
+[109/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-invoice-xml-v2.cpp.o
+[110/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-job-xml-v2.cpp.o
+[111/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-lot-xml-v2.cpp.o
+[112/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-order-xml-v2.cpp.o
+[113/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-owner-xml-v2.cpp.o
+[114/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-pricedb-xml-v2.cpp.o
+[115/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-recurrence-xml-v2.cpp.o
+[116/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-schedxaction-xml-v2.cpp.o
+[117/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-tax-table-xml-v2.cpp.o
+[118/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-transaction-xml-v2.cpp.o
+[119/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-xml-helper.cpp.o
+[120/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-vendor-xml-v2.cpp.o
+[121/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/io-example-account.cpp.o
+[122/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-xml-backend.cpp.o
+[123/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/io-gncxml-gen.cpp.o
+[124/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/io-utils.cpp.o
+[125/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/io-gncxml-v2.cpp.o
+[126/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/io-gncxml-v1.cpp.o
+[127/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/sixtp-stack.cpp.o
+[128/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/sixtp-dom-parsers.cpp.o
+[129/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/sixtp-to-dom-parser.cpp.o
+[130/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/sixtp-dom-generators.cpp.o
+[131/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/sixtp-utils.cpp.o
+[132/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/sixtp.cpp.o
+[133/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-account-sql.cpp.o
+[134/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-address-sql.cpp.o
+[135/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-bill-term-sql.cpp.o
+[136/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-book-sql.cpp.o
+[137/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-budget-sql.cpp.o
+[138/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-commodity-sql.cpp.o
+[139/342] Building CXX object libgnucash/app-utils/CMakeFiles/gnc-app-utils.dir/gnc-quotes.cpp.o
+[140/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-customer-sql.cpp.o
+[141/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-employee-sql.cpp.o
+[142/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-entry-sql.cpp.o
+[143/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-invoice-sql.cpp.o
+[144/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-job-sql.cpp.o
+[145/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-lots-sql.cpp.o
+[146/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-order-sql.cpp.o
+[147/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-price-sql.cpp.o
+[148/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-owner-sql.cpp.o
+[149/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-recurrence-sql.cpp.o
+[150/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-schedxaction-sql.cpp.o
+[151/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-tax-table-sql.cpp.o
+[152/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-vendor-sql.cpp.o
+[153/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-slots-sql.cpp.o
+[154/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-sql-result.cpp.o
+[155/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-sql-object-backend.cpp.o
+[156/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/escape.cpp.o
+[157/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-transaction-sql.cpp.o
+[158/342] Linking CXX shared library lib/libgnc-engine.so
+[159/342] Linking CXX shared library lib/libgnc-app-utils.so
+[160/342] Linking CXX shared library lib/libgnc-backend-xml-utils.so
+/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/x86_64-conda-linux-gnu-ld: libgnucash/backend/xml/CMakeFiles/gnc-backend-xml-utils.dir/gnc-xml-backend.cpp.o: in function `GncXmlBackend::write_to_file(bool)':
+/workspace/chats/fd0751dda0c3a0c4c6fe9033/third_party/gnucash/libgnucash/backend/xml/gnc-xml-backend.cpp:390:(.text+0x1afb): warning: the use of `mktemp' is dangerous, better use `mkstemp' or `mkdtemp'
+[161/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-sql-backend.cpp.o
+[162/342] Building CXX object libgnucash/backend/xml/CMakeFiles/gncmod-backend-xml.dir/gnc-backend-xml.cpp.o
+[163/342] Building CXX object libgnucash/backend/sql/CMakeFiles/gnc-backend-sql.dir/gnc-sql-column-table-entry.cpp.o
+[164/342] Linking CXX shared library lib/libgnc-backend-sql.so
+[165/342] Building C object bindings/guile/CMakeFiles/gnucash-guile.dir/glib-guile.c.o
+[166/342] Building CXX object libgnucash/backend/dbi/CMakeFiles/gncmod-backend-dbi.dir/gnc-dbisqlresult.cpp.o
+[167/342] Building C object bindings/guile/CMakeFiles/gnucash-guile.dir/gnc-guile-bindings.c.o
+[168/342] Building CXX object bindings/guile/CMakeFiles/gnucash-guile.dir/gnc-engine-guile.cpp.o
+[169/342] Building C object bindings/guile/CMakeFiles/gnucash-guile.dir/gnc-guile-utils.c.o
+[170/342] Building C object bindings/guile/CMakeFiles/gnucash-guile.dir/gnc-helpers.c.o
+[171/342] Building CXX object libgnucash/backend/dbi/CMakeFiles/gncmod-backend-dbi.dir/gnc-dbisqlconnection.cpp.o
+[172/342] Building C object bindings/guile/CMakeFiles/gnucash-guile.dir/swig-core-utils-guile.c.o
+[173/342] Building CXX object bindings/guile/CMakeFiles/gnucash-guile.dir/swig-app-utils-guile.cpp.o
+[174/342] Linking CXX shared module lib/gnucash/libgncmod-backend-xml.so
+[175/342] Generating ../../share/guile/site/3.0/gnucash/core-utils.scm
+[176/342] Generating ../../share/guile/site/3.0/gnucash/engine/business-core.scm
+[177/342] Generating ../../share/guile/site/3.0/gnucash/engine/gnc-numeric.scm
+[178/342] Generating ../../share/guile/site/3.0/gnucash/engine.scm
+[179/342] Generating ../../share/guile/site/3.0/gnucash/utilities.scm
+[180/342] Generating ../../share/guile/site/3.0/gnucash/options.scm
+[181/342] Generating ../../share/guile/site/3.0/gnucash/app-utils/c-interface.scm
+[182/342] Generating ../../share/guile/site/3.0/gnucash/app-utils/date-utilities.scm
+[183/342] Generating ../../share/guile/site/3.0/gnucash/app-utils.scm
+[184/342] Building C object common/test-core/CMakeFiles/test-core.dir/test-stuff.c.o
+[185/342] Building CXX object bindings/guile/CMakeFiles/gnucash-guile.dir/gnc-kvp-guile.cpp.o
+[186/342] Generating swig-unittest-support-guile.c
+[187/342] Generating ../../share/guile/site/3.0/gnucash/locale/us/tax/txf-help.scm
+[188/342] Generating ../../share/guile/site/3.0/gnucash/locale/de_DE/tax/txf-help.scm
+[189/342] Building C object common/test-core/CMakeFiles/test-core.dir/unittest-support.c.o
+[190/342] Generating swig-core-utils-python.c, sw_core_utils.py
+[191/342] Generating swig-app-utils-python.c, sw_app_utils.py
+[192/342] Generating ../../share/guile/site/3.0/gnucash/json/builder.scm
+[193/342] Generating ../../share/guile/site/3.0/gnucash/json/parser.scm
+[194/342] Generating ../../share/guile/site/3.0/gnucash/json/syntax.scm
+[195/342] Linking C static library common/test-core/libtest-core.a
+[196/342] Building C object common/test-core/CMakeFiles/test-core-guile.dir/swig-unittest-support-guile.c.o
+[197/342] Generating swig-unittest-support-python.c, unittest_support.py
+[198/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-expressions.dir/calculation/expression_parser.c.o
+[199/342] Generating gnucash_core.c, gnucash_core_c.py
+[200/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-expressions.dir/calculation/fin.c.o
+[201/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-expressions.dir/gfec.c.o
+[202/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-expressions.dir/gnc-exp-parser.c.o
+[203/342] Generating ../../share/guile/site/3.0/gnucash/locale/us/tax/txf.scm
+[204/342] Generating ../../share/guile/site/3.0/gnucash/locale/de_DE/tax/txf.scm
+[205/342] Generating swig-expressions-guile.c
+[206/342] Building C object libgnucash/app-utils/CMakeFiles/gnc-expressions.dir/gnc-sx-instance-model.c.o
+[207/342] Building C object bindings/python/CMakeFiles/sw_core_utils.dir/swig-core-utils-python.c.o
+[208/342] Building C object bindings/python/CMakeFiles/sw_app_utils.dir/swig-app-utils-python.c.o
+[209/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/json/builder.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/json/builder.go'
+[210/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/json/parser.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/json/parser.go'
+[211/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/json/syntax.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/json/syntax.go'
+[212/342] Linking C shared library lib/gnucash/libtest-core-guile.so
+[213/342] Building CXX object libgnucash/backend/dbi/CMakeFiles/gncmod-backend-dbi.dir/gnc-backend-dbi.cpp.o
+[214/342] Linking CXX shared library lib/gnucash/libgncmod-backend-dbi.so
+[215/342] Building C object common/test-core/CMakeFiles/unittest_support.dir/swig-unittest-support-python.c.o
+[216/342] Building C object common/test-core/CMakeFiles/jenny.dir/__/__/borrowed/jenny/jenny.c.o
+[217/342] Building C object libgnucash/gnc-module/CMakeFiles/gnc-module.dir/gnc-module.c.o
+[218/342] Building C object libgnucash/tax/CMakeFiles/gnc-locale-tax.dir/gnc-locale-tax.c.o
+[219/342] Generating ../../share/guile/site/3.0/gnucash/locale/us/tax.scm
+[220/342] Building C object bindings/guile/CMakeFiles/gnc-expressions-guile.dir/swig-expressions-guile.c.o
+[221/342] Generating ../../share/guile/site/3.0/gnucash/app-utils/fin.scm
+[222/342] Generating ../../../lib/guile/3.0/site-ccache/gnucash/deprecated/gnucash/deprecated-module.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/deprecated/gnucash/deprecated-module.go'
+[223/342] Linking C shared module lib/gnucash/_sw_core_utils.so
+[224/342] Linking C shared module lib/gnucash/_sw_app_utils.so
+[225/342] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/third_party/gnucash && /usr/bin/git log --format="%ad %aN %n%n%x09* %s%d%n" --date=short --since=2026-01-01 > /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/ChangeLog
+[226/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/json.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/json.go'
+[227/342] Generating ../share/gnucash/tip_of_the_day.list
+[228/342] Generating ../share/gnucash/gnucash.1
+[229/342] Generating ../share/gnucash/gnucash-cli.1
+[230/342] Generating ../share/locale/ar/LC_MESSAGES/gnucash.mo
+[231/342] Generating ../share/locale/as/LC_MESSAGES/gnucash.mo
+[232/342] Generating ../share/locale/az/LC_MESSAGES/gnucash.mo
+[233/342] Generating ../share/locale/bg/LC_MESSAGES/gnucash.mo
+[234/342] Generating ../share/locale/brx/LC_MESSAGES/gnucash.mo
+[235/342] Generating ../share/locale/ca/LC_MESSAGES/gnucash.mo
+[236/342] Generating ../share/locale/cs/LC_MESSAGES/gnucash.mo
+[237/342] Generating ../share/locale/da/LC_MESSAGES/gnucash.mo
+[238/342] Generating ../share/locale/de/LC_MESSAGES/gnucash.mo
+[239/342] Building CXX object libgnucash/engine/test-core/CMakeFiles/gnc-test-engine.dir/test-engine-stuff.cpp.o
+[240/342] Generating ../share/locale/doi/LC_MESSAGES/gnucash.mo
+[241/342] Generating ../share/locale/el/LC_MESSAGES/gnucash.mo
+[242/342] Generating ../share/locale/en_AU/LC_MESSAGES/gnucash.mo
+[243/342] Generating ../share/locale/en_GB/LC_MESSAGES/gnucash.mo
+[244/342] Generating ../share/locale/en_NZ/LC_MESSAGES/gnucash.mo
+[245/342] Generating ../share/locale/es/LC_MESSAGES/gnucash.mo
+[246/342] Generating ../share/locale/es_NI/LC_MESSAGES/gnucash.mo
+[247/342] Generating ../share/locale/et/LC_MESSAGES/gnucash.mo
+[248/342] Generating ../share/locale/eu/LC_MESSAGES/gnucash.mo
+[249/342] Generating ../share/locale/fa/LC_MESSAGES/gnucash.mo
+[250/342] Generating ../share/locale/fi/LC_MESSAGES/gnucash.mo
+[251/342] Generating ../share/locale/gu/LC_MESSAGES/gnucash.mo
+[252/342] Generating ../share/locale/fr/LC_MESSAGES/gnucash.mo
+[253/342] Generating ../share/locale/he/LC_MESSAGES/gnucash.mo
+[254/342] Generating ../share/locale/hi/LC_MESSAGES/gnucash.mo
+[255/342] Generating ../share/locale/hr/LC_MESSAGES/gnucash.mo
+[256/342] Generating ../share/locale/hu/LC_MESSAGES/gnucash.mo
+[257/342] Generating ../share/locale/id/LC_MESSAGES/gnucash.mo
+[258/342] Generating ../share/locale/it/LC_MESSAGES/gnucash.mo
+[259/342] Generating ../share/locale/ja/LC_MESSAGES/gnucash.mo
+[260/342] Generating ../share/locale/kn/LC_MESSAGES/gnucash.mo
+[261/342] Generating ../share/locale/ko/LC_MESSAGES/gnucash.mo
+[262/342] Generating ../share/locale/kok/LC_MESSAGES/gnucash.mo
+[263/342] Generating ../share/locale/kok@latin/LC_MESSAGES/gnucash.mo
+[264/342] Generating ../share/locale/ks/LC_MESSAGES/gnucash.mo
+[265/342] Generating ../share/locale/lt/LC_MESSAGES/gnucash.mo
+[266/342] Generating ../share/locale/lv/LC_MESSAGES/gnucash.mo
+[267/342] Generating ../share/locale/mk/LC_MESSAGES/gnucash.mo
+[268/342] Generating ../share/locale/mai/LC_MESSAGES/gnucash.mo
+[269/342] Generating ../share/locale/mni/LC_MESSAGES/gnucash.mo
+[270/342] Generating ../share/locale/mr/LC_MESSAGES/gnucash.mo
+[271/342] Generating ../share/locale/mni@bengali/LC_MESSAGES/gnucash.mo
+[272/342] Generating ../share/locale/nb/LC_MESSAGES/gnucash.mo
+[273/342] Generating ../share/locale/ne/LC_MESSAGES/gnucash.mo
+[274/342] Generating ../share/locale/pl/LC_MESSAGES/gnucash.mo
+[275/342] Generating ../share/locale/nl/LC_MESSAGES/gnucash.mo
+[276/342] Generating ../share/locale/pt/LC_MESSAGES/gnucash.mo
+[277/342] Generating ../share/locale/pt_BR/LC_MESSAGES/gnucash.mo
+[278/342] Generating ../share/locale/ro/LC_MESSAGES/gnucash.mo
+[279/342] Generating ../share/locale/ru/LC_MESSAGES/gnucash.mo
+[280/342] Generating ../share/locale/rw/LC_MESSAGES/gnucash.mo
+[281/342] Generating ../share/locale/sk/LC_MESSAGES/gnucash.mo
+[282/342] Generating ../share/locale/sr/LC_MESSAGES/gnucash.mo
+[283/342] Generating ../share/locale/sv/LC_MESSAGES/gnucash.mo
+[284/342] Generating ../share/locale/ta/LC_MESSAGES/gnucash.mo
+[285/342] Generating ../share/locale/te/LC_MESSAGES/gnucash.mo
+[286/342] Generating ../share/locale/tr/LC_MESSAGES/gnucash.mo
+[287/342] Generating ../share/locale/uk/LC_MESSAGES/gnucash.mo
+[288/342] Generating ../share/locale/ur/LC_MESSAGES/gnucash.mo
+[289/342] Generating ../share/locale/vi/LC_MESSAGES/gnucash.mo
+[290/342] Generating ../share/locale/zh_CN/LC_MESSAGES/gnucash.mo
+[291/342] Generating ../share/locale/zh_TW/LC_MESSAGES/gnucash.mo
+[292/342] Linking C executable bin/jenny
+[293/342] Linking C shared module lib/gnucash/_unittest_support.so
+[294/342] Linking CXX static library libgnucash/engine/test-core/libgnc-test-engine.a
+[295/342] Linking C shared library lib/libgnc-module.so
+[296/342] Generating finance-quote-wrapper.1
+[297/342] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python/gnucash_core_c.py /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[298/342] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python/sw_core_utils.py /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[299/342] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/gnucash/_sw_core_utils.so /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[300/342] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python/sw_app_utils.py /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[301/342] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/gnucash/_sw_app_utils.so /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[302/342] Generating ../../lib/guile/3.0/site-ccache/tests/unittest-support.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/unittest-support.go'
+[303/342] Building C object bindings/python/CMakeFiles/gnucash_core_c.dir/gnucash_core.c.o
+[304/342] Linking C shared module lib/gnucash/_gnucash_core_c.so
+[305/342] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/gnucash/_gnucash_core_c.so /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[306/342] Building CXX object bindings/guile/CMakeFiles/gnucash-guile.dir/swig-engine.cpp.o
+[307/342] Linking CXX shared library lib/libgnucash-guile.so
+[308/342] Linking C shared library lib/gnucash/libgnc-expressions.so
+[309/342] Linking C shared library lib/libgnc-locale-tax.so
+[310/342] Linking C shared library lib/gnucash/libgnc-expressions-guile.so
+[311/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/engine/gnc-numeric.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/engine/gnc-numeric.go'
+[312/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/core-utils.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/core-utils.go'
+[313/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/engine/business-core.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/engine/business-core.go'
+[314/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/engine.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/engine.go'
+[315/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/utilities.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/utilities.go'
+[316/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/options.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/options.go'
+[317/342] Generating ../../../lib/guile/3.0/site-ccache/gnucash/deprecated/gnucash/superseded-module.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/deprecated/gnucash/superseded-module.go'
+[318/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/app-utils/c-interface.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/app-utils/c-interface.go'
+[319/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/app-utils/date-utilities.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/app-utils/date-utilities.go'
+date-utilities.scm:523:22: warning: non-literal format string
+[320/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/app-utils.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/app-utils.go'
+[321/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/app-utils/fin.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/app-utils/fin.go'
+[322/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/locale/de_DE/tax/txf-help.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/locale/de_DE/tax/txf-help.go'
+[323/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/locale/us/tax/txf-help.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/locale/us/tax/txf-help.go'
+[324/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/locale/de_DE/tax/txf.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/locale/de_DE/tax/txf.go'
+[325/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/locale/de_DE/tax.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/locale/de_DE/tax.go'
+[326/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-engine-extras.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-engine-extras.go'
+[327/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-create-account.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-create-account.go'
+[328/342] Generating ../../../lib/guile/3.0/site-ccache/tests/srfi64-extras.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/srfi64-extras.go'
+[329/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-options.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-options.go'
+[330/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-core-utils.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-core-utils.go'
+[331/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-business-core.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-business-core.go'
+[332/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-scm-engine.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-scm-engine.go'
+[333/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-scm-kvpvalue.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-scm-kvpvalue.go'
+[334/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-module-deprecation.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-module-deprecation.go'
+[335/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-load-app-utils-module.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-load-app-utils-module.go'
+[336/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-c-interface.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-c-interface.go'
+[337/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/locale/us/tax/txf.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/locale/us/tax/txf.go'
+[338/342] Generating ../../lib/guile/3.0/site-ccache/gnucash/locale/us/tax.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/gnucash/locale/us/tax.go'
+[339/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-scm-utilities.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-scm-utilities.go'
+[340/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-date-utilities.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-date-utilities.go'
+[341/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-gnc-optiondb.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-gnc-optiondb.go'
+[342/342] Generating ../../../lib/guile/3.0/site-ccache/tests/test-gnc-option-scheme-output.go
+wrote `/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/guile/3.0/site-ccache/tests/test-gnc-option-scheme-output.go'

@@ -1,7 +1,7 @@
 # Release checklist
 
 This checklist separates what can be done in the repository from what needs the owner, a Windows
-machine, an Android device and an outside security reviewer. As of 2026-12-25 no signed release
+machine, an Android device and an outside security reviewer. As of 2026-12-28 no signed release
 artifact exists and the manual release workflow has not been run from this revision.
 
 ## Current blockers
@@ -14,8 +14,8 @@ artifact exists and the manual release workflow has not been run from this revis
       artifact can be downloaded; record its run id for the `engine_run_id` input.
 - [ ] A real outside human/firm security review. The internal review was an AI agent in the same
       workspace; it is not an outside review. Use [../security/external-review-package.md](../security/external-review-package.md).
-- [ ] Live SimpleFIN acceptance with an owner token (optional for a release that labels the feed as
-      unverified in release notes).
+- [x] SimpleFIN is archived indefinitely by owner decision (2026-12-28); no live token is needed and the
+      feed is not part of release scope. Reference: [../archive/SIMPLEFIN.md](../archive/SIMPLEFIN.md).
 - [x] Android debug APK build and emulator smoke on the final tree recorded (`evidence/android-0.4.0-2026-12-25.md`,
       `PROGRESS.md`). Debug-signed only; the home screen showed no server path after the rerun.
 - [ ] Windows install/OCR verification from this revision recorded in `PROGRESS.md` (see the Windows

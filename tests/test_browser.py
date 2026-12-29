@@ -206,6 +206,33 @@ class BrowserTests(unittest.TestCase):
         for screen in self.call(opened, "GET", "/api/screens"):
             self.call(opened, "GET", f"/api/screen?path={path}&key={screen['key']}")
 
+    def test_local_writes_budgets_attachments_and_backups_stay_inside_the_workspace(self):
+        opened = json.loads(self.browser.example())
+        path = opened["path"]
+        accounts = self.call(opened, "GET", f"/api/accounts?path={path}")
+        expense = next(i for i, n in accounts["names"].items() if n == "Office and administration")
+        self.call(opened, "POST", "/api/budgets", {"name": "Browser budget", "rows": [
+            {"account": expense, "period": "2026-01", "amount": "10.00"}]})
+        self.assertIn("Browser budget",
+                      [b["name"] for b in self.call(opened, "GET", f"/api/budgets?path={path}")])
+        self.call(opened, "POST", "/api/benchmarks", {"metric": "synthetic", "value": "1", "unit": "USD",
+                  "source": "fixture", "as_of": "2026-01-01", "limits": "test only"})
+        self.call(opened, "POST", "/api/attachments", {"transaction_id": "synthetic-tx", "file_name": "note.txt",
+                  "data_b64": "aGVsbG8="})
+        attachments = self.call(opened, "GET", f"/api/attachments?path={path}")
+        self.assertIn("note.txt", [a.get("file_name") for a in (attachments if isinstance(attachments, list)
+                                                              else attachments.get("attachments", []))])
+        root = str(Path(self.browser.folder) / "Aera backups")
+        made = self.call(opened, "POST", "/api/backup/create", {"root": root})
+        self.assertTrue(Path(made["folder"]).is_dir())
+        listed = self.call(opened, "GET", f"/api/backups?path={path}&root={root}")
+        self.assertEqual(len(listed), 1)
+        status, body = self.raw("POST", "/api/backup/create", opened["token"],
+                                {"path": path, "root": "/tmp/outside-the-workspace"})
+        self.assertEqual(status, 403, body)
+        status, body = self.raw("GET", f"/api/backups?path={path}&root=/tmp", opened["token"])
+        self.assertEqual(status, 403, body)
+
     def test_a_file_that_is_not_a_company_is_refused(self):
         with self.assertRaisesRegex(ValueError, "cannot be opened"):
             self.browser.upload("x.aera", b"not a company")
@@ -258,6 +285,159 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(original_path.read_bytes(), original)
         self.assertEqual(Path(reopened["path"]).read_bytes(), other)
 
+    def test_encrypted_company_uploads_with_password_and_reopens_in_the_workspace(self):
+        from aera import encryption
+        opened = json.loads(self.browser.new("Locked Co", "synthetic-pass-2"))
+        self.assertTrue(opened["encrypted"])
+        data = self.browser.download()
+        encryption.forget_key(opened["path"])
+
+        other_folder = tempfile.TemporaryDirectory()
+        self.addCleanup(other_folder.cleanup)
+        other = Browser(Path(other_folder.name) / "work")
+        with self.assertRaisesRegex(ValueError, "encrypted"):
+            other.upload("Locked Co.aera", data)
+        with self.assertRaisesRegex(ValueError, "Wrong company password"):
+            other.upload("Locked Co.aera", data, "wrong-password")
+        again = json.loads(other.upload("Locked Co.aera", data, "synthetic-pass-2"))
+        self.assertTrue(again["encrypted"])
+
+        def other_call(opened, method, url, body=None):
+            headers = {"Authorization": "Bearer " + opened["token"], "Content-Type": "application/json"}
+            reply = json.loads(other.request(method, url, json.dumps(headers),
+                                             None if body is None else json.dumps(body)))
+            self.assertLess(reply["status"], 300, reply["body"])
+            return json.loads(reply["body"])
+
+        accounts = other_call(again, "GET", f"/api/accounts?path={again['path']}")
+        ids = {accounts["names"][a]: a for a in accounts["types"]}
+        other_call(again, "POST", "/api/postings", {"posted_on": "2026-03-05", "description": "Encrypted entry",
+                   "splits": [{"account_id": ids["Operating bank"], "value": "9.00"},
+                              {"account_id": ids["Office and administration"], "value": "-9.00"}]})
+        saved = other.download()
+        encryption.forget_key(again["path"])
+        reopened = json.loads(other.upload("Locked Co copy.aera", saved, "synthetic-pass-2"))
+        postings = other_call(reopened, "GET", f"/api/postings?path={reopened['path']}")["postings"]
+        self.assertEqual([p["description"] for p in postings], ["Encrypted entry"])
+
+    def test_workspace_lists_and_reopens_companies_without_uploading_again(self):
+        alpha = json.loads(self.browser.new("Alpha"))
+        beta = json.loads(self.browser.new("Beta"))
+        files = json.loads(self.browser.files())
+        self.assertEqual(sorted(f["name"] for f in files), ["Alpha", "Beta"])
+        self.assertTrue(next(f for f in files if f["name"] == "Beta")["current"])
+        reopened = json.loads(self.browser.open_file(alpha["path"]))
+        self.assertEqual(reopened["name"], "Alpha")
+        self.assertEqual(self.browser.path, Path(alpha["path"]))
+        with self.assertRaisesRegex(ValueError, "work folder"):
+            self.browser.open_file(str(Path(self.browser.folder).parent / "Outside.aera"))
+
+    def test_archived_bank_feed_and_server_ai_explain_that_they_are_unavailable(self):
+        opened = json.loads(self.browser.new("Browser Limits"))
+        path = opened["path"]
+        status, status_body = self.raw("GET", f"/api/banking/simplefin?path={path}", opened["token"])
+        self.assertEqual(status, 200)
+        self.assertIn("archived", status_body["credential"]["error"].lower())
+        for route, body in (("/api/banking/sync", {"access_url": ""}),
+                            ("/api/banking/simplefin/connect", {"setup_token": "x"}),
+                            ("/api/banking/simplefin/revoke", {})):
+            status, answer = self.raw("POST", route, opened["token"], dict(body, path=path))
+            self.assertEqual(status, 503, answer)
+            self.assertIn("archived", answer["error"].lower())
+        status, provider = self.raw("GET", f"/api/ai/provider?path={path}", opened["token"])
+        self.assertEqual(status, 200)
+        self.assertFalse(provider["status"]["api_key_set"])
+        self.assertIn("desktop or server", provider["status"]["error"])
+        for route, body in (("/api/ai/ask", {"question": "x"}), ("/api/ai/categorize", {}),
+                            ("/api/ai/check", {}), ("/api/ai/provider", {"url": "http://example.invalid"}),
+                            ("/api/ai/key", {"action": "save", "url": "https://example.invalid", "key": "x"}),
+                            ("/api/ai/settings", {"url": "http://example.invalid", "model": "x"})):
+            status, answer = self.raw("POST", route, opened["token"], dict(body, path=path))
+            self.assertEqual(status, 503, answer)
+            self.assertIn("desktop or server", answer["error"])
+        status, answer = self.raw("POST", "/api/ocr/receipt", opened["token"], {"path": path, "data_b64": "aGVsbG8="})
+        self.assertEqual(status, 503, answer)
+        self.assertIn("Tesseract", answer["error"])
+        status, answer = self.raw("POST", "/api/ocr/statement", opened["token"], {"path": path, "data_b64": "aGVsbG8="})
+        self.assertEqual(status, 503, answer)
+        self.assertIn("Tesseract", answer["error"])
+        for route in ("/api/companies/create", "/api/demo"):
+            status, answer = self.raw("POST", route, opened["token"], {"name": "X"})
+            self.assertEqual(status, 403, answer)
+            self.assertIn("browser start screen", answer["error"])
+
+    def test_statement_with_a_pdf_text_layer_is_read_without_tesseract(self):
+        import base64
+        from reportlab.pdfgen import canvas
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        pdf = Path(folder.name) / "statement.pdf"
+        canvas_obj = canvas.Canvas(str(pdf))
+        canvas_obj.drawString(72, 720, "03/04/2026 Office Depot -42.10")
+        canvas_obj.save()
+        opened = json.loads(self.browser.new("Text Statement"))
+        status, answer = self.raw("POST", "/api/ocr/statement", opened["token"], {
+            "path": opened["path"], "file_name": "statement.pdf", "year": 2026,
+            "data_b64": base64.b64encode(pdf.read_bytes()).decode()})
+        self.assertEqual(status, 200, answer)
+        self.assertEqual(len(answer["lines"]), 1)
+        self.assertEqual(answer["lines"][0]["description"], "Office Depot")
+        self.assertEqual(answer["lines"][0]["page"], 1)
+
+    def test_open_file_encrypted_needs_its_password_and_keeps_the_open_company_on_failure(self):
+        from aera import encryption
+        opened = json.loads(self.browser.new("Encrypted Reopen", "synthetic-pass-3"))
+        path = Path(opened["path"])
+        encryption.forget_key(path)
+        with self.assertRaisesRegex(ValueError, "encrypted"):
+            self.browser.open_file(opened["path"])
+        with self.assertRaisesRegex(ValueError, "Wrong company password"):
+            self.browser.open_file(opened["path"], "wrong-password")
+        self.assertEqual(self.browser.path, path)
+        self.assertTrue(path.is_file())
+        again = json.loads(self.browser.open_file(opened["path"], "synthetic-pass-3"))
+        self.assertTrue(again["encrypted"])
+        self.assertFalse(again["dirty"])
+
+    def test_backup_restore_paths_are_confined_to_the_browser_workspace(self):
+        opened = json.loads(self.browser.example())
+        status, answer = self.raw("POST", "/api/backup/restore", opened["token"], {
+            "path": opened["path"], "folder": str(Path(self.browser.folder) / "Aera backups"),
+            "destination": "/tmp/escaped.aera"})
+        self.assertEqual(status, 403, answer)
+        self.assertIn("outside", answer["error"])
+        self.assertFalse(Path("/tmp/escaped.aera").exists())
+        status, answer = self.raw("POST", "/api/backup/create", opened["token"], {
+            "path": opened["path"], "root": "../escaped-backups"})
+        self.assertEqual(status, 403, answer)
+
+    def test_backup_schedule_and_run_work_inside_the_browser_workspace_by_default(self):
+        opened = json.loads(self.browser.example())
+        path, token = opened["path"], opened["token"]
+        schedule = self.call(opened, "GET", f"/api/backup/schedule?path={path}")
+        self.assertTrue(Path(schedule["external_folder"]).resolve().is_relative_to(self.browser.folder))
+        saved = self.call(opened, "POST", "/api/backup/schedule", {"keep": 2, "interval_days": 7})
+        self.assertTrue(Path(saved["external_folder"]).resolve().is_relative_to(self.browser.folder))
+        made = self.call(opened, "POST", "/api/backup/run", {"force": True})
+        self.assertTrue(made["ran"])
+        self.assertTrue(Path(made["backup"]["folder"]).resolve().is_relative_to(self.browser.folder))
+        listed = self.call(opened, "GET", f"/api/backups?path={path}")
+        self.assertEqual(len(listed), 1)
+        self.assertTrue(listed[0]["verified"])
+        # An explicit relative folder also resolves inside the workspace, never against the process folder.
+        made_again = self.call(opened, "POST", "/api/backup/create", {"root": "Named backups"})
+        self.assertEqual(Path(made_again["folder"]).resolve().parent, (self.browser.folder / "Named backups").resolve())
+        # Restore a backup to a new company file and reopen it.
+        restored = self.call(opened, "POST", "/api/backup/restore", {
+            "folder": made["backup"]["folder"], "destination": "Restored copy.aera"})
+        self.assertTrue(Path(restored["path"]).is_file())
+        again = json.loads(self.browser.open_file(restored["path"]))
+        self.assertFalse(again["encrypted"])
+        third = json.loads(self.browser.open_file(restored["path"]))
+        self.assertEqual({k: v for k, v in third.items() if k != "token"},
+                         {k: v for k, v in again.items() if k != "token"})
+        self.assertTrue(third["token"])
+
     def test_dirty_flag_tracks_changes_and_download_clears_it(self):
         opened = json.loads(self.browser.new("Dirty Check"))
         self.assertFalse(opened["dirty"])
@@ -289,6 +469,13 @@ class BrowserPageScriptTests(unittest.TestCase):
         self.assertNotIn("old.unlink", (ROOT / "src" / "aera" / "browser.py").read_text(encoding="utf-8"))
         worker = (ROOT / "browser" / "worker.js").read_text(encoding="utf-8")
         self.assertIn("call === 'snapshot'", worker)
+        for needed in ("start-password", "fillWorkFiles", "call('files')", "open_file", "encrypted file",
+                       "simplifySignIn", "boot-open-start", "openStart('signin')", "Back to sign in"):
+            self.assertIn(needed, source)
+        self.assertIn("call('files')", source)
+        # Server-only sign-in controls are hidden in the browser edition.
+        for needed in ("label[for=\"dir\"]", "loadCompanies", "login.querySelector('details')"):
+            self.assertIn(needed, source)
 
     def test_boot_sign_in_uses_the_open_company_and_keeps_the_shell_hidden(self):
         source = (ROOT / "browser" / "boot.js").read_text(encoding="utf-8")
@@ -301,6 +488,17 @@ class BrowserPageScriptTests(unittest.TestCase):
 
 
 class NoQtTests(unittest.TestCase):
+    def test_pbkdf2_fallback_matches_the_standard_when_pyodide_hashlib_lacks_it(self):
+        import os
+        import sys
+        code = ("import hashlib; del hashlib.pbkdf2_hmac; import aera.browser; "
+                "print(hashlib.pbkdf2_hmac('sha256', b'password', b'salt', 1, 32).hex())")
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        self.assertEqual(done.stdout.strip(),
+                         "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b")
+
     def test_the_browser_app_loads_without_the_desktop_toolkit(self):
         import subprocess
         import sys

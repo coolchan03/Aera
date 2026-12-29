@@ -1,0 +1,53 @@
+
+$ make -j4 -C drivers/sqlite3
+make: Entering directory '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/sources/libdbi-drivers-0.9.0/drivers/sqlite3'
+/bin/bash ../../libtool --tag=CC   --mode=compile /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/x86_64-conda-linux-gnu-cc -DHAVE_CONFIG_H -I. -I../.. -I../.. -I../../include -I/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/include -I/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/include -DDBDIR=\"/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/var/lib/libdbi/sqlite3\"   -std=gnu99  -MT dbd_sqlite3.lo -MD -MP -MF .deps/dbd_sqlite3.Tpo -c -o dbd_sqlite3.lo dbd_sqlite3.c
+libtool: compile:  /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/x86_64-conda-linux-gnu-cc -DHAVE_CONFIG_H -I. -I../.. -I../.. -I../../include -I/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/include -I/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/include -DDBDIR=\"/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/var/lib/libdbi/sqlite3\" -std=gnu99 -MT dbd_sqlite3.lo -MD -MP -MF .deps/dbd_sqlite3.Tpo -c dbd_sqlite3.c  -fPIC -DPIC -o .libs/dbd_sqlite3.o
+dbd_sqlite3.c: In function 'dbd_list_dbs':
+dbd_sqlite3.c:426:5: warning: 'readdir_r' is deprecated [-Wdeprecated-declarations]
+  426 |     retval = readdir_r(dp, entry, &result);
+      |     ^~~~~~
+In file included from dbd_sqlite3.c:50:
+/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/x86_64-conda-linux-gnu/sysroot/usr/include/dirent.h:185:12: note: declared here
+  185 | extern int readdir_r (DIR *__restrict __dirp,
+      |            ^~~~~~~~~
+mv -f .deps/dbd_sqlite3.Tpo .deps/dbd_sqlite3.Plo
+/bin/bash ../../libtool --tag=CC   --mode=link /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/x86_64-conda-linux-gnu-cc  -std=gnu99  -module -avoid-version -L/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/lib -lsqlite -no-undefined -ldbi -L/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib  -o libdbdsqlite3.la -rpath /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd dbd_sqlite3.lo  
+libtool: link: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/x86_64-conda-linux-gnu-cc -shared  -fPIC -DPIC  .libs/dbd_sqlite3.o   -Wl,-rpath -Wl,/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib -Wl,-rpath -Wl,/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib -L/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/lib -lsqlite /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/libdbi.so -lm -L/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib    -Wl,-soname -Wl,libdbdsqlite3.so -o .libs/libdbdsqlite3.so
+libtool: link: ( cd ".libs" && rm -f "libdbdsqlite3.la" && ln -s "../libdbdsqlite3.la" "libdbdsqlite3.la" )
+make: Leaving directory '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/sources/libdbi-drivers-0.9.0/drivers/sqlite3'
+
+$ make -C drivers/sqlite3 install
+make: Entering directory '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/sources/libdbi-drivers-0.9.0/drivers/sqlite3'
+make[1]: Entering directory '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/sources/libdbi-drivers-0.9.0/drivers/sqlite3'
+/bin/bash /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/sources/libdbi-drivers-0.9.0/install-sh -d /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/var/lib/libdbi/sqlite3
+chmod 1777 /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/var/lib/libdbi/sqlite3
+ /usr/bin/mkdir -p '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd'
+ /bin/bash ../../libtool   --mode=install /usr/bin/install -c   libdbdsqlite3.la '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd'
+libtool: install: /usr/bin/install -c .libs/libdbdsqlite3.so /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd/libdbdsqlite3.so
+libtool: install: /usr/bin/install -c .libs/libdbdsqlite3.lai /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd/libdbdsqlite3.la
+libtool: finish: PATH="/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin:/usr/local/bin:/usr/bin:/bin:/sbin" ldconfig -n /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd
+----------------------------------------------------------------------
+Libraries have been installed in:
+   /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd
+
+If you ever happen to want to link against installed libraries
+in a given directory, LIBDIR, you must either use libtool, and
+specify the full pathname of the library, or use the `-LLIBDIR'
+flag during linking and do at least one of the following:
+   - add LIBDIR to the `LD_LIBRARY_PATH' environment variable
+     during execution
+   - add LIBDIR to the `LD_RUN_PATH' environment variable
+     during linking
+   - use the `-Wl,-rpath -Wl,LIBDIR' linker flag
+   - have your system administrator add LIBDIR to `/etc/ld.so.conf'
+
+See any operating system documentation about shared libraries for
+more information, such as the ld(1) and ld.so(8) manual pages.
+----------------------------------------------------------------------
+ /usr/bin/mkdir -p '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/share/doc/libdbi-drivers-0.9.0'
+ /usr/bin/install -c -m 644 dbd_sqlite3.pdf '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/share/doc/libdbi-drivers-0.9.0'
+ /usr/bin/mkdir -p '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/share/doc/libdbi-drivers-0.9.0/dbd_sqlite3'
+ /usr/bin/install -c -m 644 dbd_sqlite3/c134.html dbd_sqlite3/c34.html dbd_sqlite3/c47.html dbd_sqlite3/c98.html dbd_sqlite3/copying-fdl.html dbd_sqlite3/f23.html dbd_sqlite3/index.html dbd_sqlite3/x137.html dbd_sqlite3/x209.html dbd_sqlite3/x50.html dbd_sqlite3/x64.html '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/share/doc/libdbi-drivers-0.9.0/dbd_sqlite3'
+make[1]: Leaving directory '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/sources/libdbi-drivers-0.9.0/drivers/sqlite3'
+make: Leaving directory '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/sources/libdbi-drivers-0.9.0/drivers/sqlite3'

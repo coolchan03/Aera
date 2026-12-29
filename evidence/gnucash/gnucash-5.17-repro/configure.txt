@@ -1,0 +1,96 @@
+
+$ /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -S /workspace/chats/fd0751dda0c3a0c4c6fe9033/third_party/gnucash -B /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DWITH_GNUCASH=OFF -DWITH_PYTHON=ON -DWITH_SQL=ON -DWITH_AQBANKING=OFF -DWITH_OFX=OFF -DPython3_EXECUTABLE=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/python -DCMAKE_INSTALL_PREFIX=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/install -DCMAKE_PREFIX_PATH=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local;/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env -DCMAKE_INCLUDE_PATH=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/include;/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/include -DCMAKE_LIBRARY_PATH=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib;/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/lib -DLIBDBI_INCLUDE_PATH=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/include -DLIBDBI_LIBRARY=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/libdbi.so -DLIBDBI_DRIVERS=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd/libdbdsqlite3.so -DLIBDBI_DRIVERS_DIR=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd -DGNC_DBD_DIR=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/local/lib/dbd
+-- The C compiler identification is GNU 16.2.0
+-- The CXX compiler identification is GNU 16.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/x86_64-conda-linux-gnu-cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/x86_64-conda-linux-gnu-c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found UnixCommands: /usr/bin/bash
+-- Found Git: /usr/bin/git (found version "2.43.0")
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Found PkgConfig: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/pkg-config (found version "0.29.2")
+-- Checking for module 'glib-2.0>=2.68.1'
+--   Found glib-2.0, version 2.80.1
+-- Checking for module 'gio-2.0'
+--   Found gio-2.0, version 2.80.1
+-- Checking for module 'gobject-2.0'
+--   Found gobject-2.0, version 2.80.1
+-- Checking for module 'gmodule-2.0'
+--   Found gmodule-2.0, version 2.80.1
+-- Checking for module 'gthread-2.0'
+--   Found gthread-2.0, version 2.80.1
+-- Checking for module 'libxml-2.0>=2.9.4'
+--   Found libxml-2.0, version 2.15.4
+-- Checking for module 'libxslt'
+--   Found libxslt, version 1.1.45
+-- Checking for module 'zlib'
+--   Found zlib, version 1.3.2
+-- Found Gettext: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/msgmerge (found suitable version "1.0", minimum required is "0.19.6")
+-- Found SWIG: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/swig4.0 (found suitable version "4.2.1", minimum required is "3.0.12")
+-- Using guile-3.0.x
+-- Using guile SRFI-64
+-- Using guile textual-ports
+-- Found LibXslt: xslt;xml2 (found version "1.1.45")
+-- Found Python3: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/python (found suitable version "3.13.18", minimum required is "3.8.0") found components: Interpreter Development Development.Module Development.Embed
+-- Found Perl: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/perl (found version "5.44.0")
+-- Found ICU: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/include (found suitable version "79.1", minimum required is "54.0") found components: uc i18n
+-- Checking for module 'libsecret-1>=0.18'
+--   No package 'libsecret-1' found
+-- Performing Test have_stringop_truncation
+-- Performing Test have_stringop_truncation - Success
+-- Checking for GTEST
+-- Checking for GMOCK
+-- Looking for include file dirent.h
+-- Looking for include file dirent.h - found
+-- Looking for include file dlfcn.h
+-- Looking for include file dlfcn.h - found
+-- Looking for include file glob.h
+-- Looking for include file glob.h - found
+-- Looking for include file inttypes.h
+-- Looking for include file inttypes.h - found
+-- Looking for include file limits.h
+-- Looking for include file limits.h - found
+-- Looking for include file locale.h
+-- Looking for include file locale.h - found
+-- Looking for include file memory.h
+-- Looking for include file memory.h - found
+-- Looking for include file stdint.h
+-- Looking for include file stdint.h - found
+-- Looking for include file stdlib.h
+-- Looking for include file stdlib.h - found
+-- Looking for include file string.h
+-- Looking for include file string.h - found
+-- Looking for include file strings.h
+-- Looking for include file strings.h - found
+-- Looking for include file sys/stat.h
+-- Looking for include file sys/stat.h - found
+-- Looking for include file sys/time.h
+-- Looking for include file sys/time.h - found
+-- Looking for include file sys/times.h
+-- Looking for include file sys/times.h - found
+-- Looking for include file sys/types.h
+-- Looking for include file sys/types.h - found
+-- Looking for include file sys/wait.h
+-- Looking for include file sys/wait.h - found
+-- Looking for include file unistd.h
+-- Looking for include file unistd.h - found
+-- Looking for include file utmp.h
+-- Looking for include file utmp.h - found
+-- Looking for include file wctype.h
+-- Looking for include file wctype.h - found
+-- Performing Test have_struct_tm_gmtoff
+-- Performing Test have_struct_tm_gmtoff - Success
+-- Performing Test standard_math_library_linked_to_automatically
+-- Performing Test standard_math_library_linked_to_automatically - Success
+-- Configuring done (5.6s)
+-- Generating done (0.5s)
+-- Build files have been written to: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build

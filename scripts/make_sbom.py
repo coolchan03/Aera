@@ -57,6 +57,7 @@ LICENSE_OVERRIDES = {
     "reportlab": "BSD-3-Clause",  # metadata classifier says BSD; the long Licence field is a notice
     "pypdfium2": "BSD-3-Clause, Apache-2.0, dependency licenses (see package metadata)",
     "pillow": "MIT-CMU",
+    "pytest-qt": "MIT",  # test-only package; installed metadata is absent in the verification venv
 }
 
 ANDROID_LICENSES = {

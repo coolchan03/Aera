@@ -16,13 +16,16 @@ open_company() reads the version and then:
 Future format N -> N+1 steps are added to MIGRATIONS as functions taking a sqlite3 connection
 inside an open transaction. They must not change records; the logical fingerprint is compared.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
 from uuid import uuid4
 
-from aera.storage import APPLICATION_ID, FORMAT_VERSION, CompanyStore, CompanyFormatError
+from aera.storage import (APPLICATION_ID, FORMAT_VERSION, CompanyStore, CompanyFormatError,
+                          _fsync_dir, _fsync_file)
 
 
 class UnsupportedFormatError(CompanyFormatError):
@@ -52,15 +55,27 @@ def _fingerprint(connection):
     if connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='records'").fetchone():
         row = connection.execute("SELECT body, body_hash FROM records WHERE singleton=1").fetchone()
         records = None if row is None else [row[0], row[1]]
+    retired = []
+    if connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='retired_draft_ids'").fetchone():
+        retired = connection.execute("SELECT draft_id, command_id FROM retired_draft_ids ORDER BY draft_id").fetchall()
     return json.dumps({
         "state": [state[0], state[1], state[2], state[3], bytes(state[4]).hex()],
         "records": records,
         "drafts": connection.execute("SELECT draft_id, revision, payload FROM drafts ORDER BY draft_id").fetchall(),
+        "retired_drafts": retired,
         "audit": connection.execute("SELECT sequence, action, actor, occurred_at, generation, before_hash, "
                                     "after_hash, details FROM audit_events ORDER BY sequence").fetchall(),
         "receipts": connection.execute("SELECT command_id, request_hash, result FROM receipts "
                                        "ORDER BY command_id").fetchall(),
     }, sort_keys=True, default=str)
+
+
+def _file_digest(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _run_chain(connection, version):
@@ -85,6 +100,8 @@ def open_company(path):
     store = CompanyStore(path)
     if not store.path.is_file():
         raise FileNotFoundError(store.path)
+    source_mode = stat.S_IMODE(store.path.stat().st_mode)
+    source_digest = _file_digest(store.path)
     source = sqlite3.connect(store.path.resolve().as_uri() + "?mode=ro", uri=True, isolation_level=None)
     try:
         application, version = _read_header(source)
@@ -116,7 +133,14 @@ def open_company(path):
                 raise CompanyFormatError("migration changed logical records; original file kept")
         finally:
             migrated.close()
+        _fsync_file(staged)
+        # The staged copy must keep the company file's original permissions. A migration may not
+        # make a private file readable to other users, or leave it world-writable.
+        os.chmod(staged, source_mode)
+        if _file_digest(store.path) != source_digest:
+            raise CompanyFormatError("company file changed during migration; the original file was kept")
         os.replace(staged, store.path)
+        _fsync_dir(store.path.parent)
     finally:
         if staged.exists():
             staged.unlink()

@@ -1,0 +1,1180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="87"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname=""
+	time="17"
+	timestamp="2026-12-28T23:02:46"
+	>
+	<testcase name="test-exp-parser" classname="test-exp-parser" time="0.0939986" status="run">
+		<properties/>
+		<system-out># Running test "null expression" [null expression] = 
+# 0.0000 [PASS]
+# 
+# Running test "empty expression" [] = 
+# 0.0000 [PASS]
+# 
+# Running test "whitespace" [  	
+# ] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [\] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [1 +] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [1 2] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [1 ?] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [? 1] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [1 asdf] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [asdf 1] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [asdf jkl] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [  (5 + 23)/   ] = 
+# 0.0000 [PASS]
+# 
+# Running test "bad expression" [  ((((5 + 23)/   ] = 
+# 0.0000 [PASS]
+# 
+# Running test "divide by zero" [  4 / (1 - 1)] = 
+
+(process:29200): qof-WARNING **: 23:02:46.509: [gnc_numeric_div()] Divide by 0.
+# 0.0000 [PASS]
+# 
+# Running test "zero" [0] = 
+# 0.0000 [PASS]
+# 
+...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-print-parse-amount" classname="test-print-parse-amount" time="0.0407038" status="run">
+		<properties/>
+		<system-out>&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] Value too large to represent as int64_t
+&lt;WARNING&gt; (qof) [gnc_numeric_mul()] ...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-sx" classname="test-sx" time="0.0540876" status="run">
+		<properties/>
+		<system-out>* 23:02:46 ERROR &lt;gnc.engine.scrub&gt; [xaccTransScrubSplits()] Transaction doesn't have a currency!
+* 23:02:46 ERROR &lt;gnc.engine.scrub&gt; [xaccTransScrubSplits()] Transaction doesn't have a currency!
+* 23:02:46 ERROR &lt;gnc.engine.scrub&gt; [xaccTransScrubSplits()] Transaction doesn't have a currency!
+* 23:02:46 ERROR &lt;gnc.engine.scrub&gt; [xaccTransScrubSplits()] Transaction doesn't have a currency!
+* 23:02:46 ERROR &lt;gnc.engine.scrub&gt; [xaccTransScrubSplits()] Transaction doesn't have a currency!
+* 23:02:46 ERROR &lt;gnc.engine.scrub&gt; [xaccTransScrubSplits()] Transaction doesn't have a currency!
+Executed 92 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-quotes" classname="test-gnc-quotes" time="0.0264894" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+Note: Google Test filter = -GncQuotesTest.online_wiggle
+[==========] Running 15 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 15 tests from GncQuotesTest
+[ RUN      ] GncQuotesTest.quote_sources
+[       OK ] GncQuotesTest.quote_sources (0 ms)
+[ RUN      ] GncQuotesTest.quotable_commodities
+[       OK ] GncQuotesTest.quotable_commodities (0 ms)
+[ RUN      ] GncQuotesTest.fq_failure
+[       OK ] GncQuotesTest.fq_failure (9 ms)
+[ RUN      ] GncQuotesTest.offline_wiggle
+* 23:02:46  WARN &lt;gnc.price-quotes&gt; [GncQuotesImpl::parse_one_quote()] Skipped NASDAQ:FKCM - Finance::Quote returned fetch failure.
+Reason Error retrieving quote for FKCM - no listing for this name found. Please check symbol and the two letter extension (if any)
+[       OK ] GncQuotesTest.offline_wiggle (0 ms)
+[ RUN      ] GncQuotesTest.offline_report
+Finance::Quote fields GnuCash ...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-autoclear" classname="test-autoclear" time="0.0296786" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 9 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 9 tests from InstantiationAutoClearTest/AutoClearTest
+[ RUN      ] InstantiationAutoClearTest/AutoClearTest.DoesAutoClear/0
+
+(process:29212): gnc.engine-CRITICAL **: 23:02:46.692: std::optional&lt;_Tp&gt; qof_instance_get_path_kvp(QofInstance*, const Path&amp;) [with T = long int; QofInstance = QofInstance_s; Path = std::vector&lt;std::__cxx11::basic_string&lt;char&gt; &gt;]: assertion 'QOF_IS_INSTANCE(inst)' failed
+
+(process:29212): gnc.engine-CRITICAL **: 23:02:46.692: std::optional&lt;_Tp&gt; qof_instance_get_path_kvp(QofInstance*, const Path&amp;) [with T = long int; QofInstance = QofInstance_s; Path = std::vector&lt;std::__cxx11::basic_string&lt;char&gt; &gt;]: assertion 'QOF_IS_INSTANCE(inst)' failed
+
+(process:29212): gnc.engine-CRITICAL **: 23:02:46.692: std::optional&lt;_Tp&gt; qof_instance_get_path_kvp(QofInstance*,...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-dom-converters1" classname="test-dom-converters1" time="0.0314207" status="run">
+		<properties/>
+		<system-out>Executed 101 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-kvp-frames" classname="test-kvp-frames" time="0.0179272" status="run">
+		<properties/>
+		<system-out>Executed 101 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-load-backend" classname="test-load-backend" time="0.0145473" status="run">
+		<properties/>
+		<system-out>Executed 4 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-load-xml2" classname="test-load-xml2" time="0.0901807" status="run">
+		<properties/>
+		<system-out>* 23:02:46 ERROR &lt;gnc.engine&gt; [xaccSplitSetValue()] numeric error GNC_ERROR_OK in converting the split value's denominator with amount 26000/100000 and denom 1
+* 23:02:46 ERROR &lt;gnc.engine&gt; [xaccSplitSetValue()] numeric error GNC_ERROR_OK in converting the split value's denominator with amount -26000/100000 and denom 1
+* 23:02:46 ERROR &lt;gnc.engine&gt; [xaccSplitSetValue()] numeric error GNC_ERROR_OK in converting the split value's denominator with amount 31800/100000 and denom 1
+* 23:02:46 ERROR &lt;gnc.engine&gt; [xaccSplitSetValue()] numeric error GNC_ERROR_OK in converting the split value's denominator with amount 28900/100000 and denom 1
+* 23:02:46 ERROR &lt;gnc.engine&gt; [xaccSplitSetValue()] numeric error GNC_ERROR_OK in converting the split value's denominator with amount 28100/100000 and denom 1
+* 23:02:46 ERROR &lt;gnc.engine&gt; [xaccSplitSetValue()] numeric error GNC_ERROR_OK in converting the split value's denominator with amount 35600/100000 and denom 1
+Executed 43 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-load-example-account" classname="test-load-example-account" time="0.0589525" status="run">
+		<properties/>
+		<system-out>Executed 18 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-load-save-files" classname="test-load-save-files" time="0.0241301" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from LoadSaveFilesDir/LoadSaveFiles
+[ RUN      ] LoadSaveFilesDir/LoadSaveFiles.test_file/0
+[       OK ] LoadSaveFilesDir/LoadSaveFiles.test_file/0 (6 ms)
+[ RUN      ] LoadSaveFilesDir/LoadSaveFiles.test_file/1
+[       OK ] LoadSaveFilesDir/LoadSaveFiles.test_file/1 (7 ms)
+[----------] 2 tests from LoadSaveFilesDir/LoadSaveFiles (14 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (15 ms total)
+[  PASSED  ] 2 tests.
+</system-out>
+	</testcase>
+	<testcase name="test-xml-contents" classname="test-xml-contents" time="0.0166783" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from LoadFile
+[ RUN      ] LoadFile.LoadAndVerifyKVP
+[       OK ] LoadFile.LoadAndVerifyKVP (2 ms)
+[----------] 1 test from LoadFile (2 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (2 ms total)
+[  PASSED  ] 1 test.
+</system-out>
+	</testcase>
+	<testcase name="test-string-converters" classname="test-string-converters" time="0.00694701" status="run">
+		<properties/>
+		<system-out>Executed 132 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-xml-account" classname="test-xml-account" time="0.0183323" status="run">
+		<properties/>
+		<system-out>&lt;CRITICAL&gt; (gnc.engine) void xaccAccountSetCommodity(Account*, gnc_commodity*): assertion 'GNC_IS_COMMODITY(com)' failed
+Executed 42 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-xml-commodity" classname="test-xml-commodity" time="0.0100189" status="run">
+		<properties/>
+		<system-out>Executed 40 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-xml-pricedb" classname="test-xml-pricedb" time="0.034517" status="run">
+		<properties/>
+		<system-out>Executed 20 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-xml-transaction" classname="test-xml-transaction" time="0.0657517" status="run">
+		<properties/>
+		<system-out>Executed 100 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-xml2-is-file" classname="test-xml2-is-file" time="0.00842998" status="run">
+		<properties/>
+		<system-out>Executed 1 test. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-backend-dbi" classname="test-backend-dbi" time="11.8098" status="run">
+		<properties/>
+		<system-out>TAP version 13
+# random seed: R02S3f35a7ec8eaf86fb1140bbd515515c21
+1..7
+# Start of backend tests
+# Start of dbi tests
+ok 1 /backend/dbi/adjust sql options string localtime
+# Start of sqlite3 tests
+ok 2 /backend/dbi/sqlite3/store_and_reload
+# slow test /backend/dbi/sqlite3/store_and_reload executed in 2.01 secs
+ok 3 /backend/dbi/sqlite3/new_store_end_releases_lock
+ok 4 /backend/dbi/sqlite3/reparent_split_keeps_slots
+# slow test /backend/dbi/sqlite3/reparent_split_keeps_slots executed in 2.17 secs
+ok 5 /backend/dbi/sqlite3/safe_save
+# slow test /backend/dbi/sqlite3/safe_save executed in 2.90 secs
+ok 6 /backend/dbi/sqlite3/version_control
+# slow test /backend/dbi/sqlite3/version_control executed in 2.38 secs
+ok 7 /backend/dbi/sqlite3/business_store_and_reload
+# slow test /backend/dbi/sqlite3/business_store_and_reload executed in 2.22 secs
+# End of sqlite3 tests
+# End of dbi tests
+# End of backend tests
+</system-out>
+	</testcase>
+	<testcase name="test-column-types" classname="test-column-types" time="0.0113321" status="run">
+		<properties/>
+		<system-out>Executed 0 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-sqlbe" classname="test-sqlbe" time="0.00858156" status="run">
+		<properties/>
+		<system-out>TAP version 13
+# random seed: R02Se2f51e578657867f9b4bf66ca05f8a05
+1..1
+# Start of backend tests
+# Start of sql tests
+# Start of gnc-backend-sql tests
+ok 1 /backend/sql/gnc-backend-sql/gnc sql commit edit
+# End of gnc-backend-sql tests
+# End of sql tests
+# End of backend tests
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-glib-utils" classname="test-gnc-glib-utils" time="0.00853577" status="run">
+		<properties/>
+		<system-out>TAP version 13
+# random seed: R02Sf968d31b7ec7f06d6622df7316e804f2
+1..5
+# Start of core-utils tests
+[Invalid UTF-8] not ok /core-utils/gnc_utf8_strip_invalid_and_controls invalid utf8 - gnc.core-utils-FATAL-WARNING: Invalid utf8 string: \xce\x97 \xce\xb3\xcf\x81\xce\xae\xce\xb3\xce\xbf\xcf\x81\xce\xb7 \xce\xba\xce\xb1\xcf\x86\xce\xad \xce\xb1\xce\xbb\xce\xb5\xcf\x80\xce\xbf\xcf\x8d \xcf\x80\xce\xae\xce\xb4\xce\xb7\xce\xbe\xce\xb5 \xcf\x80\xce\xac\xce\xbd\xcf\x89 \xce\xb1\xcf\x80\xcf\x8c \xcf\x84\xce\xb7\xce\xbd \xb2\xf3\xcf\x81\xce\xb3\xce\xae \xcf\x83\xce\xba\xcf\x8d\xce\xbb\xce\xbf.
+Bail out!
+ok 1 /core-utils/gnc_utf8_strip_invalid_and_controls invalid utf8
+not ok /core-utils/gnc_utf8_strip_invalid_and_controls control chars - gnc.core-utils-FATAL-WARNING: Invalid utf8 string: ? ??????? ???? ??????[NON-XML-CHAR-0x8]?????? ???? ???	??? ???? ?????.
+Bail out!
+ok 2 /core-utils/gnc_utf8_strip_invalid_and_controls control chars
+ok 3 /core-utils/gnc_g_list_stringjoin
+ok 4 /core-utils/gnc_g_list_stringjoin_nodups
+ok 5 /core-utils/g...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-resolve-file-path" classname="test-resolve-file-path" time="0.00895514" status="run">
+		<properties/>
+		<system-out>Executed 2 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-userdata-dir" classname="test-userdata-dir" time="0.0143482" status="run">
+		<properties/>
+		<system-out>Executed 16 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-userdata-dir-invalid-home" classname="test-userdata-dir-invalid-home" time="0.00879473" status="run">
+		<properties/>
+		<system-out>
+(process:29306): gnc.core-utils-WARNING **: 23:02:58.985: User configuration directory doesn't exist, yet could not be created. Proceed with caution.
+(Error: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/notexist/.config/gnucash is a descendant of a non-existing home directory. As GnuCash will never create a home directory this path can't be used: Permission denied [generic:13]: "/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/notexist/.config/gnucash")
+
+(process:29306): gnc.core-utils-WARNING **: 23:02:58.986: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/notexist/gnucash (from environment variable 'GNC_DATA_HOME') is not a suitable directory for user data. Trying the default instead.
+(Error: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/notexist/gnucash is a descendant of a non-existing home directory. As GnuCash will never create a home directory this path can't be used: Permission denied [generic:13]: "/work...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-path-util" classname="test-gnc-path-util" time="0.0293306" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 6 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 6 tests from PathTest
+[ RUN      ] PathTest.gnc_path_get_prefix
+[       OK ] PathTest.gnc_path_get_prefix (0 ms)
+[ RUN      ] PathTest.gnc_path_get_bindir
+[       OK ] PathTest.gnc_path_get_bindir (0 ms)
+[ RUN      ] PathTest.gnc_path_get_libdir
+[       OK ] PathTest.gnc_path_get_libdir (0 ms)
+[ RUN      ] PathTest.gnc_path_get_datadir
+[       OK ] PathTest.gnc_path_get_datadir (0 ms)
+[ RUN      ] PathTest.gnc_path_get_sysconfdir
+[       OK ] PathTest.gnc_path_get_sysconfdir (0 ms)
+[ RUN      ] PathTest.gnc_filename_is_backup
+
+** (process:29307): CRITICAL **: 23:02:59.015: gboolean gnc_filename_is_backup(const char*): assertion 'filename' failed
+
+** (process:29307): CRITICAL **: 23:02:59.015: gboolean gnc_filename_is_datafile(const char*): assertion 'filename' failed
+[       ...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-unicode" classname="test-gnc-unicode" time="0.0506355" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 8 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 8 tests from GncUnicode
+[ RUN      ] GncUnicode.test_ss_base_chars
+[       OK ] GncUnicode.test_ss_base_chars (3 ms)
+[ RUN      ] GncUnicode.test_ss_accented
+[       OK ] GncUnicode.test_ss_accented (0 ms)
+[ RUN      ] GncUnicode.test_ss_accented_case_sensitive
+[       OK ] GncUnicode.test_ss_accented_case_sensitive (0 ms)
+[ RUN      ] GncUnicode.test_german_ss_literal
+[       OK ] GncUnicode.test_german_ss_literal (0 ms)
+[ RUN      ] GncUnicode.test_german_ss_decorated_base_chars_nocap
+[       OK ] GncUnicode.test_german_ss_decorated_base_chars_nocap (0 ms)
+[ RUN      ] GncUnicode.test_german_ss_decorated_accented_cap
+[       OK ] GncUnicode.test_german_ss_decorated_accented_cap (0 ms)
+[ RUN      ] GncUnicode.test_german_ss_decorated_accented_nocap
+[       OK ] GncUnicode.te...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-load-engine" classname="test-load-engine" time="0.0131912" status="run">
+		<properties/>
+		<system-out>Executed 1 test. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-guid" classname="test-guid" time="0.0752899" status="run">
+		<properties/>
+		<system-out>Executed 100249 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-object" classname="test-object" time="0.0113745" status="run">
+		<properties/>
+		<system-out>Executed 25 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-commodities" classname="test-commodities" time="0.0127659" status="run">
+		<properties/>
+		<system-out>* 23:02:59  WARN &lt;gnc.commodity&gt; [get_quote_source_from_type()] Invalid Quote Source 500, returning new_quote_sources
+* 23:02:59  WARN &lt;gnc.commodity&gt; [get_quote_source_from_type()] Invalid Quote Source 500, returning new_quote_sources
+* 23:02:59  WARN &lt;gnc.commodity&gt; [get_quote_source_from_type()] Invalid Quote Source 500, returning new_quote_sources
+* 23:02:59  WARN &lt;gnc.commodity&gt; [get_quote_source_from_type()] Invalid Quote Source 500, returning new_quote_sources
+Executed 508 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-qof" classname="test-qof" time="0.0150928" status="run">
+		<properties/>
+		<system-out>TAP version 13
+# random seed: R02S40fa6ce03209c490c83819a226d4439a
+1..84
+# Start of qof tests
+# Start of qofbook tests
+ok 1 /qof/qofbook/readonly
+# Bug Reference: https://bugs.gnucash.org/show_bug.cgi?id=644036
+# Bug Reference: https://bugs.gnucash.org/show_bug.cgi?id=728722
+ok 2 /qof/qofbook/validate counter
+ok 3 /qof/qofbook/get string option
+ok 4 /qof/qofbook/set string option
+ok 5 /qof/qofbook/session not saved
+ok 6 /qof/qofbook/session mark saved
+not ok /qof/qofbook/get counter - qof.engine-FATAL-WARNING: [qof_book_get_counter()] No book!!!
+Bail out!
+not ok /qof/qofbook/get counter - qof.engine-FATAL-WARNING: [qof_book_get_counter()] Invalid counter name.
+Bail out!
+not ok /qof/qofbook/get counter - qof.engine-FATAL-WARNING: [qof_book_get_counter()] Invalid counter name.
+Bail out!
+ok 7 /qof/qofbook/get counter
+# Testing counter format when book is null
+not ok /qof/qofbook/get counter format - qof.engine-FATAL-WARNING: [qof_book_get_counter_format()] No book!!!
+Bail out!
+# Testing counter format when count...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-engine" classname="test-engine" time="0.0736074" status="run">
+		<properties/>
+		<system-out>TAP version 13
+# random seed: R02Sfc763fe8dc33b149841ba7417d3f961b
+1..186
+# Start of engine tests
+# Start of Account tests
+ok 1 /engine/Account/gnc set account separator
+ok 2 /engine/Account/gnc account name violations errmsg
+ok 3 /engine/Account/gnc account list name violations
+ok 4 /engine/Account/account create and destroy
+ok 5 /engine/Account/xaccMallocAccount
+ok 6 /engine/Account/gnc account create root
+ok 7 /engine/Account/xaccCloneAccount
+ok 8 /engine/Account/xaccFreeAccountChildren
+not ok /engine/Account/xaccFreeAccount - gnc.engine-FATAL-CRITICAL: std::optional&lt;_Tp&gt; qof_instance_get_path_kvp(QofInstance*, const Path&amp;) [with T = long int; QofInstance = QofInstance_s; Path = std::vector&lt;std::__cxx11::basic_string&lt;char&gt; &gt;]: assertion 'QOF_IS_INSTANCE(inst)' failed
+Bail out!
+&lt;FATAL CRITICAL&gt; (gnc.engine) std::optional&lt;_Tp&gt; qof_instance_get_path_kvp(QofInstance*, const Path&amp;) [with T = long int; QofInstance = QofInstance_s; Path = std::vector&lt;std::__cxx11::basic_string&lt;char&gt; &gt;]: assertion 'QOF_IS_INSTANCE...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-account-object" classname="test-account-object" time="0.00951101" status="run">
+		<properties/>
+		<system-out>Executed 7 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-group-vs-book" classname="test-group-vs-book" time="0.0136204" status="run">
+		<properties/>
+		<system-out>Executed 1 test. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-lots" classname="test-lots" time="0.0273508" status="run">
+		<properties/>
+		<system-out> Lots: 2 of 2 paired tests . . . Lots: Test series complete.
+Executed 2 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-querynew" classname="test-querynew" time="0.0135082" status="run">
+		<properties/>
+		<system-out>* 23:02:59 ERROR &lt;gnc.engine&gt; const QofParam* qof_class_get_parameter(QofIdTypeConst, const char*): assertion 'obj_name' failed
+* 23:02:59 ERROR &lt;gnc.engine&gt; const QofParam* qof_class_get_parameter(QofIdTypeConst, const char*): assertion 'parameter' failed
+* 23:02:59 ERROR &lt;gnc.engine&gt; const QofParam* qof_class_get_parameter(QofIdTypeConst, const char*): assertion 'obj_name' failed
+Executed 7 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-query" classname="test-query" time="0.0642639" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="test-split-vs-account" classname="test-split-vs-account" time="0.0130707" status="run">
+		<properties/>
+		<system-out>Executed 2 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-transaction-reversal" classname="test-transaction-reversal" time="0.0140276" status="run">
+		<properties/>
+		<system-out>SUCCESS: transaction voiding seems OK, /workspace/chats/fd0751dda0c3a0c4c6fe9033/third_party/gnucash/libgnucash/engine/test/test-transaction-reversal.cpp:121 
+Executed 1 test. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-transaction-voiding" classname="test-transaction-voiding" time="0.010761" status="run">
+		<properties/>
+		<system-out>* 23:02:59  WARN &lt;gnc.engine&gt; [xaccTransVoid()] Refusing to void a read-only transaction!
+Executed 1 test. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-recurrence" classname="test-recurrence" time="2.97657" status="run">
+		<properties/>
+		<system-out>Executed 84594152 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-business" classname="test-business" time="0.00974843" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="test-address" classname="test-address" time="0.0100333" status="run">
+		<properties/>
+		<system-out>Executed 27 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-customer" classname="test-customer" time="0.0107259" status="run">
+		<properties/>
+		<system-out>Executed 34 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-employee" classname="test-employee" time="0.00775259" status="run">
+		<properties/>
+		<system-out>Executed 37 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-job" classname="test-job" time="0.00927847" status="run">
+		<properties/>
+		<system-out>Executed 32 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-vendor" classname="test-vendor" time="0.0082307" status="run">
+		<properties/>
+		<system-out>Executed 28 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-numeric" classname="test-numeric" time="0.0235207" status="run">
+		<properties/>
+		<system-out>* 23:03:02  WARN &lt;qof&gt; [gnc_numeric_div()] Rounding required when 'never round' specified.
+Executed 189 tests. All tests passed.
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-guid" classname="test-gnc-guid" time="0.00738542" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 6 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 6 tests from GncGUID
+[ RUN      ] GncGUID.creation
+[       OK ] GncGUID.creation (0 ms)
+[ RUN      ] GncGUID.copy
+[       OK ] GncGUID.copy (0 ms)
+[ RUN      ] GncGUID.move
+[       OK ] GncGUID.move (0 ms)
+[ RUN      ] GncGUID.to_string
+[       OK ] GncGUID.to_string (0 ms)
+[ RUN      ] GncGUID.from_string
+[       OK ] GncGUID.from_string (0 ms)
+[ RUN      ] GncGUID.round_trip
+[       OK ] GncGUID.round_trip (0 ms)
+[----------] 6 tests from GncGUID (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 6 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 6 tests.
+</system-out>
+	</testcase>
+	<testcase name="test-kvp-value" classname="test-kvp-value" time="0.00901869" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 15 tests from 3 test suites.
+[----------] Global test environment set-up.
+[----------] 4 tests from KvpValueTest
+[ RUN      ] KvpValueTest.Equality
+[       OK ] KvpValueTest.Equality (0 ms)
+[ RUN      ] KvpValueTest.Add
+[       OK ] KvpValueTest.Add (0 ms)
+[ RUN      ] KvpValueTest.Copy
+[       OK ] KvpValueTest.Copy (0 ms)
+[ RUN      ] KvpValueTest.Stack
+[       OK ] KvpValueTest.Stack (0 ms)
+[----------] 4 tests from KvpValueTest (0 ms total)
+
+[----------] 9 tests from KvpFrameTest
+[ RUN      ] KvpFrameTest.SetLocal
+[       OK ] KvpFrameTest.SetLocal (0 ms)
+[ RUN      ] KvpFrameTest.SetPath
+[       OK ] KvpFrameTest.SetPath (0 ms)
+[ RUN      ] KvpFrameTest.SetPathSlash
+[       OK ] KvpFrameTest.SetPathSlash (0 ms)
+[ RUN      ] KvpFrameTest.SetPathWithCreate
+[       OK ] KvpFrameTest.SetPathWithCreate (0 ms)
+[ RUN      ] KvpFrameTest.SetPathWithCreateSlash
+[...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-qofsession" classname="test-qofsession" time="0.00910123" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 9 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 9 tests from QofSessionTest
+[ RUN      ] QofSessionTest.swap_books
+[       OK ] QofSessionTest.swap_books (0 ms)
+[ RUN      ] QofSessionTest.ensure_all_data_loaded
+[       OK ] QofSessionTest.ensure_all_data_loaded (0 ms)
+[ RUN      ] QofSessionTest.get_error
+[       OK ] QofSessionTest.get_error (0 ms)
+[ RUN      ] QofSessionTest.pop_error
+[       OK ] QofSessionTest.pop_error (0 ms)
+[ RUN      ] QofSessionTest.clear_error
+[       OK ] QofSessionTest.clear_error (0 ms)
+[ RUN      ] QofSessionTest.load
+[       OK ] QofSessionTest.load (0 ms)
+[ RUN      ] QofSessionTest.save
+[       OK ] QofSessionTest.save (0 ms)
+[ RUN      ] QofSessionTest.safe_save
+[       OK ] QofSessionTest.safe_save (0 ms)
+[ RUN      ] QofSessionTest.export_session
+[       OK ] QofSessionTest.export_sess...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-qofid" classname="test-qofid" time="0.00915506" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 5 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 5 tests from QofIDTest
+[ RUN      ] QofIDTest.collection_new
+[       OK ] QofIDTest.collection_new (0 ms)
+[ RUN      ] QofIDTest.collection_add
+[       OK ] QofIDTest.collection_add (0 ms)
+[ RUN      ] QofIDTest.collection_compare
+[       OK ] QofIDTest.collection_compare (0 ms)
+[ RUN      ] QofIDTest.collection_foreach
+[       OK ] QofIDTest.collection_foreach (0 ms)
+[ RUN      ] QofIDTest.collection_print_dirty
+[       OK ] QofIDTest.collection_print_dirty (0 ms)
+[----------] 5 tests from QofIDTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 5 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 5 tests.
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-euro" classname="test-gnc-euro" time="0.014057" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 4 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 4 tests from Currencies
+[ RUN      ] Currencies.is_euro_currency
+[       OK ] Currencies.is_euro_currency (1 ms)
+[ RUN      ] Currencies.convert_to_euro
+[       OK ] Currencies.convert_to_euro (1 ms)
+[ RUN      ] Currencies.convert_from_euro
+[       OK ] Currencies.convert_from_euro (1 ms)
+[ RUN      ] Currencies.euro_currency_get_rate
+[       OK ] Currencies.euro_currency_get_rate (0 ms)
+[----------] 4 tests from Currencies (4 ms total)
+
+[----------] Global test environment tear-down
+[==========] 4 tests from 1 test suite ran. (4 ms total)
+[  PASSED  ] 4 tests.
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-int128" classname="test-gnc-int128" time="0.00585354" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 12 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 3 tests from GncInt128_constructors
+[ RUN      ] GncInt128_constructors.test_default_constructor
+[       OK ] GncInt128_constructors.test_default_constructor (0 ms)
+[ RUN      ] GncInt128_constructors.test_single_arg_constructor
+[       OK ] GncInt128_constructors.test_single_arg_constructor (0 ms)
+[ RUN      ] GncInt128_constructors.test_double_arg_constructor
+[       OK ] GncInt128_constructors.test_double_arg_constructor (0 ms)
+[----------] 3 tests from GncInt128_constructors (0 ms total)
+
+[----------] 9 tests from GncInt128_functions
+[ RUN      ] GncInt128_functions.test_int_functions
+[       OK ] GncInt128_functions.test_int_functions (0 ms)
+[ RUN      ] GncInt128_functions.test_compare
+[       OK ] GncInt128_functions.test_compare (0 ms)
+[ RUN      ] GncInt128_functio...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-rational" classname="test-gnc-rational" time="0.00938045" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 9 tests from 3 test suites.
+[----------] Global test environment set-up.
+[----------] 4 tests from gncrational_constructors
+[ RUN      ] gncrational_constructors.test_default_constructor
+[       OK ] gncrational_constructors.test_default_constructor (0 ms)
+[ RUN      ] gncrational_constructors.test_gnc_numeric_constructor
+[       OK ] gncrational_constructors.test_gnc_numeric_constructor (0 ms)
+[ RUN      ] gncrational_constructors.test_gnc_int128_constructor
+[       OK ] gncrational_constructors.test_gnc_int128_constructor (0 ms)
+[ RUN      ] gncrational_constructors.test_implicit_int_constructor
+[       OK ] gncrational_constructors.test_implicit_int_constructor (0 ms)
+[----------] 4 tests from gncrational_constructors (0 ms total)
+
+[----------] 4 tests from gncrational_operators
+[ RUN      ] gncrational_operators.test_addition
+[       OK ] gncrational_oper...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-numeric" classname="test-gnc-numeric" time="0.00652702" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 23 tests from 6 test suites.
+[----------] Global test environment set-up.
+[----------] 7 tests from gncnumeric_constructors
+[ RUN      ] gncnumeric_constructors.test_default_constructor
+[       OK ] gncnumeric_constructors.test_default_constructor (0 ms)
+[ RUN      ] gncnumeric_constructors.test_gnc_rational_constructor
+[       OK ] gncnumeric_constructors.test_gnc_rational_constructor (0 ms)
+[ RUN      ] gncnumeric_constructors.test_gnc_numeric_constructor
+[       OK ] gncnumeric_constructors.test_gnc_numeric_constructor (0 ms)
+[ RUN      ] gncnumeric_constructors.test_int64_constructor
+[       OK ] gncnumeric_constructors.test_int64_constructor (0 ms)
+[ RUN      ] gncnumeric_constructors.test_implicit_int_constructor
+[       OK ] gncnumeric_constructors.test_implicit_int_constructor (0 ms)
+[ RUN      ] gncnumeric_constructors.test_double_constructor
+[      ...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-timezone" classname="test-gnc-timezone" time="0.00845803" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 9 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 9 tests from gnc_timezone_constructors
+[ RUN      ] gnc_timezone_constructors.test_default_constructor
+[       OK ] gnc_timezone_constructors.test_default_constructor (0 ms)
+[ RUN      ] gnc_timezone_constructors.test_pacific_time_constructor
+[       OK ] gnc_timezone_constructors.test_pacific_time_constructor (0 ms)
+[ RUN      ] gnc_timezone_constructors.test_posix_timezone
+[       OK ] gnc_timezone_constructors.test_posix_timezone (0 ms)
+[ RUN      ] gnc_timezone_constructors.test_gmt_timezone
+[       OK ] gnc_timezone_constructors.test_gmt_timezone (0 ms)
+[ RUN      ] gnc_timezone_constructors.test_GMT_plus_7_timezone
+[       OK ] gnc_timezone_constructors.test_GMT_plus_7_timezone (0 ms)
+[ RUN      ] gnc_timezone_constructors.test_IANA_Belize_tz
+[       OK ] gnc_timezone_c...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-datetime" classname="test-gnc-datetime" time="0.00707648" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 24 tests from 4 test suites.
+[----------] Global test environment set-up.
+[----------] 5 tests from gnc_date_constructors
+[ RUN      ] gnc_date_constructors.test_default_constructor
+[       OK ] gnc_date_constructors.test_default_constructor (0 ms)
+[ RUN      ] gnc_date_constructors.test_ymd_constructor
+[       OK ] gnc_date_constructors.test_ymd_constructor (0 ms)
+[ RUN      ] gnc_date_constructors.test_copy_constructor
+[       OK ] gnc_date_constructors.test_copy_constructor (0 ms)
+[ RUN      ] gnc_date_constructors.test_move_constructor
+[       OK ] gnc_date_constructors.test_move_constructor (0 ms)
+[ RUN      ] gnc_date_constructors.test_str_format_constructor
+[       OK ] gnc_date_constructors.test_str_format_constructor (0 ms)
+[----------] 5 tests from gnc_date_constructors (0 ms total)
+
+[----------] 4 tests from gnc_date_operators
+[ RUN      ] gnc_date...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-import-map" classname="test-import-map" time="0.00865949" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 8 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 3 tests from ImapPlainTest
+[ RUN      ] ImapPlainTest.FindAccount
+[       OK ] ImapPlainTest.FindAccount (0 ms)
+[ RUN      ] ImapPlainTest.AddAccount
+[       OK ] ImapPlainTest.AddAccount (0 ms)
+[ RUN      ] ImapPlainTest.DeleteAccount
+[       OK ] ImapPlainTest.DeleteAccount (0 ms)
+[----------] 3 tests from ImapPlainTest (0 ms total)
+
+[----------] 5 tests from ImapBayesTest
+[ RUN      ] ImapBayesTest.FindAccountBayes
+[       OK ] ImapBayesTest.FindAccountBayes (0 ms)
+[ RUN      ] ImapBayesTest.AddAccountBayes
+
+(process:29345): gnc.engine-CRITICAL **: 23:03:02.591: void gnc_account_imap_add_account_bayes(Account*, GList*, Account*): assertion 'added_acc != nullptr' failed
+[       OK ] ImapBayesTest.AddAccountBayes (0 ms)
+[ RUN      ] ImapBayesTest.ConvertBayesData
+[       OK...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-qofquerycore" classname="test-qofquerycore" time="0.00628051" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 12 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 12 tests from QofQueryCoreTest
+[ RUN      ] QofQueryCoreTest.construct_predicate_string
+[       OK ] QofQueryCoreTest.construct_predicate_string (0 ms)
+[ RUN      ] QofQueryCoreTest.construct_predicate_date
+[       OK ] QofQueryCoreTest.construct_predicate_date (0 ms)
+[ RUN      ] QofQueryCoreTest.construct_predicate_numeric
+[       OK ] QofQueryCoreTest.construct_predicate_numeric (0 ms)
+[ RUN      ] QofQueryCoreTest.construct_predicate_guid
+[       OK ] QofQueryCoreTest.construct_predicate_guid (0 ms)
+[ RUN      ] QofQueryCoreTest.construct_predicate_int32
+[       OK ] QofQueryCoreTest.construct_predicate_int32 (0 ms)
+[ RUN      ] QofQueryCoreTest.query_construct_predicate_int64
+[       OK ] QofQueryCoreTest.query_construct_predicate_int64 (0 ms)
+[ RUN      ] QofQueryCoreT...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-qofevent" classname="test-qofevent" time="0.0103919" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from qofevent
+[ RUN      ] qofevent.events
+[       OK ] qofevent.events (0 ms)
+[ RUN      ] qofevent.compound_events
+[       OK ] qofevent.compound_events (0 ms)
+[----------] 2 tests from qofevent (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 2 tests.
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-option" classname="test-gnc-option" time="0.0115715" status="run">
+		<properties/>
+		<system-out>Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 93 tests from 15 test suites.
+[----------] Global test environment set-up.
+[----------] 12 tests from GncOption
+[ RUN      ] GncOption.test_string_ctor
+[       OK ] GncOption.test_string_ctor (0 ms)
+[ RUN      ] GncOption.test_string_classifier_getters
+[       OK ] GncOption.test_string_classifier_getters (0 ms)
+[ RUN      ] GncOption.test_string_default_value
+[       OK ] GncOption.test_string_default_value (0 ms)
+[ RUN      ] GncOption.test_string_value
+[       OK ] GncOption.test_string_value (0 ms)
+[ RUN      ] GncOption.test_string_stream_out
+[       OK ] GncOption.test_string_stream_out (0 ms)
+[ RUN      ] GncOption.test_string_stream_in
+[       OK ] GncOption.test_string_stream_in (0 ms)
+[ RUN      ] GncOption.test_int64_t_value
+[       OK ] GncOption.test_int64_t_value (0 ms)
+[ RUN      ] GncOption.test_int64_stream_out
+[       OK ] GncOption.test_int...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-load-c" classname="test-load-c" time="0.00627348" status="run">
+		<properties/>
+		<system-out>#   test-load-c.c: load module gnucash/ordinary from C ... 
+#  ok
+# 
+#   test-load-c.c: call function ordinary_hello in module gnucash/ordinary ... 
+#  ok
+# 
+#   test-load-c.c: unload module gnucash/ordinary from C ... 
+#  ok.
+# 
+#   test-load-c.c: load module gnucash/withdep from C ... 
+#  ok
+# 
+#   test-load-c.c: call function withdep_hello in module gnucash/withdep ... 
+#  ok
+# 
+#   test-load-c.c: call function ordinary_hello in depended on module gnucash/ordinary ... 
+#  ok
+# 
+#   test-load-c.c: unload module gnucash/withdep from C ... 
+#  ok.
+# 
+</system-out>
+	</testcase>
+	<testcase name="test-modsysver" classname="test-modsysver" time="0.00661342" status="run">
+		<properties/>
+		<system-out>#   test-modsysver.c: checking for a module we shouldn't find ...
+# 
+&lt;WARNING&gt; (gnc.module) Module '/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/gnucash/test/future/libgncmod-futuremodsys.so' requires newer module system
+
+  ok
+</system-out>
+	</testcase>
+	<testcase name="test-incompatdep" classname="test-incompatdep" time="0.011153" status="run">
+		<properties/>
+		<system-out>#   test-incompatdep.c:  loading a module with bad deps ...
+# 
+  ok
+</system-out>
+	</testcase>
+	<testcase name="test-agedver" classname="test-agedver" time="0.0106017" status="run">
+		<properties/>
+		<system-out>#   test-agedver.c:  asking for an old but supported interface ...
+  ok
+</system-out>
+	</testcase>
+	<testcase name="test-dynload" classname="test-dynload" time="0.00617149" status="run">
+		<properties/>
+		<system-out>#   test-dynload.c: testing dynamic linking of libgnc-module ...
+ OK
+</system-out>
+	</testcase>
+	<testcase name="test-link-module-tax-us" classname="test-link-module-tax-us" time="0.0633879" status="run">
+		<properties/>
+		<system-out>TAP version 13
+# random seed: R02S5b78c965e43582269f379f59735b3cdc
+</system-out>
+	</testcase>
+	<testcase name="test-scm-query" classname="test-scm-query" time="0.0282863" status="run">
+		<properties/>
+		<system-out>* 23:03:02 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUAL || how == QOF_COMPARE_NEQ' failed
+* 23:03:02 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUAL || how == QOF_COMPARE_NEQ' failed
+* 23:03:02 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUAL || how == QOF_COMPARE_NEQ' failed
+* 23:03:02 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUA...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-create-account" classname="test-create-account" time="0.059412" status="run">
+		<properties/>
+		<system-out>* 23:03:02  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:02 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:02  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:02 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+</system-out>
+	</testcase>
+	<testcase name="test-core-utils" classname="test-core-utils" time="0.0601402" status="run">
+		<properties/>
+		<system-out>* 23:03:02  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:02 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:02  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:02 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+[pass] line:9, test: N_ defined
+[pass] line:12, test: N_ works properly
+[pass] line:17, test: null
+[pass] line:21, test: basic
+[pass] line:25, test: basic with unused symbols
+[pass] line:29, test: one substitution
+[pass] line:33, test: one substitution with hyphen
+[pass] line:37, test: two substitutions out of order
+[pass] line:41, test: trying to reference invalid symbol
+[pass] line:45, test: gnc:format syntax error
+Source:test-core-utils.scm
+pass = 10, fail = 0
+
+;;; WARNING (invalid identifier ${symbol})
+</system-out>
+	</testcase>
+	<testcase name="test-business-core" classname="test-business-core" time="0.0802807" status="run">
+		<properties/>
+		<system-out>* 23:03:02  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:02 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:02  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:02 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+[pass] line:225, test: gnc:owner-get-name-dep
+[pass] line:229, test: gnc:owner-get-address-dep
+[pass] line:233, test: gnc:owner-get-name-and-address-dep
+[pass] line:237, test: gnc:owner-get-owner-id
+Source:test-business-core.scm
+pass = 4, fail = 0
+</system-out>
+	</testcase>
+	<testcase name="test-scm-engine" classname="test-scm-engine" time="0.0739218" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+* 23:03:03  WARN &lt;qof&gt; [gnc_numeric_from_string()] stoll
+[pass] line:12, test: gnc-numeric-from-string 1
+[pass] line:16, test: gnc-numeric-from-string 3/4
+[pass] line:20, test: gnc-numeric-from-string 12 3/4
+[pass] line:24, test: gnc-numeric-from-string 2.5
+[pass] line:28, test: gnc-numeric-from-string .5
+[pass] line:32, test: gnc-numeric-from-string 1/3
+[skip] line:38, test: gnc-numeric-from-string 1 3
+[pass] line:42, test: gnc-numeric-from-string #f
+Source:test-scm-engine.scm
+pass = 7, fail = 0
+</system-out>
+	</testcase>
+	<testcase name="test-scm-kvpvalue" classname="test-scm-kvpvalue" time="0.0652251" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+[pass] line:26, test: top/lvl1a
+[pass] line:30, test: top/lvl1b
+[pass] line:34, test: top/lvl1c/lvl2/lvl3
+[pass] line:38, test: top/lvl1c/lvl2
+[pass] line:42, test: top/lvl1c
+[pass] line:52, test: top/lvl1d, after copying from top/lvl1c
+[pass] line:56, test: top/lvl1c/lvl2/error
+[pass] line:60, test: top
+Source:test-scm-kvpvalue.scm
+pass = 8, fail = 0
+</system-out>
+	</testcase>
+	<testcase name="test-options" classname="test-options" time="0.0695996" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+[pass] line:29, test: lookup-option changed name
+[pass] line:31, test: lookup-option changed section and name
+Source:test-options.scm
+pass = 2, fail = 0
+</system-out>
+	</testcase>
+	<testcase name="test-scm-utilities" classname="test-scm-utilities" time="0.0644394" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+[pass] line:20, test: gnc:substring-replace
+[pass] line:28, test: sort-and-delete-duplicates empty
+[pass] line:31, test: sort-and-delete-duplicates 1-element
+[pass] line:34, test: sort-and-delete-duplicates 2-element, equal
+[pass] line:37, test: sort-and-delete-duplicates 2-element, unequal
+[pass] line:40, test: sort-and-delete-duplicates 3-element, equal
+[pass] line:43, test: sort-and-delete-duplicates 3-element, 2-equal
+[pass] line:46, test: sort-and-delete-duplicates 3-element, unequal
+[pass] line:53, test: null test
+[pass] line:57, test: sanitize &amp;copy;
+[pass] line:63, test: emoji unchanged
+[pass] line:67, test: complex string
+[pass] line:71, test: sanitize &lt;b&gt;bold tags&lt;/b&gt;
+[pass] line:75,...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-module-deprecation" classname="test-module-deprecation" time="0.062107" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+* 23:03:03  WARN &lt;gnc.scm&gt; Successfully redirected to replacement module
+Source:test-module-deprecation.scm
+pass = 0, fail = 0
+Source:test-module-deprecation.scm
+pass = 0, fail = 0
+* WARN &lt;gnc-guile-deprecation&gt; *: Module '(gnucash deprecated-module)' has been deprecated and will be removed in the future.
+* WARN &lt;gnc-guile-deprecation&gt; *: Module '(gnucash superseded-module)' has been deprecated and will be removed in the future.
+* WARN &lt;gnc-guile-deprecation&gt; *: Use module '(gnucash utilities)' instead.
+</system-out>
+	</testcase>
+	<testcase name="test-c-interface" classname="test-c-interface" time="0.217382" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+(Running #&lt;procedure test-call-with-error-handling ()&gt; #t Completed)
+(Running #&lt;procedure test-eval-string-with-error-handling ()&gt; #t Completed)
+(Running #&lt;procedure test-apply-with-error-handling ()&gt; #t Completed)
+</system-out>
+	</testcase>
+	<testcase name="test-load-app-utils-module" classname="test-load-app-utils-module" time="0.0521529" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+Procedure gnc:apply-with-error-handling found
+Procedure gnc-default-currency found
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-optiondb" classname="test-gnc-optiondb" time="0.0547336" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+* 23:03:03  WARN &lt;gnc.options&gt; [GncOptionAccountListValue::validate()] GncOptionAccountListValue::validate: Account b5e2090d97c349198cdd35c4562b7b49 is not of an allowed type
+* 23:03:03  WARN &lt;gnc.engine&gt; [gnc_register_account_list_limited_option()] Account List Limited Option, value failed validation, option not registered.
+[pass] line:53, test: 
+[pass] line:56, test: 
+[pass] line:100, test: 
+[pass] line:101, test: 
+[pass] line:112, test: 
+[pass] line:113, test: 
+[pass] line:118, test: 
+[pass] line:129, test: 
+[pass] line:167, test: 
+[pass] line:169, test: 
+[pass] line:170, test: 
+[pass] line:182, test: 
+[pass] line:184, test: 
+[pass] line:185, test: 
+[pass] line:195, test: 
+[pass] line:197, ...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-gnc-option-scheme-output" classname="test-gnc-option-scheme-output" time="0.0765672" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+[pass] line:150, test: string unchanged
+[pass] line:154, test: string value
+[pass] line:150, test: text unchanged
+[pass] line:154, test: text value
+[pass] line:150, test: font unchanged
+[pass] line:154, test: font value
+[pass] line:150, test: currency unchanged
+[pass] line:154, test: currency value
+[pass] line:221, test: budget unchanged
+[pass] line:225, test: default budget value
+[pass] line:226, test: budget restore form
+[pass] line:150, test: commodity unchanged
+[pass] line:154, test: commodity value
+[pass] line:150, test: bool unchanged
+[pass] line:154, test: bool value
+[pass] line:150, test: pixmap unchanged
+[pass] line:154, test: pixmap value
+[pass] line:266, test: Date Unchanged
+[pass] ...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-date-utilities" classname="test-date-utilities" time="0.054811" status="run">
+		<properties/>
+		<system-out>* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:03  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:03 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+[pass] line:37, test: weeknums 1/1/70early = 1/1/70late
+[pass] line:41, test: weeknums 31/12/69early = 31/12/69late
+[pass] line:45, test: weeknums 31/12/69 = 1/1/70
+[pass] line:49, test: weeknums 1/1/01early = 01/01/01 late
+[pass] line:53, test: weeknums 1/1/70 != 10/1/70
+[pass] line:57, test: weeknum 28/12/69 != 5/1/70
+[pass] line:62, test: make-date-list
+[pass] line:72, test: make-date-list exact
+[pass] line:81, test: make-date-list start 30-nov monthly. all dates are month-ends.
+[pass] line:92, test: make-date-list 31-dec-1970 to 15-4-1972 monthly including leapyear
+[pass] line:115, test: make-date-list 30-aug-1970 to 15-4-1972 quarterly including leapyear
+[pass] line:129, test: make-date-l...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-print-queries" classname="test-print-queries" time="0.0846456" status="run">
+		<properties/>
+		<system-out>* 23:03:03 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUAL || how == QOF_COMPARE_NEQ' failed
+* 23:03:03 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUAL || how == QOF_COMPARE_NEQ' failed
+* 23:03:03 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUAL || how == QOF_COMPARE_NEQ' failed
+* 23:03:03 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUA...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="test-scm-query-string" classname="test-scm-query-string" time="0.202321" status="run">
+		<properties/>
+		<system-out>* 23:03:03 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUAL || how == QOF_COMPARE_NEQ' failed
+* 23:03:03 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUAL || how == QOF_COMPARE_NEQ' failed
+* 23:03:03 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUAL || how == QOF_COMPARE_NEQ' failed
+* 23:03:03 ERROR &lt;gnc.engine&gt; QofQueryPredData* qof_query_string_predicate(QofQueryCompare, const char*, QofStringMatch, gboolean): assertion 'how == QOF_COMPARE_CONTAINS || how == QOF_COMPARE_NCONTAINS || how == QOF_COMPARE_EQUA...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="sqlite3test" classname="sqlite3test" time="0.00861425" status="run">
+		<properties/>
+		<system-out>* 23:03:04  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-dbi from relative path 
+* 23:03:04 ERROR &lt;gnc.engine&gt; required library gncmod-backend-dbi not found.
+* 23:03:04  WARN &lt;gnc.engine&gt; failed to load gncmod-backend-xml from relative path 
+* 23:03:04 ERROR &lt;gnc.engine&gt; required library gncmod-backend-xml not found.
+* 23:03:04 ERROR &lt;gnc.engine&gt; void QofSessionImpl::load(QofPercentageFunc): assertion 'm_book &amp;&amp; qof_book_empty(m_book)' failed
+</system-out>
+	</testcase>
+	<testcase name="python-bindings" classname="python-bindings" time="0.180289" status="run">
+		<properties/>
+		<system-out>* 23:03:04  WARN &lt;gnc.core-utils&gt; no preferences backend loaded, or the backend doesn't define register_cb, returning 0
+* 23:03:04  WARN &lt;gnc.core-utils&gt; no preferences backend loaded, or the backend doesn't define register_cb, returning 0
+* 23:03:04  WARN &lt;gnc.core-utils&gt; no preferences backend loaded, or the backend doesn't define register_cb, returning 0
+* 23:03:04  WARN &lt;gnc.core-utils&gt; no preferences backend loaded, or the backend doesn't define register_cb, returning 0
+* 23:03:04  WARN &lt;gnc.core-utils&gt; no preferences backend loaded, or the backend doesn't define register_cb, returning 0
+............................................................./workspace/chats/fd0751dda0c3a0c4c6fe9033/third_party/gnucash/bindings/python/tests/test_session.py:26: DeprecationWarning: Use of ignore_lock, is_new or force_new arguments is deprecated. Use mode argument instead. Have a look at gnucash.SessionOpenMode.
+  self.ses = Session(ignore_lock=False, is_new=True, force_new=False)
+..* 23:03:04  WARN &lt;gnc.backend&gt; [Gnc...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+</testsuite>

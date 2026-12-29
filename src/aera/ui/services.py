@@ -157,7 +157,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
         raise p.PayrollV1Error("no company is open")
     store = CompanyStore(workspace.path)
     run_id = run_id.strip()
-    if not run_id or any(r.run_id == run_id for r in load_pay_runs(store)):
+    saved_runs = load_pay_runs(store)
+    if not run_id or any(r.run_id == run_id for r in saved_runs):
         raise p.PayrollV1Error("give the run an ID that is not already used")
     try:
         paid_on = date.fromisoformat(pay_date.strip())
@@ -165,6 +166,18 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
         raise p.PayrollV1Error("the pay date must be YYYY-MM-DD") from None
     if paid_on.year != 2026:
         raise p.PayrollV1Error("only 2026 pay dates can be figured; the 2027 tax tables are not included")
+    # Massachusetts Circular M caps the FICA/Medicare deduction at $2,000 per employee per year.
+    # Count earlier saved runs for the same tax year (reversed runs no longer count).
+    ma_deductions_ytd = {}
+    for prior_run in saved_runs:
+        if prior_run.year != paid_on.year or prior_run.status == "reversed" or prior_run.pay_date > paid_on:
+            continue
+        for prior_result in prior_run.results:
+            if prior_result.state == "MA":
+                applied = (prior_result.ss_employee + prior_result.medicare_employee
+                           + prior_result.additional_medicare)
+                ma_deductions_ytd[prior_result.employee_id] = (
+                    ma_deductions_ytd.get(prior_result.employee_id, Decimal("0")) + applied)
 
     def number(row, key, default="0"):
         try:
@@ -263,7 +276,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             hsa_catch_up=row.get("hsa_55_or_older", "").strip().lower() == "yes", prior_hsa=number(row, "prior_hsa"),
             hsa_months=_hsa_months(row), hsa_outside=number(row, "hsa_outside"),
             suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
-            suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
+            suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None,
+            state_deductions_ytd=ma_deductions_ytd.get(row["employee_id"].strip(), Decimal("0"))))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())
@@ -759,8 +773,32 @@ def document_payments(workspace, doc_id):
     return [tuple(p) for d in documents if d["id"] == doc_id for p in d["payments"]]
 
 
-def credit_document(workspace, doc_id, amount, posted_on):
-    """Record and post a credit note against a posted invoice or bill."""
+def credit_document(workspace, doc_id, amount, posted_on, returns=None):
+    """Record and post a credit note against a posted invoice or bill.
+
+    For an itemized document, ``returns`` is ``[{"line_index": n, "quantity": "1"}]`` or None
+    to return every remaining item quantity when the credit closes the document. Stock and ledger
+    postings stay in one transaction through itemized_documents.credit_with_returns.
+    """
+    from aera import itemized_documents
+    from aera.party_book import RecordError
+    store = CompanyStore(workspace.path)
+    if itemized_documents.is_itemized(store, doc_id):
+        _post_refusal_guard(workspace)
+        _permit(workspace, "records")
+        _permit(workspace, "post")
+        if workspace.service is None:
+            raise RecordError("Posting a credit note needs the GnuCash engine, which is not configured. "
+                              "Nothing was posted.")
+        try:
+            return itemized_documents.credit_with_returns(
+                workspace.service, workspace.path, doc_id, amount, posted_on, returns=returns, actor=POST_ACTOR)
+        except PermissionError:
+            raise
+        except ValueError as error:
+            raise RecordError(str(error)) from None
+    if returns not in (None, []):
+        raise RecordError("Stock returns apply only to itemized invoices and bills with saved inventory items.")
     return _adjust(workspace, "credit", doc_id, amount, posted_on, "")
 
 
@@ -785,12 +823,27 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
     book_type, saved = type(book), book.to_dict()
     identity = party_book.record_adjustment(_records_store(workspace), kind, doc_id, amount, posted_on,
                                             payment_id)
+    company_id = store.read().metadata["company_id"]
+    command_id = arap_posting.command_id_for(company_id, f"{kind}:{doc_id}/{identity}")
+
+    def posted_in_ledger():
+        from aera.postings import read_postings
+        return any(row.get("command_id") == command_id for row in read_postings(store))
+
     try:
         arap_posting.post_adjustment(workspace.service, workspace.path, doc_id, identity, kind,
                                      str(amount).strip(), str(posted_on).strip(), actor=POST_ACTOR)
     except (ValueError, PermissionError) as error:
-        update_group(store, "receivables", book_type, lambda _c: (book_type.from_dict(saved), None))
-        raise party_book.RecordError(str(error)) from None
+        if not posted_in_ledger():
+            update_group(store, "receivables", book_type, lambda _c: (book_type.from_dict(saved), None))
+            raise party_book.RecordError(str(error)) from None
+        try:
+            arap_posting.post_adjustment(workspace.service, workspace.path, doc_id, identity, kind,
+                                         str(amount).strip(), str(posted_on).strip(), actor=POST_ACTOR)
+        except (ValueError, PermissionError) as second:
+            raise party_book.RecordError(
+                f"{error}. {kind.title()} {identity} is in the ledger, but its link could not be saved: "
+                f"{second}") from None
     return identity
 
 
@@ -1783,26 +1836,100 @@ def run_backup_schedule(workspace, *, force=False, now=None):
 # --- optional local AI (proposals only; nothing is posted) -------------------------------------------
 
 def ai_settings(workspace):
-    """The company's model server {url, model}, or {} to use AERA_OLLAMA_URL."""
+    """The company's model server {url, model[, provider]}, or {} to use the environment."""
     from aera.company_records import load_state
     saved = load_state(CompanyStore(workspace.path)).get("ai_settings") or {}
-    return {"url": saved["url"], "model": saved.get("model", "")} if saved.get("url") else {}
+    if not saved.get("url"):
+        return {}
+    out = {"url": saved["url"], "model": saved.get("model", "")}
+    if saved.get("provider") and saved["provider"] != "auto":
+        out["provider"] = saved["provider"]
+    return out
 
 
-def save_ai_settings(workspace, url, model):
-    """Keep the company's model server. Any http or https address is allowed (an admin's choice); an empty
-    address goes back to AERA_OLLAMA_URL."""
+def save_ai_settings(workspace, url, model, provider=None, api_key=None):
+    """Keep the company's model server and, optionally, save its API key outside the company file.
+
+    The API key goes to the separate owner-only credential file through aera.llm_client. It is
+    never stored in the company file, returned here, or put in logs. An empty address clears the
+    saved server settings so the environment variables apply again.
+    """
     _permit(workspace, "users")
-    from urllib.parse import urlparse
     from aera.company_records import update_group
+    from aera.llm_client import LLMProviderError, normalize_provider, validate_url
     url, model = str(url or "").strip(), str(model or "").strip()
-    if url and (urlparse(url).scheme not in ("http", "https") or not urlparse(url).netloc):
-        raise ValueError("Enter an http or https server address.")
+    if url:
+        try:
+            url = validate_url(url)
+        except LLMProviderError as error:
+            raise ValueError(str(error)) from None
     if url and not model:
         raise ValueError("Enter the model name.")
+    chosen_provider = None
+    if provider not in (None, ""):
+        try:
+            chosen_provider = normalize_provider(provider)
+        except LLMProviderError as error:
+            raise ValueError(str(error)) from None
+    if url and api_key not in (None, ""):
+        from aera.llm_client import save_api_key
+        save_api_key(url, api_key)
     data = {"url": url, "model": model} if url else {}
+    if url and chosen_provider and chosen_provider != "auto":
+        data["provider"] = chosen_provider
     update_group(CompanyStore(workspace.path), "ai_settings", dict, lambda _c: (data, data))
     return data
+
+
+def save_ai_api_key(workspace, url, api_key):
+    """Save an API key in the separate owner-only store, not in the company file. Admin only."""
+    _permit(workspace, "users")
+    from aera.llm_client import save_api_key
+    return save_api_key(str(url or "").strip(), str(api_key or ""))
+
+
+def delete_ai_api_key(workspace, url):
+    """Remove a saved API key for one server address. Admin only; the company file is unchanged."""
+    _permit(workspace, "users")
+    from aera.llm_client import delete_api_key
+    return delete_api_key(str(url or "").strip())
+
+
+def ai_credential_status(workspace, url):
+    """Whether a key is stored for this address. Returns public status only, never the key."""
+    if not str(url or "").strip():
+        return {"stored": False, "host": "", "path": ""}
+    from aera.llm_client import credential_status
+    try:
+        return credential_status(str(url).strip())
+    except Exception as error:
+        return {"stored": False, "host": "", "path": "", "error": str(error)}
+
+
+def ai_provider_status(workspace):
+    """Resolved provider state for a screen: provider, URL and model, plus whether a key is set."""
+    from aera.ai_service import provider_status
+    return provider_status(ai_settings(workspace))
+
+
+def check_ai_server(workspace, url=None, model=None, provider=None, opener=None):
+    """Check a model server without storing the API key or logging it. Returns one sentence."""
+    from aera.llm_client import LLMConfig, check_setup, infer_provider
+    if url is None or model is None:
+        saved = ai_settings(workspace)
+        url = saved.get("url", "") if url is None else url
+        model = saved.get("model", "") if model is None else model
+        if provider is None:
+            provider = saved.get("provider", "auto")
+    url, model = str(url or "").strip(), str(model or "").strip()
+    if not url or not model:
+        raise ValueError("Enter an http or https server address and a model name.")
+    chosen = (provider or "auto")
+    config = LLMConfig(provider=infer_provider(url, chosen), url=url, model=model)
+    # Resolve a key already stored by the admin for this address, or from the environment.
+    from aera.llm_client import provider_config
+    config = provider_config({"url": url, "model": model, **({"provider": chosen} if chosen != "auto" else {})})
+    return check_setup(config, opener=opener)
 
 
 def ai_categorize(workspace, lines, *, use_llm=True, llm=None):

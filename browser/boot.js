@@ -4,7 +4,7 @@
   const PYODIDE = window.AERA_PYODIDE || 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/';
   const worker = new Worker('worker.js');
   const waiting = new Map();
-  let next = 0, unsaved = false, companyOpen = false, fileHandle = null, autosaveTimer = 0, savedNote = '';
+  let next = 0, unsaved = false, companyOpen = false, fileHandle = null, autosaveTimer = 0, savedNote = '', startOrigin = 'company';
   const call = (name, ...args) => new Promise((resolve, reject) => {
     const id = ++next; waiting.set(id, { resolve, reject }); worker.postMessage({ id, call: name, args });
   });
@@ -127,13 +127,18 @@
       <h2 id="start-title">Aera in your browser</h2>
       <p class="note">Your file stays on this device: nothing is uploaded. Save it to a file or download it
       before you close this page. This browser also keeps a recovery copy, but browser storage is not a backup.
-      Keep your original file. This edition supports USD books with ordinary accounts and transactions.</p>
+      Keep your original file. All accounting screens work here for USD books with ordinary accounts and
+      transactions. Live bank feeds are archived. Reading scanned pictures and AI help need the desktop or
+      server edition; PDF text layers, reports, exports and backup files work here.</p>
       <p id="resume-row" hidden><button type="button" id="resume-last"></button></p>
+      <div id="work-row" hidden><h3>Companies in this browser workspace</h3><div id="work-list"></div></div>
       <p id="start-status" role="status">Loading Aera. The first time takes a little while...</p>
       <fieldset id="start-choices" disabled>
         <p><button type="button" class="primary" id="start-example">Open the example company</button></p>
         <label for="start-name">New company name</label>
         <div class="row"><div><input id="start-name" autocomplete="off"></div><button type="button" id="start-new">Create company</button></div>
+        <label for="start-password">Company password (new or encrypted file only; optional)</label>
+        <input id="start-password" type="password" autocomplete="off">
         <label for="start-file">Or open your own company file (.aera)</label>
         <input id="start-file" type="file" accept=".aera">
         <p id="start-back-row" hidden><button type="button" id="start-back">Back to the open company</button></p>
@@ -236,9 +241,11 @@
       $('start-choices').disabled = true; status(working);
       try {
         const file = JSON.parse(await call(name, ...args));
+        const passwordBox = $('start-password'); if (passwordBox) passwordBox.value = '';
         panel.remove(); delete panel.dataset.guarded;
         if (file.sign_in) { showSignIn(file); return; }
         state.path = file.path; state.company = file.name; state.token = file.token; state.user = file.user;
+        state.file = file.file || state.file || ((file.name || 'Company') + '.aera');
         state.encrypted = !!file.encrypted;
         companyOpen = true; fileHandle = null; savedNote = '';
         unsaved = (name === 'new' || name === 'example');
@@ -257,15 +264,37 @@
       await attempt(working, name, ...args);
     }
 
-    async function openStart() {
-      if (!companyOpen) return;
-      if (await guardDiscard() === 'cancel') return;
+    async function openStart(origin) {
+      startOrigin = origin === 'signin' || !companyOpen ? 'signin' : 'company';
+      if (startOrigin === 'company' && await guardDiscard() === 'cancel') return;
       panel.dataset.guarded = 'yes';
       document.body.appendChild(panel);
       $('start-choices').disabled = false;
       $('start-back-row').hidden = false;
-      status('Choose another company. The open company stays in memory until the new one opens.');
+      $('start-back').textContent = startOrigin === 'signin' ? 'Back to sign in' : 'Back to the open company';
+      status(startOrigin === 'signin' ? 'Open a company file from this device.'
+        : 'Choose another company. The open company stays in memory until the new one opens.');
       await fillResume();
+      await fillWorkFiles();
+    }
+
+    async function fillWorkFiles() {
+      const row = $('work-row'), list = $('work-list');
+      if (!row || !list) return;
+      list.replaceChildren(); row.hidden = true;
+      try {
+        const files = JSON.parse(await call('files'));
+        if (!files.length) return;
+        row.hidden = false;
+        for (const f of files) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = f.name + (f.encrypted ? ' (encrypted)' : '') + (f.current ? ' (open)' : '');
+          button.title = f.file;
+          button.onclick = () => fromStart('Opening ' + f.name + '...', 'open_file', f.path, $('start-password').value || '');
+          list.appendChild(button);
+        }
+      } catch (e) { /* the workspace list is a convenience; the open company is unaffected */ }
     }
 
     async function fillResume() {
@@ -277,7 +306,7 @@
         button.disabled = true;
         try {
           await fromStart('Restoring ' + (saved.company || 'the company') + ' from this browser...', 'upload',
-            saved.name || 'Company.aera', new Uint8Array(saved.bytes));
+            saved.name || 'Company.aera', new Uint8Array(saved.bytes), $('start-password').value || '');
           if (companyOpen && state.company) {
             fileHandle = saved.handle || null;
             unsaved = !!saved.unsaved; savedNote = 'Restored from browser storage at ' + clock(); refreshChip();
@@ -290,13 +319,50 @@
     }
 
     $('start-example').onclick = () => fromStart('Building the example company...', 'example');
-    $('start-new').onclick = () => fromStart('Creating the company...', 'new', $('start-name').value);
+    $('start-new').onclick = () => fromStart('Creating the company...', 'new', $('start-name').value,
+      $('start-password').value || '');
     $('start-file').onchange = async e => {
       const file = e.target.files[0];
-      if (file) await fromStart('Opening ' + file.name + '...', 'upload', file.name, new Uint8Array(await file.arrayBuffer()));
+      if (file) await fromStart('Opening ' + file.name + '...', 'upload', file.name,
+        new Uint8Array(await file.arrayBuffer()), $('start-password').value || '');
       e.target.value = '';
     };
     $('start-back').onclick = () => { panel.remove(); delete panel.dataset.guarded; };
+
+    /* The browser keeps files itself, so server-folder and server-creation controls do not belong on sign-in. */
+    function simplifySignIn() {
+      const login = $('login');
+      if (!login) return;
+      const dir = $('dir');
+      if (dir) {
+        const label = login.querySelector('label[for="dir"]');
+        if (label) label.hidden = true;
+        const holder = dir.parentElement;
+        dir.hidden = true;
+        if (holder && holder.querySelectorAll('input,button,select,textarea').length === 0) holder.hidden = true;
+      }
+      for (const button of login.querySelectorAll('button')) {
+        if ((button.getAttribute('onclick') || '').includes('loadCompanies')) {
+          const holder = button.parentElement;
+          button.hidden = true;
+          if (holder && holder.querySelectorAll('button,input,select,textarea').length === 1) holder.hidden = true;
+        }
+      }
+      const newCompany = login.querySelector('details');
+      if (newCompany) newCompany.hidden = true;
+      const company = $('company');
+      if (company && !$('boot-open-start')) {
+        const paragraph = document.createElement('p');
+        paragraph.className = 'actions';
+        const button = document.createElement('button');
+        button.id = 'boot-open-start'; button.type = 'button'; button.textContent = 'Open a different file';
+        button.onclick = () => openStart('signin');
+        paragraph.appendChild(button);
+        const anchor = company.closest('p') || company;
+        anchor.parentElement.insertBefore(paragraph, anchor.nextSibling);
+      }
+    }
+    simplifySignIn();
 
     const chip = document.createElement('span');
     chip.id = 'save-state'; chip.className = 'boot-chip'; chip.setAttribute('role', 'status'); chip.hidden = true;

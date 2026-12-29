@@ -28,5 +28,7 @@ example, or open a `.aera` file. Files stay in a private workspace in the page: 
   If the only admin loses their password, this edition has no separate recovery path.
 - Build: `python scripts/build_pages.py site`. Publish: the `pages` workflow, after Settings > Pages > Source is
   set to "GitHub Actions".
-- Not checked: company files with a password or encryption, very large files, phones other than a Chromium-sized
-  window, live bank feeds and AI (both need the desktop or server).
+- Checked in Chromium/Pyodide on 2026-12-28 (`evidence/browser-chromium-2026-12-28.txt`): open, encrypted company
+  create/open/sign-in, backups, the AI explanation screen and Reports in one 1280x900 window.
+- Not checked: very large company files, phones other than a Chromium-sized window, every screen, live AI or bank
+  feeds, and OCR in the browser. Live bank feeds are archived; OCR and real AI help need the desktop or server.

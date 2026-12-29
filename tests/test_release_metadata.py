@@ -150,8 +150,8 @@ class FeatureRegistryTests(unittest.TestCase):
         self.assertEqual(set(self.registry["status_legend"]), set(feature_registry.STATUSES))
         used = {feature["status"] for feature in self.registry["features"]}
         self.assertEqual(used, set(feature_registry.STATUSES))
-        self.assertEqual(features["simplefin"]["status"], "partial")
-        self.assertTrue(any("Live provider acceptance was not run" in gap for gap in features["simplefin"]["gaps"]))
+        self.assertEqual(features["simplefin"]["status"], "archived")
+        self.assertTrue(any("Archived indefinitely" in gap for gap in features["simplefin"]["gaps"]))
         self.assertEqual(features["windows-packaging"]["status"], "not_verified")
         self.assertEqual(features["signed-release-artifacts"]["status"], "blocked")
         self.assertEqual(features["security-review"]["status"], "partial")

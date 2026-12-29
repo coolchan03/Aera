@@ -1,0 +1,183 @@
+binding probe: {"version": "5.17", "revision": "0e30267", "module": "/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnc-install/lib/python3.13/site-packages/gnucash/_gnucash_core_c.so"}
++ /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnc-env/bin/ctest --test-dir /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnc-build --output-on-failure --output-junit /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnc-junit-verified.xml
+Test project /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnc-build
+      Start  1: test-exp-parser
+ 1/87 Test  #1: test-exp-parser ..................   Passed    0.20 sec
+      Start  2: test-print-parse-amount
+ 2/87 Test  #2: test-print-parse-amount ..........   Passed    0.08 sec
+      Start  3: test-sx
+ 3/87 Test  #3: test-sx ..........................   Passed    0.08 sec
+      Start  4: test-gnc-quotes
+ 4/87 Test  #4: test-gnc-quotes ..................   Passed    0.07 sec
+      Start  5: test-autoclear
+ 5/87 Test  #5: test-autoclear ...................   Passed    0.09 sec
+      Start  6: test-dom-converters1
+ 6/87 Test  #6: test-dom-converters1 .............   Passed    0.13 sec
+      Start  7: test-kvp-frames
+ 7/87 Test  #7: test-kvp-frames ..................   Passed    0.04 sec
+      Start  8: test-load-backend
+ 8/87 Test  #8: test-load-backend ................   Passed    0.04 sec
+      Start  9: test-load-xml2
+ 9/87 Test  #9: test-load-xml2 ...................   Passed    0.24 sec
+      Start 10: test-load-example-account
+10/87 Test #10: test-load-example-account ........   Passed    0.31 sec
+      Start 11: test-load-save-files
+11/87 Test #11: test-load-save-files .............   Passed    0.12 sec
+      Start 12: test-xml-contents
+12/87 Test #12: test-xml-contents ................   Passed    0.10 sec
+      Start 13: test-string-converters
+13/87 Test #13: test-string-converters ...........   Passed    0.20 sec
+      Start 14: test-xml-account
+14/87 Test #14: test-xml-account .................   Passed    0.14 sec
+      Start 15: test-xml-commodity
+15/87 Test #15: test-xml-commodity ...............   Passed    0.12 sec
+      Start 16: test-xml-pricedb
+16/87 Test #16: test-xml-pricedb .................   Passed    0.22 sec
+      Start 17: test-xml-transaction
+17/87 Test #17: test-xml-transaction .............   Passed    0.27 sec
+      Start 18: test-xml2-is-file
+18/87 Test #18: test-xml2-is-file ................   Passed    0.03 sec
+      Start 19: test-backend-dbi
+19/87 Test #19: test-backend-dbi .................   Passed   29.77 sec
+      Start 20: test-column-types
+20/87 Test #20: test-column-types ................   Passed    0.02 sec
+      Start 21: test-sqlbe
+21/87 Test #21: test-sqlbe .......................   Passed    0.03 sec
+      Start 22: test-gnc-glib-utils
+22/87 Test #22: test-gnc-glib-utils ..............   Passed    0.03 sec
+      Start 23: test-resolve-file-path
+23/87 Test #23: test-resolve-file-path ...........   Passed    0.08 sec
+      Start 24: test-userdata-dir
+24/87 Test #24: test-userdata-dir ................   Passed    0.01 sec
+      Start 25: test-userdata-dir-invalid-home
+25/87 Test #25: test-userdata-dir-invalid-home ...   Passed    0.01 sec
+      Start 26: test-gnc-path-util
+26/87 Test #26: test-gnc-path-util ...............   Passed    0.00 sec
+      Start 27: test-gnc-unicode
+27/87 Test #27: test-gnc-unicode .................   Passed    0.01 sec
+      Start 28: test-load-engine
+28/87 Test #28: test-load-engine .................   Passed    0.01 sec
+      Start 29: test-guid
+29/87 Test #29: test-guid ........................   Passed    0.10 sec
+      Start 30: test-object
+30/87 Test #30: test-object ......................   Passed    0.01 sec
+      Start 31: test-commodities
+31/87 Test #31: test-commodities .................   Passed    0.02 sec
+      Start 32: test-qof
+32/87 Test #32: test-qof .........................   Passed    0.02 sec
+      Start 33: test-engine
+33/87 Test #33: test-engine ......................   Passed    0.09 sec
+      Start 34: test-account-object
+34/87 Test #34: test-account-object ..............   Passed    0.03 sec
+      Start 35: test-group-vs-book
+35/87 Test #35: test-group-vs-book ...............   Passed    0.02 sec
+      Start 36: test-lots
+36/87 Test #36: test-lots ........................   Passed    0.07 sec
+      Start 37: test-querynew
+37/87 Test #37: test-querynew ....................   Passed    0.01 sec
+      Start 38: test-query
+38/87 Test #38: test-query .......................   Passed    0.10 sec
+      Start 39: test-split-vs-account
+39/87 Test #39: test-split-vs-account ............   Passed    0.02 sec
+      Start 40: test-transaction-reversal
+40/87 Test #40: test-transaction-reversal ........   Passed    0.01 sec
+      Start 41: test-transaction-voiding
+41/87 Test #41: test-transaction-voiding .........   Passed    0.01 sec
+      Start 42: test-recurrence
+42/87 Test #42: test-recurrence ..................   Passed    3.45 sec
+      Start 43: test-business
+43/87 Test #43: test-business ....................   Passed    0.01 sec
+      Start 44: test-address
+44/87 Test #44: test-address .....................   Passed    0.01 sec
+      Start 45: test-customer
+45/87 Test #45: test-customer ....................   Passed    0.01 sec
+      Start 46: test-employee
+46/87 Test #46: test-employee ....................   Passed    0.02 sec
+      Start 47: test-job
+47/87 Test #47: test-job .........................   Passed    0.01 sec
+      Start 48: test-vendor
+48/87 Test #48: test-vendor ......................   Passed    0.01 sec
+      Start 49: test-numeric
+49/87 Test #49: test-numeric .....................   Passed    0.02 sec
+      Start 50: test-gnc-guid
+50/87 Test #50: test-gnc-guid ....................   Passed    0.02 sec
+      Start 51: test-kvp-value
+51/87 Test #51: test-kvp-value ...................   Passed    0.03 sec
+      Start 52: test-qofsession
+52/87 Test #52: test-qofsession ..................   Passed    0.03 sec
+      Start 53: test-qofid
+53/87 Test #53: test-qofid .......................   Passed    0.03 sec
+      Start 54: test-gnc-euro
+54/87 Test #54: test-gnc-euro ....................   Passed    0.03 sec
+      Start 55: test-gnc-int128
+55/87 Test #55: test-gnc-int128 ..................   Passed    0.02 sec
+      Start 56: test-gnc-rational
+56/87 Test #56: test-gnc-rational ................   Passed    0.04 sec
+      Start 57: test-gnc-numeric
+57/87 Test #57: test-gnc-numeric .................   Passed    0.02 sec
+      Start 58: test-gnc-timezone
+58/87 Test #58: test-gnc-timezone ................   Passed    0.02 sec
+      Start 59: test-gnc-datetime
+59/87 Test #59: test-gnc-datetime ................   Passed    0.02 sec
+      Start 60: test-import-map
+60/87 Test #60: test-import-map ..................   Passed    0.01 sec
+      Start 61: test-qofquerycore
+61/87 Test #61: test-qofquerycore ................   Passed    0.02 sec
+      Start 62: test-qofevent
+62/87 Test #62: test-qofevent ....................   Passed    0.01 sec
+      Start 63: test-gnc-option
+63/87 Test #63: test-gnc-option ..................   Passed    0.02 sec
+      Start 64: test-load-c
+64/87 Test #64: test-load-c ......................   Passed    0.01 sec
+      Start 65: test-modsysver
+65/87 Test #65: test-modsysver ...................   Passed    0.01 sec
+      Start 66: test-incompatdep
+66/87 Test #66: test-incompatdep .................   Passed    0.00 sec
+      Start 67: test-agedver
+67/87 Test #67: test-agedver .....................   Passed    0.02 sec
+      Start 68: test-dynload
+68/87 Test #68: test-dynload .....................   Passed    0.01 sec
+      Start 69: test-link-module-tax-us
+69/87 Test #69: test-link-module-tax-us ..........   Passed    0.12 sec
+      Start 70: test-scm-query
+70/87 Test #70: test-scm-query ...................   Passed    0.04 sec
+      Start 71: test-create-account
+71/87 Test #71: test-create-account ..............   Passed    0.08 sec
+      Start 72: test-core-utils
+72/87 Test #72: test-core-utils ..................   Passed    0.13 sec
+      Start 73: test-business-core
+73/87 Test #73: test-business-core ...............   Passed    0.14 sec
+      Start 74: test-scm-engine
+74/87 Test #74: test-scm-engine ..................   Passed    0.23 sec
+      Start 75: test-scm-kvpvalue
+75/87 Test #75: test-scm-kvpvalue ................   Passed    0.17 sec
+      Start 76: test-options
+76/87 Test #76: test-options .....................   Passed    0.09 sec
+      Start 77: test-scm-utilities
+77/87 Test #77: test-scm-utilities ...............   Passed    0.17 sec
+      Start 78: test-module-deprecation
+78/87 Test #78: test-module-deprecation ..........   Passed    0.15 sec
+      Start 79: test-c-interface
+79/87 Test #79: test-c-interface .................   Passed    0.29 sec
+      Start 80: test-load-app-utils-module
+80/87 Test #80: test-load-app-utils-module .......   Passed    0.15 sec
+      Start 81: test-gnc-optiondb
+81/87 Test #81: test-gnc-optiondb ................   Passed    0.10 sec
+      Start 82: test-gnc-option-scheme-output
+82/87 Test #82: test-gnc-option-scheme-output ....   Passed    0.10 sec
+      Start 83: test-date-utilities
+83/87 Test #83: test-date-utilities ..............   Passed    0.11 sec
+      Start 84: test-print-queries
+84/87 Test #84: test-print-queries ...............   Passed    0.14 sec
+      Start 85: test-scm-query-string
+85/87 Test #85: test-scm-query-string ............   Passed    0.34 sec
+      Start 86: sqlite3test
+86/87 Test #86: sqlite3test ......................   Passed    0.21 sec
+      Start 87: python-bindings
+87/87 Test #87: python-bindings ..................   Passed    0.45 sec
+
+100% tests passed out of 87
+
+Total Test time (real) =  40.22 sec
+ctest: {"name": "(empty)", "tests": "87", "failures": "0", "disabled": "0", "skipped": "0", "hostname": "", "time": "40", "timestamp": "2026-12-28T22:23:55"}
+LOCK VERIFIED: GnuCash 5.17 0e302675fff4, 90 pinned packages

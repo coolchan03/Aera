@@ -4,7 +4,11 @@ A screen has tables (editable ones are saved rows, the others are read only), fo
 Every calculation and posting goes through the same code as the desktop app. Roles are checked here
 because a web request has no desktop sign-in."""
 import base64
+import binascii
+import json
+import re
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from aera import direct_deposit, inventory_posting
 from aera.company_records import load_state, update_group
@@ -39,6 +43,89 @@ def _file(name, data):
 
 def _today():
     return date.today().isoformat()
+
+
+def _decode_b64(value, label):
+    """Bytes from a file field (raw base64 or a data: URL), with a plain refusal."""
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError(f"Choose {label} first.")
+    if text.startswith("data:") and "," in text:
+        text = text.split(",", 1)[1]
+    try:
+        data = base64.b64decode(text.encode("ascii"), validate=True)
+    except (ValueError, binascii.Error, UnicodeEncodeError):
+        raise ValueError(f"{label}: the file data is not valid base64.") from None
+    if not data:
+        raise ValueError(f"{label}: the file is empty.")
+    return data
+
+
+def _yes(value):
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in ("yes", "true", "1", "y", "on")
+
+
+def _optional_int(value, label):
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        raise ValueError(f"{label} must be a whole number.") from None
+
+
+def _check_layout_group(ws):
+    """Legacy compact layout group, kept for the classic Check layout screen and older files."""
+    saved = load_state(CompanyStore(ws.path)).get("check_layout") or {}
+    return dict(saved) if isinstance(saved, dict) else {}
+
+
+def _save_check_layout_group(ws, group):
+    update_group(CompanyStore(ws.path), "check_layout", dict, lambda _c: (group, group))
+
+
+def _check_designer_library(ws):
+    """The shared check-designer layouts, including the current layout (same store as desktop)."""
+    return check_service.designer_library(ws)
+
+
+def _active_check_layout(ws):
+    """The shared current check-designer layout (legacy layout converted when no designer layout exists)."""
+    return check_service.designer_layout(ws)
+
+
+def _positive_pay_library(ws):
+    """The shared saved bank positive-pay profiles (same store as desktop)."""
+    return check_service.positive_pay_library(ws)
+
+
+def _parse_positive_pay_fields(text, fmt):
+    """Parse 'source[:width[:align[:pad[:header]]]]' rows separated by ';' or line breaks."""
+    from aera.positive_pay import PositivePayField
+    rows = [part.strip() for part in re.split(r"[;\n]+", str(text or "")) if part.strip()]
+    if not rows:
+        raise ValueError("List at least the check_number and amount fields, one per ';'.")
+    out = []
+    for row in rows:
+        parts = row.split(":", 4)
+        source = parts[0].strip()
+        width = None
+        if len(parts) > 1 and parts[1].strip():
+            try:
+                width = int(parts[1].strip())
+            except ValueError:
+                raise ValueError(f"{source}: width must be a whole number.") from None
+        if fmt != "fixed" and width is not None:
+            raise ValueError(f"{source}: a delimited profile must leave the width blank; use format fixed for widths.")
+        align = (parts[2].strip().lower() if len(parts) > 2 and parts[2].strip() else "left")
+        pad_text = parts[3].strip() if len(parts) > 3 and parts[3].strip() else ""
+        pad = "0" if pad_text in ("0", "zero") else " "
+        header = parts[4].strip() if len(parts) > 4 else ""
+        out.append(PositivePayField(source, header=header, width=width, align=align, pad=pad))
+    return tuple(out)
 
 
 class Screen:
@@ -395,39 +482,101 @@ class Rules(Screen):
 
 class Checks(Screen):
     key, title = "checks", "Checks"
-    hint = ("Printing records the check but posts nothing: enter the payment in the register. Alignment with your "
-            "check stock is not guaranteed; test on plain paper.")
+    hint = ("Printing records the check but posts nothing: enter the payment in the register. A saved check-designer "
+            "layout and calibration offsets are used when one is active. Positive pay uses a saved bank profile when "
+            "chosen, otherwise a generic CSV. No printer alignment or bank format is certified; test first.")
 
     def fields(self, ws):
+        layouts = list(_check_designer_library(ws).names())
+        active = _active_check_layout(ws).name
+        profiles = _positive_pay_library(ws).names()
         return [_field("payee", "Payee"), _field("amount", "Amount"), _field("date", "Date", _today()),
                 _field("memo", "Memo"), _field("account", "Expense account", "Operating expenses"),
-                _field("first_number", "First check number", "1001"), _field("offset_x", "Move right (mm)", "0"),
-                _field("offset_y", "Move down (mm)", "0"), _field("reason", "Reason for voiding")]
+                _field("first_number", "First check number", "1001"),
+                _field("offset_x", "Move right (mm; blank = saved layout offset or zero)", ""),
+                _field("offset_y", "Move down (mm; blank = saved layout offset or zero)", ""),
+                _field("reason", "Reason for voiding"),
+                _field("layout", "Saved check layout when printing", active if active in layouts else layouts[0], layouts),
+                _field("profile", "Positive-pay bank profile", profiles[0] if profiles else "", ["", *profiles]),
+                _field("reprint_reason", "Reason to reprint selected"),
+                _field("reprint_actor", "Reprint requested by")]
 
     def tables(self, ws):
         return [_table("register", "Check register", ("Number", "Date", "Payee", "Amount", "Status"),
                        check_service.rows(ws))]
 
     def actions(self, ws):
-        return [_action("print", "Print check", "post"), _action("void", "Void selected", "delete", pick="register"),
-                _action("export", "Export positive pay", "export")]
+        return [_action("print", "Print check", "post"),
+                _action("void", "Void selected", "delete", pick="register"),
+                _action("reprint", "Reprint selected", "post", pick="register"),
+                _action("export", "Export positive pay", "export"),
+                _action("sample", "Print layout test page")]
+
+    @staticmethod
+    def _chosen_layout(ws, values):
+        name = str(values.get("layout", "") or "").strip()
+        library = _check_designer_library(ws)
+        if name and name in library.names():
+            return library.get(name)
+        return _active_check_layout(ws)
+
+    @staticmethod
+    def _override(values, key):
+        text = str(values.get(key, "") or "").strip()
+        return text or None
 
     def run(self, ws, action, values, tables, user):
+        designer = self._chosen_layout(ws, values)
         if action == "print":
-            book, pdf = check_service.write(
+            book, pdf = check_service.write_designed(
                 ws, payee=values.get("payee", ""), amount=values.get("amount", ""), day=values.get("date", ""),
-                memo=values.get("memo", ""), account=values.get("account", ""),
-                first_number=values.get("first_number", "1001"), offset_x=values.get("offset_x", 0),
-                offset_y=values.get("offset_y", 0))
-            check_service.save(ws, book)
+                memo=str(values.get("memo", "") or " "), account=values.get("account", ""),
+                first_number=values.get("first_number", "1001"), layout=designer,
+                offset_x=self._override(values, "offset_x"), offset_y=self._override(values, "offset_y"))
             number = book.vouchers[-1].number
+            check_service.save(ws, book)
             return Result(message=f"Check {number} recorded.", file=_file(f"check-{number}.pdf", pdf))
         if action == "void":
-            check_service.void(ws, values.get("row", ""), values.get("reason", ""))
-            return Result(message="Voided.")
+            number = _optional_int(values.get("row", ""), "Check number")
+            if number is None:
+                raise ValueError("Select a check first.")
+            book = check_service.book(ws)
+            if book is None:
+                raise ValueError("There are no checks.")
+            book = book.void_check(number, "accountant", str(values.get("reason", "") or ""), user or "web")
+            check_service.save(ws, book)
+            return Result(message=f"Check {number} voided; reason and actor recorded.")
+        if action == "reprint":
+            number = _optional_int(values.get("row", ""), "Check number")
+            if number is None:
+                raise ValueError("Select a check first.")
+            reason = str(values.get("reprint_reason", "") or "").strip()
+            if not reason:
+                raise ValueError("Enter a reason to reprint the check.")
+            book = check_service.book(ws)
+            if book is None:
+                raise ValueError("There are no checks.")
+            actor = str(values.get("reprint_actor", "") or user or "web").strip()
+            book = book.reprint_check(number, "accountant", reason, actor)
+            pdf = book.render_check_pdf(number, designer_layout=designer)
+            check_service.save(ws, book)
+            return Result(message=f"Check {number} marked as reprinted; reason and actor recorded.",
+                          file=_file(f"check-{number}-reprint.pdf", pdf))
         if action == "export":
+            profile_name = str(values.get("profile", "")).strip()
+            if profile_name:
+                text = check_service.positive_pay_with_profile(ws, profile_name)
+                safe = re.sub(r"[^A-Za-z0-9._-]+", "-", profile_name).strip("-") or "bank"
+                return Result(file=_file(f"positive-pay-{safe}.csv", text.encode("utf-8")),
+                              message=f"Rendered with the saved profile {profile_name!r}. "
+                                      "Check the file against your bank's specification before sending it.")
             return Result(file=_file("positive-pay.csv", check_service.positive_pay(ws).encode("utf-8")),
                           message="Check your bank's required format before sending it.")
+        if action == "sample":
+            pdf = check_service.sample_designer_pdf(designer, offset_x=self._override(values, "offset_x"),
+                                                    offset_y=self._override(values, "offset_y"))
+            return Result(message="Layout test page ready; nothing was recorded.",
+                          file=_file("check-designer-sample.pdf", pdf))
         return super().run(ws, action, values, tables, user)
 
 
@@ -450,14 +599,249 @@ class CheckLayout(Screen):
 
     def run(self, ws, action, values, tables, user):
         if action == "save":
-            check_service.save_layout(ws, check_service.clean_layout(values))
+            group = _check_layout_group(ws)
+            layout = check_service.clean_layout(values)
+            group["layout"] = {k: list(v) if isinstance(v, tuple) else v for k, v in layout.items()}
+            group.pop("designer", None)
+            group.pop("active_layout", None)
+            _save_check_layout_group(ws, group)
             return Result(message="Saved. Checks print with this layout from now on.")
         if action == "sample":
             return Result(message="Sample page ready; nothing was recorded.",
                           file=_file("check-sample.pdf", check_service.sample_pdf(check_service.clean_layout(values))))
         if action == "reset":
-            check_service.save_layout(ws, dict(check_service.DEFAULT_LAYOUT))
+            group = _check_layout_group(ws)
+            group["layout"] = {k: list(v) if isinstance(v, tuple) else v
+                               for k, v in check_service.DEFAULT_LAYOUT.items()}
+            group.pop("designer", None)
+            group.pop("active_layout", None)
+            _save_check_layout_group(ws, group)
             return Result(message="Back to the standard layout.")
+        return super().run(ws, action, values, tables, user)
+
+
+class CheckDesigner(Screen):
+    key, title, view = "checkdesigner", "Check designer and calibration", "records"
+    hint = ("Design a check or voucher in millimetres, with a calibration offset. Print the test page on plain paper "
+            "and hold it against the stock; adjust the X/Y offset and save. Saving a layout makes it active for "
+            "printing checks. A preview records nothing. Layouts are shared with the desktop check screen.")
+
+    @staticmethod
+    def _form_values(layout):
+        values = check_service.designer_values(layout)
+        values["layout_name"] = layout.name
+        values["page_width_mm"] = str(layout.page_width_mm)
+        values["page_height_mm"] = str(layout.page_height_mm)
+        return values
+
+    def _current(self, ws):
+        return _active_check_layout(ws)
+
+    def fields(self, ws):
+        from aera.check_designer import ALIGNMENTS, PAGE_PRESETS, default_fields
+        layout = self._current(ws)
+        values = self._form_values(layout)
+        names = list(_check_designer_library(ws).names())
+        out = [_field("open_layout", "Saved layout to open", layout.name if layout.name in names else names[0], names),
+               _field("layout_name", "Layout name when saving", values["layout_name"]),
+               _field("page_preset", "Page size", values["page_preset"], [*PAGE_PRESETS, "custom"]),
+               _field("page_width_mm", "Page width (mm; custom page only)", values["page_width_mm"]),
+               _field("page_height_mm", "Page height (mm; custom page only)", values["page_height_mm"]),
+               _field("offset_x", "Printer offset right (+/- mm)", values["offset_x"]),
+               _field("offset_y", "Printer offset down (+/- mm)", values["offset_y"])]
+        names_in_layout = [f.name for f in layout.fields]
+        bases = list(default_fields())
+        for name in names_in_layout:
+            if name not in [b.name for b in bases]:
+                from aera.check_designer import DesignerField
+                bases.append(layout.field(name))
+        for field in bases:
+            out += [_field(f"{field.name}_x", f"{field.label}: across (mm)", values.get(f"{field.name}_x", str(field.x_mm))),
+                    _field(f"{field.name}_y", f"{field.label}: down (mm)", values.get(f"{field.name}_y", str(field.y_mm))),
+                    _field(f"{field.name}_width", f"{field.label}: width (mm)", values.get(f"{field.name}_width", str(field.width_mm))),
+                    _field(f"{field.name}_height", f"{field.label}: height (mm)", values.get(f"{field.name}_height", str(field.height_mm))),
+                    _field(f"{field.name}_font_size", f"{field.label}: font size", values.get(f"{field.name}_font_size", str(field.font_size))),
+                    _field(f"{field.name}_align", f"{field.label}: align", values.get(f"{field.name}_align", field.align), list(ALIGNMENTS))]
+        return out
+
+    def actions(self, ws):
+        return [_action("open", "Open saved layout"), _action("save", "Save layout and make active", "records"),
+                _action("delete", "Delete saved layout", "records"), _action("sample", "Print test page")]
+
+    def _build(self, ws, values):
+        from dataclasses import replace
+        from aera.check_designer import PAGE_PRESETS
+        library = _check_designer_library(ws)
+        opened = str(values.get("open_layout", "") or "").strip()
+        base = library.get(opened) if opened in library.names() else self._current(ws)
+        clean = dict(values)
+        chosen_name = str(values.get("layout_name", values.get("name", base.name)) or base.name).strip() or base.name
+        clean["name"] = chosen_name
+        layout = check_service.clean_designer_values(clean, base)
+        preset = str(values.get("page_preset", base.page_preset) or base.page_preset).strip()
+        if preset not in PAGE_PRESETS:
+            try:
+                width = Decimal(str(values.get("page_width_mm", layout.page_width_mm)).strip())
+                height = Decimal(str(values.get("page_height_mm", layout.page_height_mm)).strip())
+            except (InvalidOperation, ValueError):
+                raise ValueError("Page width and height must be numbers in millimetres.") from None
+            layout = replace(layout, page_width_mm=width, page_height_mm=height, page_preset="custom")
+        return layout
+
+    def run(self, ws, action, values, tables, user):
+        if action == "open":
+            name = str(values.get("open_layout", "")).strip()
+            library = _check_designer_library(ws)
+            if name not in library.names():
+                raise ValueError("Choose a saved layout first.")
+            layout = library.get(name)
+            out = self._form_values(layout)
+            out["open_layout"] = layout.name
+            return Result(values=out, message=f"Opened {layout.name!r}. Nothing was changed.")
+        if action == "sample":
+            layout = self._build(ws, values)
+            return Result(message="Test page ready; nothing was recorded.",
+                          file=_file("check-designer-sample.pdf", check_service.sample_designer_pdf(layout)))
+        if action == "save":
+            layout = self._build(ws, values)
+            check_service.save_designer_layout(ws, layout)
+            out = self._form_values(layout)
+            out["open_layout"] = layout.name
+            return Result(values=out, message=f"Saved {layout.name!r}; it is now active for check printing.")
+        if action == "delete":
+            name = str(values.get("layout_name", "") or values.get("open_layout", "")).strip()
+            if not name:
+                raise ValueError("Name the saved layout to delete.")
+            library = _check_designer_library(ws)
+            if name not in library.names():
+                raise ValueError(f"There is no saved layout called {name!r}.")
+            current = self._current(ws)
+            library = library.remove(name)
+            if not library.layouts:
+                from aera.check_designer import default_check_layout
+                library = library.add(default_check_layout())
+            if current.name == name:
+                current = library.layouts[0]
+            data = {"layout": current.to_dict(), "layouts": library.to_dict()}
+            update_group(CompanyStore(ws.path), check_service.DESIGNER_GROUP, dict, lambda _c: (data, data))
+            out = self._form_values(current)
+            out["open_layout"] = current.name
+            return Result(values=out, message=f"Deleted saved layout {name!r}.")
+        return super().run(ws, action, values, tables, user)
+
+
+class PositivePayProfiles(Screen):
+    key, title, view = "positivepay", "Positive-pay bank profiles", "records"
+    hint = ("Define a bank's positive-pay layout from its specification. Fields are separated by ';' and each is "
+            "source[:width[:align[:pad[:header]]]] with source from account, check_number, issue_date, amount, payee, "
+            "status. Width is required for fixed-width. No bank format is certified here.")
+
+    def fields(self, ws):
+        from aera.positive_pay import AMOUNT_STYLES, DATE_FORMATS, FORMATS, VOID_MODES
+        profiles = _positive_pay_library(ws).names()
+        first = _positive_pay_library(ws).profiles[0] if profiles else None
+        defaults = self._values_from(first) if first is not None else check_service.positive_pay_profile_values()
+        defaults["include_voids"] = "Yes" if defaults.get("include_voids") in ("1", "Yes", True) else "No"
+        defaults["column_header"] = "Yes" if defaults.get("column_header") in ("1", "Yes", True) else "No"
+        if defaults.get("delimiter") == "\t":
+            defaults["delimiter"] = "tab"
+        return [_field("open_profile", "Saved profile to open", profiles[0] if profiles else "", ["", *profiles]),
+                _field("name", "Profile name", defaults.get("name", "")),
+                _field("bank_name", "Bank name", defaults.get("bank_name", "")),
+                _field("format", "Format", defaults.get("format", "delimited"), list(FORMATS)),
+                _field("delimiter", "Delimiter (one character; tab for tab)", defaults.get("delimiter", ",")),
+                _field("date_format", "Date format", defaults.get("date_format", "%Y-%m-%d"), list(DATE_FORMATS)),
+                _field("amount_places", "Amount decimal places (0-6)", str(defaults.get("amount_places", "2"))),
+                _field("amount_style", "Amount style", defaults.get("amount_style", "decimal"), list(AMOUNT_STYLES)),
+                _field("void_mode", "Void mode", defaults.get("void_mode", "status"), list(VOID_MODES)),
+                _field("include_voids", "Include void checks", defaults.get("include_voids", "No"), ["No", "Yes"]),
+                _field("issued_code", "Issued/status code (optional)", defaults.get("issued_code", "")),
+                _field("void_code", "Void code (optional)", defaults.get("void_code", "")),
+                _field("column_header", "Write column header row", defaults.get("column_header", "Yes"), ["Yes", "No"]),
+                _field("fields", "Fields in order, comma separated", defaults.get("fields", "")),
+                _field("widths", "Fixed widths (one per field; fixed format only)", defaults.get("widths", "")),
+                _field("aligns", "Alignments (left or right, one per field)", defaults.get("aligns", "")),
+                _field("headers", "Column headers (one per field, optional)", defaults.get("headers", "")),
+                _field("header_lines", "Header lines (separate with |)",
+                       " | ".join(defaults.get("header_lines") or []) if isinstance(defaults.get("header_lines"), (list, tuple))
+                       else str(defaults.get("header_lines") or "")),
+                _field("trailer_template", "Trailer template, e.g. {row_count},{issued_total}",
+                       defaults.get("trailer_template", "")),
+                _field("line_ending", "Line ending", str(defaults.get("line_ending", "LF")).upper(), ["LF", "CRLF"])]
+
+    def tables(self, ws):
+        rows = []
+        for profile in _positive_pay_library(ws).profiles:
+            rows.append((profile.name, profile.bank_name, profile.format, profile.date_format,
+                         profile.amount_places, profile.amount_style, profile.void_mode,
+                         ", ".join(profile.field_sources)))
+        return [_table("profiles", "Saved bank profiles", ("Name", "Bank", "Format", "Date", "Places", "Amount", "Void",
+                                                         "Fields"), rows)]
+
+    def actions(self, ws):
+        return [_action("open", "Open selected profile"), _action("save", "Save bank profile", "records"),
+                _action("delete", "Delete saved profile", "records")]
+
+    @staticmethod
+    def _values_from(profile):
+        values = check_service.positive_pay_profile_values(profile)
+        values["include_voids"] = "Yes" if values.get("include_voids") in ("1", "Yes", True) else "No"
+        values["column_header"] = "Yes" if values.get("column_header") in ("1", "Yes", True) else "No"
+        values["delimiter"] = "tab" if values.get("delimiter") == "\t" else values.get("delimiter", ",")
+        values["line_ending"] = "CRLF" if values.get("line_ending") == "\r\n" else "LF"
+        header_lines = values.get("header_lines") or []
+        values["header_lines"] = " | ".join(header_lines) if isinstance(header_lines, (list, tuple)) else str(header_lines)
+        return {key: values.get(key, "") for key in (
+            "name", "bank_name", "format", "delimiter", "date_format", "amount_places", "amount_style",
+            "void_mode", "include_voids", "issued_code", "void_code", "column_header", "fields", "widths",
+            "aligns", "headers", "header_lines", "trailer_template", "line_ending")}
+
+    def _profile_from(self, values):
+        from aera.positive_pay import PositivePayProfile
+        name = str(values.get("name", "") or values.get("profile_name", "")).strip()
+        fmt = str(values.get("format", "delimited")).strip() or "delimited"
+        fields = _parse_positive_pay_fields(values.get("fields", ""), fmt)
+        delim = str(values.get("delimiter", ",") or ",")
+        delimiter = "\t" if delim.strip().lower() in ("tab", "\\t") else delim
+        if len(delimiter) != 1:
+            raise ValueError("The delimiter must be one character (use tab for a tab).")
+        header_lines = tuple(part.strip() for part in str(values.get("header_lines", "") or "").split("|")
+                             if part.strip())
+        ending = "\r\n" if str(values.get("line_ending", "LF")).strip().lower() in ("crlf", "windows", "\\r\\n") else "\n"
+        return PositivePayProfile(
+            name=name, bank_name=str(values.get("bank_name", "") or "").strip(), fields=fields, format=fmt,
+            delimiter=delimiter, date_format=str(values.get("date_format", "%Y-%m-%d")),
+            amount_places=_optional_int(values.get("amount_places", "2"), "Amount places"),
+            amount_style=str(values.get("amount_style", "decimal")), void_mode=str(values.get("void_mode", "status")),
+            include_voids=_yes(values.get("include_voids")), issued_code=str(values.get("issued_code", "") or "").strip(),
+            void_code=str(values.get("void_code", "") or "").strip(), column_header=_yes(values.get("column_header", "Yes")),
+            header_lines=header_lines, trailer_template=str(values.get("trailer_template", "") or ""),
+            line_ending=ending)
+
+    def run(self, ws, action, values, tables, user):
+        library = _positive_pay_library(ws)
+        if action == "open":
+            name = str(values.get("open_profile", "")).strip()
+            if not name:
+                raise ValueError("Choose a saved profile first.")
+            profile = library.get(name)
+            out = self._values_from(profile)
+            out["open_profile"] = profile.name
+            return Result(values=out, message=f"Opened {name!r}. Nothing was changed.")
+        if action == "save":
+            profile = self._profile_from(values)
+            check_service.save_positive_pay_profile(ws, profile)
+            out = self._values_from(profile)
+            out["open_profile"] = profile.name
+            return Result(values=out, message=f"Saved bank profile {profile.name!r}.")
+        if action == "delete":
+            name = str(values.get("name", "") or values.get("profile_name", "") or values.get("open_profile", "")).strip()
+            if not name:
+                raise ValueError("Choose or name the saved profile to delete.")
+            check_service.delete_positive_pay_profile(ws, name)
+            remaining = _positive_pay_library(ws).names()
+            return Result(values={"open_profile": remaining[0] if remaining else ""},
+                          message=f"Deleted bank profile {name!r}.")
         return super().run(ws, action, values, tables, user)
 
 
@@ -861,12 +1245,12 @@ def _itemized_kind(raw):
 
 class ItemizedDocs(Screen):
     key, title, view = "itemized", "Itemized invoices and bills", "view"
-    hint = ("Create itemized invoices and bills, save drafts, approve, preview, void unposted documents and post to the "
-            "ledger. A draft is not in balances. In the Account column type an account name from the Chart accounts "
-            "table (income for invoices, expense for bills). In the Inventory item column type a saved item ID from "
-            "Saved inventory items, or leave it blank; an item moves stock when the document is posted. Use Open draft "
-            "or Open document to edit a saved draft or unposted document. Posting needs the native engine. Credit notes "
-            "on documents with inventory items are refused; void works only before posting.")
+    hint = ("Create itemized invoices and bills, save drafts, approve, preview, post, void unposted documents or reverse "
+            "a posted item-linked document. A draft is not in balances. In the Account column type an account name from "
+            "the Chart accounts table (income for invoices, expense for bills). In the Inventory item column type a "
+            "saved item ID from Saved inventory items, or leave it blank; an item moves stock when the document is "
+            "posted. Use Credit note / stock return to return item lines (all remaining, selected lines, or price only). "
+            "Posting, returns and posted reversals need the native engine.")
     LINE_HEADERS = ("Description", "Qty", "Unit price", "Account", "Taxable", "Inventory item")
 
     def fields(self, ws):
@@ -885,8 +1269,12 @@ class ItemizedDocs(Screen):
                 _field("memo", "Memo"),
                 _field("draft_id", "Draft ID (set by Open draft; blank = new draft)"),
                 _field("doc_id", "Approved document ID (set by Open document; blank = new)"),
-                _field("void_reason", "Reason to void selected document"),
-                _field("void_date", "Void date (YYYY-MM-DD)", _today())]
+                _field("void_reason", "Reason to void or reverse selected document"),
+                _field("void_date", "Void or reversal date (YYYY-MM-DD)", _today()),
+                _field("credit_amount", "Credit note amount (stock return)"),
+                _field("credit_date", "Credit note date (YYYY-MM-DD)", _today()),
+                _field("return_mode", "Stock return", "Return all remaining items (full credit)",
+                       ["Return all remaining items (full credit)", "Return selected lines", "Price-only credit (no stock return)"])]
 
     def _draft_rows(self, ws):
         from aera import itemized_documents
@@ -931,7 +1319,9 @@ class ItemizedDocs(Screen):
         return [_table("lines", "Lines", self.LINE_HEADERS, [["", "", "", "", "", ""]], True),
                 _table("drafts", "Saved drafts (select one to open or drop)",
                        ("Draft", "Kind", "Party", "Document no", "Date", "Total"), self._draft_rows(ws)),
-                _table("docs", "Itemized documents (select one to open, void or post)",
+                _table("returns", "Stock return lines for Credit note / stock return (1-based line number, quantity to return)",
+                       ("Line number", "Quantity to return"), [["", ""], ["", ""], ["", ""]], True),
+                _table("docs", "Itemized documents (select one to open, void, reverse, credit or post)",
                        ("Document", "Kind", "Party", "Document no", "Date", "Total", "Status", "Due", "Ledger"),
                        self._doc_rows(ws)),
                 _table("voided", "Voided before posting", ("Document", "Kind", "Party", "Voided on", "Reason", "Total"),
@@ -952,6 +1342,8 @@ class ItemizedDocs(Screen):
                 _action("drop_draft", "Drop selected draft", "records", pick="drafts"),
                 _action("approve", "Approve or save changes", "records", tables=True),
                 _action("void", "Void selected unposted document", "records", pick="docs"),
+                _action("return", "Credit note / stock return", "post", True, pick="docs"),
+                _action("reverse", "Reverse posted item-linked document", "post", True, pick="docs"),
                 _action("post", "Post selected document", "post", True, pick="docs")]
 
     def _line_rows(self, raw):
@@ -1130,10 +1522,58 @@ class ItemizedDocs(Screen):
             reason = str(values.get("void_reason", "") or "").strip()
             if not reason:
                 raise ValueError("Enter a reason to void the document. Nothing was changed.")
-            itemized_documents.void_document(store, doc_id, reason, on=str(values.get("void_date", "") or "").strip())
+            itemized_documents.void_document(store, doc_id, reason, on=str(values.get("void_date", "") or "").strip(),
+                                             service=ws.service, actor=user or "aera-web")
             clear = {"doc_id": ""} if str(values.get("doc_id", "")).strip() == doc_id else {}
             return Result(values=clear, tables=self._result_tables(ws, incoming),
                           message=f"{doc_id} voided before posting. Nothing is in the ledger.")
+        if action == "reverse":
+            doc_id = str(values.get("row", "")).strip()
+            if not doc_id:
+                raise ValueError("Select a posted item-linked document first.")
+            reason = str(values.get("void_reason", "") or "").strip()
+            if not reason:
+                raise ValueError("Enter a reason to reverse the document. Nothing was changed.")
+            record = itemized_documents.void_document(
+                store, doc_id, reason, on=str(values.get("void_date", "") or "").strip(),
+                service=ws.service, actor=user or "aera-web")
+            clear = {"doc_id": ""} if str(values.get("doc_id", "")).strip() == doc_id else {}
+            return Result(values=clear, tables=self._result_tables(ws, incoming),
+                          message=f"{doc_id} reversed in the ledger and its stock movements were reversed."
+                                  + (f" Reversal {record.get('reversal')}" if isinstance(record, dict) and record.get("reversal") else ""))
+        if action == "return":
+            doc_id = str(values.get("row", "")).strip()
+            if not doc_id:
+                raise ValueError("Select a posted itemized document first.")
+            amount = str(values.get("credit_amount", "") or "").strip()
+            if not amount:
+                raise ValueError("Enter the credit note amount.")
+            mode = str(values.get("return_mode", "")).strip()
+            if mode.startswith("Price-only"):
+                returns = []
+            elif mode.startswith("Return selected"):
+                returns = []
+                for row in tables.get("returns", []):
+                    cells = [str(v or "").strip() for v in list(row) + ["", ""]][:2]
+                    if not any(cells):
+                        continue
+                    if not cells[0] or not cells[1]:
+                        raise ValueError("Each stock return line needs a line number and a quantity.")
+                    try:
+                        line_index = int(cells[0])
+                    except ValueError:
+                        raise ValueError(f"Stock return line {cells[0]!r} must be a whole line number.") from None
+                    returns.append({"line_index": line_index, "quantity": cells[1]})
+                if not returns:
+                    raise ValueError("Enter at least one line number and quantity to return, or choose another return mode.")
+            else:
+                returns = None
+            credit_id = itemized_documents.credit_with_returns(
+                ws.service, ws.path, doc_id, amount, str(values.get("credit_date", "") or "").strip(),
+                returns, actor=user or "aera-web")
+            return Result(tables=self._result_tables(ws, incoming),
+                          message=f"Credit note {credit_id} is in the ledger"
+                                  + (" with stock returned." if returns != [] else " without a stock movement."))
         if action == "post":
             doc_id = str(values.get("row", "")).strip()
             if not doc_id:
@@ -1638,6 +2078,283 @@ class GroupScreen(SheetScreen):
         return super().run(ws, action, values, tables, user)
 
 
+class Vehicles(Screen):
+    key, title, view = "vehicles", "Vehicle records, evidence and reports", "view"
+    hint = ("Keep vehicles, trips, attached evidence (receipts, logs, photos) and actual expenses in the company "
+            "file. Evidence is hashed and checked. Compare mileage and actual methods, claim one per vehicle-year, "
+            "tie actual expenses to posted lines, and export the annual CSV or PDF. A claim can never be changed "
+            "or doubled.")
+
+    def fields(self, ws):
+        from aera import vehicle_records as vr
+        store = CompanyStore(ws.path)
+        vehicles = [v["vehicle_id"] for v in vr.list_vehicles(store)]
+        trips = [t["trip_id"] for t in vr.list_trips(store)]
+        accounts = _account_labels(_chart_accounts(ws))
+        account_names = [accounts[a["account_id"]] for a in _chart_accounts(ws)
+                         if a.get("account_type") in ("EXPENSE", "ASSET", "LIABILITY", "BANK", "CREDIT")]
+        out = [_field("vehicle_id", "New vehicle ID"), _field("description", "Vehicle description"),
+                _field("trip_id", "New trip ID"), _field("trip_vehicle", "Trip vehicle", vehicles[0] if vehicles else "", vehicles),
+                _field("trip_date", "Trip date (YYYY-MM-DD)", _today()), _field("miles", "Trip miles"),
+                _field("purpose", "Purpose", "business", ["business", "commuting", "personal", "other"]),
+                _field("odometer_start", "Trip odometer start"), _field("odometer_end", "Trip odometer end"),
+                _field("evidence_file", "Evidence file", ""),
+                _field("evidence_file_name", "Evidence file name"),
+                _field("evidence_kind", "Evidence kind", "receipt",
+                       ["receipt", "fuel_receipt", "maintenance_invoice", "repair_invoice", "insurance",
+                        "registration", "odometer_photo", "trip_log", "other"]),
+                _field("evidence_vehicle", "Evidence vehicle (optional)", "", ["", *vehicles]),
+                _field("evidence_trip", "Evidence trip (optional)", "", ["", *trips]),
+                _field("evidence_year", "Evidence year (optional)"),
+                _field("expense_vehicle", "Expense vehicle", vehicles[0] if vehicles else "", vehicles),
+                _field("expense_date", "Expense date (YYYY-MM-DD)", _today()), _field("expense_amount", "Expense amount"),
+                _field("expense_account", "Expense account (name)", "", account_names),
+                _field("expense_description", "Expense description"),
+                _field("expense_posting_id", "Linked posting/split ID (optional)"),
+                _field("year", "Report / claim year", _today()[:4]),
+                _field("year_vehicle", "Report / claim vehicle", vehicles[0] if vehicles else "", vehicles),
+                _field("year_odometer_start", "Year odometer start"), _field("year_odometer_end", "Year odometer end"),
+                _field("rate", "Mileage rate per mile"), _field("rate_source", "Mileage rate source"),
+                _field("claim_source", "Actual-expense claim source"),
+                _field("require_evidence", "Require evidence", "Yes", ["Yes", "No"])]
+        out[9]["type"] = "file"
+        return out
+
+    def tables(self, ws):
+        from aera import vehicle_records as vr
+        store = CompanyStore(ws.path)
+        return [_table("vehicles", "Vehicles", ("Vehicle", "Description"),
+                       [(v["vehicle_id"], v["description"]) for v in vr.list_vehicles(store)]),
+                _table("trips", "Trips", ("Trip", "Vehicle", "Date", "Miles", "Purpose", "Odometer start", "Odometer end"),
+                       [(t["trip_id"], t["vehicle_id"], t["trip_date"], t["miles"], t["purpose"],
+                         t["odometer_start"], t["odometer_end"]) for t in vr.list_trips(store)]),
+                _table("evidence", "Evidence (hashes verified on read)",
+                       ("Evidence", "File", "Kind", "Bytes", "SHA-256", "Vehicle", "Trip", "Year"),
+                       [(e["evidence_id"], e["file_name"], e["kind"], e["size"], e["sha256"], e.get("vehicle_id") or "",
+                         e.get("trip_id") or "", e.get("year") or "") for e in vr.list_evidence(store)]),
+                _table("expenses", "Actual vehicle expenses",
+                       ("Expense", "Vehicle", "Date", "Amount", "Account", "Description", "Posting link"),
+                       [(e["expense_id"], e["vehicle_id"], e["expense_date"], e["amount"], e["account"],
+                         e.get("description", ""), e.get("posting_id") or "") for e in vr.list_expenses(store)]),
+                _table("claims", "Deduction claims (one method per vehicle-year)",
+                       ("Claim", "Vehicle", "Year", "Method", "Amount", "Source", "Evidence IDs"),
+                       [(c["claim_id"], c["vehicle_id"], c["year"], c["method"], c["amount"], c["source"],
+                         ", ".join(c.get("evidence_ids", []))) for c in vr.list_claims(store)])]
+
+    def actions(self, ws):
+        return [_action("add_vehicle", "Save vehicle", "records"),
+                _action("add_trip", "Save trip", "records"),
+                _action("add_evidence", "Upload evidence", "records"),
+                _action("verify_evidence", "Verify all evidence hashes", "view"),
+                _action("add_expense", "Save actual expense", "records"),
+                _action("compare", "Compare mileage and actual", "view"),
+                _action("claim_mileage", "Claim mileage method", "records"),
+                _action("claim_actual", "Claim actual-expense method", "records"),
+                _action("tieout", "Tie expenses to ledger", "view"),
+                _action("export_csv", "Export annual report CSV", "export"),
+                _action("export_pdf", "Export annual report PDF", "export")]
+
+    @staticmethod
+    def _account_id(ws, name):
+        labels = _account_labels(_chart_accounts(ws))
+        wanted = str(name or "").strip()
+        found = sorted({aid for aid, label in labels.items() if label == wanted})
+        if len(found) != 1:
+            raise ValueError("Choose the expense account from the list.")
+        return found[0]
+
+    def _year_args(self, values):
+        year = _optional_int(values.get("year"), "Report year")
+        if year is None:
+            raise ValueError("Enter the report / claim year, such as 2026.")
+        vehicle = str(values.get("year_vehicle", "") or "").strip()
+        if not vehicle:
+            raise ValueError("Choose the vehicle for the report or claim.")
+        return (vehicle, year, values.get("year_odometer_start"), values.get("year_odometer_end"),
+                values.get("rate"), values.get("rate_source"))
+
+    def run(self, ws, action, values, tables, user):
+        from aera import vehicle_records as vr
+        from aera.postings import read_postings
+        store = CompanyStore(ws.path)
+        if action == "add_vehicle":
+            saved = vr.add_vehicle(store, values.get("vehicle_id", ""), values.get("description", ""))
+            return Result(message=f"Saved vehicle {saved['vehicle_id']}.")
+        if action == "add_trip":
+            saved = vr.add_trip(store, values.get("trip_id", ""), values.get("trip_vehicle", ""),
+                                values.get("trip_date", ""), values.get("miles", ""), values.get("purpose", ""),
+                                values.get("odometer_start", ""), values.get("odometer_end", ""))
+            return Result(message=f"Saved trip {saved['trip_id']}.")
+        if action == "add_evidence":
+            data = _decode_b64(values.get("evidence_file", ""), "evidence file")
+            file_name = str(values.get("evidence_file_name", "") or "evidence").strip()
+            saved = vr.add_evidence(store, file_name, data, str(values.get("evidence_kind", "")).strip(),
+                                    vehicle_id=str(values.get("evidence_vehicle", "") or "").strip() or None,
+                                    trip_id=str(values.get("evidence_trip", "") or "").strip() or None,
+                                    year=_optional_int(values.get("evidence_year"), "Evidence year"),
+                                    added_by=user or "aera-web")
+            return Result(message=f"Saved evidence {saved['evidence_id']} with SHA-256 {saved['sha256']}.")
+        if action == "verify_evidence":
+            count = vr.verify_all_evidence(store)
+            return Result(message=f"Verified {count} evidence file(s); all hashes and sizes match.")
+        if action == "add_expense":
+            saved = vr.add_expense(store, values.get("expense_vehicle", ""), values.get("expense_date", ""),
+                                   values.get("expense_amount", ""), self._account_id(ws, values.get("expense_account", "")),
+                                   values.get("expense_description", ""),
+                                   posting_id=str(values.get("expense_posting_id", "") or "").strip() or None)
+            return Result(message=f"Saved expense {saved['expense_id']}. It is deducted only at claim time.")
+        require = _yes(values.get("require_evidence", "Yes"))
+        if action == "compare":
+            vehicle, year, start, end, rate, source = self._year_args(values)
+            result = vr.compare_deductions(store, vehicle, year, start, end, rate, source,
+                                           require_evidence=require)
+            rows = [("Business miles", f"{result['business_miles']:,}"), ("Business use %", f"{result['business_use_pct']}%"),
+                    ("Actual expenses", f"{result['total_expenses']:.2f}"), ("Mileage amount", f"{result['mileage_amount']:.2f}"),
+                    ("Actual method amount", f"{result['actual_amount']:.2f}"), ("Difference (actual - mileage)", f"{result['difference']:.2f}"),
+                    ("Higher", result["higher"]), ("Claimed method", result.get("claimed_method") or "none yet"),
+                    ("Evidence IDs", ", ".join(result["evidence_ids"]) or "none")]
+            return Result(results=_table("results", "Mileage vs actual", ("Item", "Value"), rows),
+                          message="Comparison only; no method was claimed and nothing was posted.")
+        if action == "claim_mileage":
+            vehicle, year, start, end, rate, source = self._year_args(values)
+            saved = vr.claim_mileage(store, vehicle, year, start, end, rate, source, require_evidence=require)
+            return Result(message=f"Claimed mileage method for {saved['vehicle_id']} {saved['year']}: {saved['amount']}.")
+        if action == "claim_actual":
+            vehicle, year, start, end, _rate, _source = self._year_args(values)
+            saved = vr.claim_actual(store, vehicle, year, start, end, values.get("claim_source", ""),
+                                    require_evidence=require, require_tied=True, postings=read_postings(store))
+            return Result(message=f"Claimed actual-expense method for {saved['vehicle_id']} {saved['year']}: {saved['amount']}.")
+        if action == "tieout":
+            vehicle, year, *_ = self._year_args(values)
+            result = vr.ledger_tie_out(store, vehicle, year, postings=read_postings(store))
+            rows = [("Recorded expenses", f"{result['recorded_total']:.2f}"), ("Matched ledger", f"{result['ledger_total']:.2f}"),
+                    ("Difference", f"{result['difference']:.2f}"), ("Ties out", "Yes" if result["ties"] else "No"),
+                    ("Unmatched expenses", len(result["unmatched_expenses"])),
+                    ("Unmatched ledger lines", len(result["unmatched_ledger_lines"]))]
+            return Result(results=_table("results", "Vehicle expense tie-out", ("Item", "Value"), rows),
+                          message=("Actual expenses tie to the ledger." if result["ties"] else
+                                   "Actual expenses do not tie to the ledger; nothing was changed."))
+        if action in ("export_csv", "export_pdf"):
+            vehicle, year, start, end, rate, source = self._year_args(values)
+            fmt = "csv" if action == "export_csv" else "pdf"
+            content = vr.export_annual_report(store, vehicle, year, start, end, rate, source, fmt=fmt,
+                                              require_evidence=require)
+            data = content.encode("utf-8") if isinstance(content, str) else bytes(content)
+            return Result(message=f"Annual vehicle report exported ({fmt.upper()}); source evidence IDs are listed.",
+                          file=_file(f"vehicle-report-{vehicle}-{year}.{fmt}", data))
+        return super().run(ws, action, values, tables, user)
+
+
+class StatementReview(Screen):
+    key, title, view = "statementreview", "Statement review and corrections", "view"
+    hint = ("Upload a PDF statement to read text-layer or OCR rows and compare them with saved bank lines. Apply a "
+            "reviewed correction to an unmatched or categorised line with a reason; the audit record keeps before/after "
+            "values and page evidence. A correction never changes the ledger, status or category. Matched or posted "
+            "lines are refused.")
+
+    def fields(self, ws):
+        pdf = _field("statement_pdf", "Statement PDF file", "")
+        pdf["type"] = "file"
+        return [pdf,
+                _field("year", "Statement year (for dates without one)", _today()[:4]),
+                _field("page", "Page number (blank = all pages)"),
+                _field("date", "Corrected date (YYYY-MM-DD; blank = keep)"),
+                _field("amount", "Corrected amount (blank = keep)"),
+                _field("description", "Corrected description (blank = keep)"),
+                _field("reason", "Reason for correction"),
+                _field("flags", "Review flags (comma separated, optional)"),
+                _field("confidence", "Statement confidence 0-1 (optional)"),
+                _field("statement_line_json", "Statement line evidence JSON (optional)")]
+
+    def tables(self, ws):
+        from aera import bank_review, statement_review
+        store = CompanyStore(ws.path)
+        book = bank_review.read_book(store)
+        lines = []
+        if book is not None:
+            for line in book.lines:
+                lines.append((line.provider_id, line.date, line.description, f"{line.amount:f}", line.status))
+        history = [(r.get("review_id", ""), r.get("provider_id", ""), r.get("reviewed_at", ""), r.get("actor", ""),
+                    r.get("reason", ""), f"{r.get('before', {}).get('date', '')} / {r.get('before', {}).get('amount', '')} -> "
+                    f"{r.get('after', {}).get('date', '')} / {r.get('after', {}).get('amount', '')}")
+                   for r in statement_review.review_history(store)]
+        return [_table("bank_lines", "Saved bank lines (select one to correct)",
+                       ("Line", "Date", "Description", "Amount", "Status"), lines),
+                _table("history", "Correction history", ("Review", "Line", "At", "Actor", "Reason", "Date / amount change"),
+                       history)]
+
+    def actions(self, ws):
+        return [_action("read", "Read statement PDF and compare", "records"),
+                _action("correct", "Apply reviewed correction", "records", pick="bank_lines")]
+
+    def run(self, ws, action, values, tables, user):
+        from aera import ocr, statement_review
+        store = CompanyStore(ws.path)
+        if action == "read":
+            data = _decode_b64(values.get("statement_pdf", ""), "statement PDF")
+            try:
+                year = int(str(values.get("year", "")).strip())
+            except ValueError:
+                raise ValueError("Statement year must be a whole number.") from None
+            page_no = _optional_int(values.get("page"), "Page number")
+            pages = ocr.pdf_pages(data)
+            report = ocr.statement_lines_report(pages, year)
+            diagnosis = statement_review.diagnose_saved(store, report, page=page_no)
+            rows = []
+            for row in diagnosis["rows"]:
+                st = row["statement"]
+                saved = row["saved"] or {}
+                rows.append((row["index"] + 1, st.get("page") or "", st.get("date", ""), st.get("description", ""),
+                             st.get("amount", ""), row["status"], ", ".join(row["differences"]),
+                             row["matched_provider_id"] or "", saved.get("date", ""), saved.get("amount", ""),
+                             ", ".join(row["unresolved"])))
+            counts = diagnosis["counts"]
+            message = (f"Read {counts['rows']} statement row(s): {counts['match']} match, {counts['mismatch']} differ, "
+                       f"{counts['needs_review']} need review, {counts['missing_in_books']} not in the books; "
+                       f"{counts['missing_from_statement']} saved line(s) not paired, {counts['unresolved_rows']} unresolved row(s). "
+                       "Nothing was changed.")
+            answer = Result(results=_table("results", "Statement compared with saved bank lines",
+                                           ("#", "Page", "Statement date", "Description", "Amount", "Status", "Differences",
+                                            "Saved line", "Saved date", "Saved amount", "Flags"), rows),
+                            message=message)
+            if diagnosis["unresolved_rows"]:
+                answer["results"]["rows"].extend([("", u.get("page") or "", "", f"UNRESOLVED: {u.get('text', '')}", "",
+                                                    "unresolved", u.get("reason", ""), "", "", "",
+                                                    ", ".join(u.get("flags", []))) for u in diagnosis["unresolved_rows"]])
+            return answer
+        if action == "correct":
+            provider_id = str(values.get("row", "") or "").strip()
+            if not provider_id:
+                raise ValueError("Select a saved bank line first.")
+            reason = str(values.get("reason", "") or "").strip()
+            if not reason:
+                raise ValueError("Enter a reason for the correction.")
+            date_value = str(values.get("date", "") or "").strip() or None
+            amount_value = str(values.get("amount", "") or "").strip() or None
+            description_value = str(values.get("description", "") or "").strip() or None
+            if date_value is None and amount_value is None and description_value is None:
+                raise ValueError("Give a corrected date, amount or description.")
+            statement_line = None
+            raw_line = str(values.get("statement_line_json", "") or "").strip()
+            if raw_line:
+                try:
+                    statement_line = json.loads(raw_line)
+                except ValueError:
+                    raise ValueError("Statement line evidence must be valid JSON.") from None
+                if not isinstance(statement_line, dict):
+                    raise ValueError("Statement line evidence must be a JSON object.")
+            flags = [part.strip() for part in str(values.get("flags", "") or "").split(",") if part.strip()]
+            result = statement_review.apply_reviewed_correction(
+                store, provider_id, date=date_value, amount=amount_value, description=description_value,
+                actor=user or "aera-web", reason=reason, page=_optional_int(values.get("page"), "Page number"),
+                statement_line=statement_line, flags=flags, confidence=str(values.get("confidence", "") or "").strip() or None)
+            line = result["line"]
+            return Result(message=f"Corrected bank line {provider_id}: date {line['date']}, amount {line['amount']}, "
+                                  f"description {line['description']!r}. Ledger, status and category are unchanged. "
+                                  f"Audit record {result['review']['review_id']} saved.")
+        return super().run(ws, action, values, tables, user)
+
+
 def _extra(name, label, permission, run, fields=(), engine=False):
     return (_action(name, label, permission, engine, tables=True), list(fields), run)
 
@@ -1658,7 +2375,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
     ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(),
-    CheckLayout())}
+    CheckLayout(), CheckDesigner(), PositivePayProfiles(), Vehicles(), StatementReview())}
 
 
 def listing(role):

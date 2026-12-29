@@ -24,12 +24,12 @@ amounts (NJ-WT, September 2025). An employer match is an employer cost and chang
 - HSA limits: employee plus employer HSA contributions through payroll may not pass the year's limit for the
   person's coverage (2026: $4,400 self-only, $8,750 family, Rev. Proc. 2025-19), plus $1,000 for someone 55 or older
   by the end of the year (IRC 223(b)(3); Pub. 969). A run with HSA amounts needs the coverage type. Months without
-  coverage and contributions made outside payroll are not checked. A state
-with an income tax refuses the run; a no-income-tax state needs a confirmed primary source.
+  coverage and contributions made outside payroll are not checked. Every state and DC has a 2026 rule: 42 states use the sourced withholding module and the nine
+no-wage-tax states need a confirmed primary source. An unknown jurisdiction is refused.
 """
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from aera import state_unemployment, state_withholding
 from aera.payroll import PayrollError, payroll_cost_view
@@ -43,7 +43,12 @@ CENT = Decimal("0.01")
 # v1 scope list of no-wage-income-tax states. Only states in tax_rules.NO_WAGE_TAX_CONFIRMED_SOURCES
 # are confirmed from a primary source; the rest refuse the run.
 NO_WAGE_INCOME_TAX_STATES = ("AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY")
-FILING_STATUSES = ("single", "married", "head_of_household")  # married means Married Filing Jointly
+FILING_STATUSES = ("single", "married", "head_of_household", "mfj", "mfs", "hoh")
+# The pay-run form and the tax tables use different short names. Map both to the table names.
+FEDERAL_FILING_STATUS = {"single": "single", "mfs": "single", "married": "married", "mfj": "married",
+                         "head_of_household": "head_of_household", "hoh": "head_of_household"}
+STATE_FILING_STATUS = {"single": "single", "mfs": "mfs", "married": "mfj", "mfj": "mfj",
+                       "head_of_household": "hoh", "hoh": "hoh"}
 JOURNAL_KEYS = ("wages", "employer_tax", "withholding", "fica", "futa", "suta", "deductions", "benefits", "net_pay")
 OPTIONAL_KEYS = ("suta", "benefits")  # needed only by a run that uses them
 
@@ -99,6 +104,9 @@ class EmployeeInput:
     prior_hsa: Decimal = Decimal("0")  # employee and employer HSA amounts already paid through payroll this year
     hsa_months: int = 12  # months this year with HSA-eligible coverage on the first day of the month
     hsa_outside: Decimal = Decimal("0")  # HSA contributions made this year outside this payroll
+    # Massachusetts Circular M subtracts FICA/Medicare and public retirement contributions up to $2,000 a
+    # year. The caller passes the part of that cap already subtracted by earlier 2026 pay runs.
+    state_deductions_ytd: Decimal = Decimal("0")
 
 
 @dataclass(frozen=True)
@@ -203,25 +211,32 @@ def _gross(e):
 def _income_tax(e, wages, year):
     if e.w4 is None:
         raise PayrollV1Error(f"{e.employee_id}: Form W-4 Step 2-4 inputs are required before income tax can be figured")
-    if e.filing_status not in FILING_STATUSES:
+    if e.filing_status not in FEDERAL_FILING_STATUS:
         raise PayrollV1Error(f"{e.employee_id}: filing status {e.filing_status!r} is not supported in v1")
+    status = FEDERAL_FILING_STATUS[e.filing_status]
     get_year(year)
-    standard = Decimal("0") if e.w4.step2_box else STANDARD_WITHHOLDING_2026[e.filing_status]
+    standard = Decimal("0") if e.w4.step2_box else STANDARD_WITHHOLDING_2026[status]
     periods = Decimal(e.pay_periods)
     annual = wages * periods
     adjusted = max(Decimal("0"), annual + e.w4.step4a - (e.w4.step4b + standard))
     schedule = "checkbox" if e.w4.step2_box else "standard"
-    tentative_per_period = annual_percentage_tax(adjusted, e.filing_status, schedule) / periods
+    tentative_per_period = annual_percentage_tax(adjusted, status, schedule) / periods
     credit = e.w4.step3 / periods
     per_period = max(Decimal("0"), tentative_per_period - credit)
     return _q(per_period + e.w4.step4c)
 
 
-def _state_tax(e, rules, wages, year, pay_date, federal):
+def _state_tax(e, rules, wages, year, pay_date, federal, fica=Decimal("0")):
     if e.state in state_withholding.SUPPORTED and year == state_withholding.YEAR:
+        status = STATE_FILING_STATUS.get(e.filing_status, e.filing_status)
+        extra = {}
+        if e.state == "MA":
+            # Retirement deferrals are already removed in state_wages, so only FICA/Medicare is passed here.
+            # Circular M's $2,000 annual cap is applied by state_withholding against state_deductions_ytd.
+            extra = {"fica": fica, "deductions_ytd": e.state_deductions_ytd}
         try:
             return state_withholding.withholding(e.state, wages, e.pay_periods, e.state_allowances,
-                                                 e.filing_status, pay_date, federal)
+                                                 status, pay_date, federal, **extra)
         except state_withholding.StateWithholdingError as error:
             raise PayrollV1Error(f"{e.employee_id}: {error}; run refused") from None
     if e.state not in NO_WAGE_INCOME_TAX_STATES:
@@ -251,13 +266,21 @@ def employee_result(e, year, rules, pay_date=None):
     check_hsa_limit(e, year)
     if fica_wages - e.retirement < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
+    try:
+        deductions_ytd = Decimal(str(e.state_deductions_ytd))
+    except (InvalidOperation, ValueError):
+        raise PayrollV1Error(f"{e.employee_id}: state_deductions_ytd must be a number") from None
+    if not deductions_ytd.is_finite() or deductions_ytd < 0:
+        raise PayrollV1Error(f"{e.employee_id}: state_deductions_ytd cannot be negative or non-finite")
     income = _income_tax(e, fica_wages - e.retirement, year)
-    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan), year, pay_date, income)
     try:
         view = payroll_cost_view(fica_wages, year, e.prior_ss, e.prior_medicare, e.prior_futa, income,
                                  Decimal("0"))
     except PayrollError as error:
         raise PayrollV1Error(str(error)) from error
+    employee_fica = view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
+    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan),
+                       year, pay_date, income, employee_fica)
     employee_taxes = income + view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
     net = gross - pretax - e.hsa - e.retirement - e.roth - posttax - employee_taxes - state
     if net < 0:

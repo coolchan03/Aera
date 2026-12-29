@@ -446,6 +446,10 @@ class DocumentsPage(QWidget):
         pay_form.addRow("Amount", self.pay_amount)
         pay_form.addRow("Date (YYYY-MM-DD)", self.pay_date)
         pay_form.addRow(pay_button)
+        self.return_quantities = QLineEdit()
+        self.return_quantities.setAccessibleName("Stock return quantities (line:quantity, comma separated)")
+        self.return_quantities.setPlaceholderText("Optional for itemized credits: 1:2, 3:1 (line:quantity)")
+        pay_form.addRow("Return stock (item lines)", self.return_quantities)
         for text, action in (("Credit note for this amount", self.record_credit),
                              ("Refund the last payment by this amount", self.record_refund)):
             button = QPushButton(text)
@@ -512,8 +516,10 @@ class DocumentsPage(QWidget):
         itemized_layout.addLayout(drafts_row)
         itemized_hint = QLabel("Itemized documents use line accounts from the chart of accounts. A draft is not in "
                                "balances, aging or the ledger. An approved document is pending native until "
-                               "posted; a posted one cannot be edited or voided here. Use a credit note or refund "
-                               "for posted documents.")
+                               "posted; a posted one cannot be edited here. A posted item-linked invoice or bill "
+                               "can be reversed with Void / reverse selected, which also reverses its stock "
+                               "movements. Use a credit note for a partial return or a refund for a payment. "
+                               "For itemized credit notes, enter return quantities as line:quantity.")
         itemized_hint.setWordWrap(True)
         itemized_layout.addWidget(itemized_hint)
         self.itemized_notice = QLabel()
@@ -627,11 +633,44 @@ class DocumentsPage(QWidget):
         self.refresh()
         self.window.refresh_receivables()
 
+    @staticmethod
+    def _parse_returns(text):
+        """Parse '1:2, 3:1' into [{'line_index': 1, 'quantity': '2'}, ...]. Blank means not given."""
+        if not str(text or "").strip():
+            return None
+        rows, seen = [], set()
+        for part in str(text).replace(";", ",").split(","):
+            token = part.strip()
+            if not token:
+                continue
+            if ":" not in token:
+                raise RecordError("Return stock must be written as line:quantity, for example 1:2, 3:1.")
+            line_text, quantity = (piece.strip() for piece in token.split(":", 1))
+            try:
+                line_index = int(line_text)
+            except ValueError:
+                raise RecordError(f"Return line {line_text!r} must be a whole number.") from None
+            if line_index < 1 or not quantity:
+                raise RecordError("Return stock needs a line number of 1 or more and a quantity.")
+            if line_index in seen:
+                raise RecordError(f"Return line {line_index} is listed more than once.")
+            seen.add(line_index)
+            rows.append({"line_index": line_index, "quantity": quantity})
+        if not rows:
+            raise RecordError("Return stock has no line:quantity entries.")
+        return rows
+
     def record_credit(self):
         doc_id = self._selected_doc()
-        if doc_id is not None:
-            self._adjust(lambda: services.credit_document(self._workspace(), doc_id, self.pay_amount.text(),
-                                                          self.pay_date.text()))
+        if doc_id is None:
+            return
+        try:
+            returns = self._parse_returns(self.return_quantities.text())
+        except RecordError as error:
+            self._show(self.pay_notice, f"Not recorded: {error}")
+            return
+        self._adjust(lambda: services.credit_document(self._workspace(), doc_id, self.pay_amount.text(),
+                                                      self.pay_date.text(), returns=returns))
 
     def record_refund(self):
         doc_id = self._selected_doc()
@@ -652,6 +691,7 @@ class DocumentsPage(QWidget):
             return
         self._show(self.pay_notice, f"{identity} recorded and posted.")
         self.pay_amount.clear()
+        self.return_quantities.clear()
         self.refresh()
         self.window.refresh_receivables()
 
@@ -750,7 +790,7 @@ class DocumentsPage(QWidget):
         return dialog
 
     def do_void(self, doc_id, reason):
-        """Void one unposted invoice or bill, after the caller has asked for a reason."""
+        """Void one unposted invoice or bill, or reverse a posted item-linked document with its stock."""
         ws = self._workspace()
         if ws is None:
             self.itemized_notice.setText("No company is open. Nothing was changed.")
@@ -758,7 +798,8 @@ class DocumentsPage(QWidget):
         try:
             services.require(ws, "delete")
             record = itemized_documents.void_document(CompanyStore(ws.path), doc_id, reason,
-                                                      date.today().isoformat())
+                                                      date.today().isoformat(), service=ws.service,
+                                                      actor=services.POST_ACTOR)
         except (ValueError, PermissionError) as error:
             self.itemized_notice.setText(f"Not voided: {error}")
             return None
@@ -771,8 +812,9 @@ class DocumentsPage(QWidget):
         doc_id = self._selected_itemized_doc()
         if doc_id is None:
             return None
-        reason, ok = QInputDialog.getText(self, "Void unposted document",
-                                          f"Void {doc_id} before it is posted.\nReason (required):")
+        reason, ok = QInputDialog.getText(self, "Void or reverse document",
+                                          f"Void {doc_id} before posting, or reverse it after posting when it "
+                                          "is item-linked (stock movements reverse too).\nReason (required):")
         if not ok:
             self.itemized_notice.setText("Void cancelled. Nothing was changed.")
             return None

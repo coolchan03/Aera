@@ -15,9 +15,9 @@ from aera.payroll_v1 import approve_run, run_payroll
 from aera.storage import CompanyStore
 from aera.ui import services
 from aera.ui.shell import MainWindow
-from test_payroll_posting import account_ids
-from test_payroll_posting_service import META, ControlledEngine
-from test_payroll_v1 import emp, no_tax_confirmed
+from tests.test_payroll_posting import account_ids
+from tests.test_payroll_posting_service import META, ControlledEngine
+from tests.test_payroll_v1 import emp, no_tax_confirmed
 
 APP = QApplication.instance() or QApplication([])
 DIALOG = "aera.ui.payroll_page.QInputDialog.getText"

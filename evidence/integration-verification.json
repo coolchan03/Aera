@@ -3,6 +3,7 @@
   "local_date": "2026-12-01",
   "timezone": "America/Chicago",
   "scope": "Integrated development foundation; no complete product milestone accepted",
+  "historical_note": "Recorded 2026-12-01. The Taxora draft contract and checkpoint hashes in unchanged_storage_evidence are historical; see current_taxora_contract at the end of this file for the implemented v1 hashes (2026-12-28).",
   "parent_commit": "24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa",
   "source_checkpoints": {
     "foundation": {
@@ -2141,6 +2142,7 @@
   "unchanged_storage_evidence": {
     "recorded_at_utc": "2026-12-01T05:01:09.768501+00:00",
     "scope": "Storage format v2 and draft Taxora contracts; synthetic payloads are test-only",
+    "historical_note": "This is the 2026-12-01 checkpoint copy. Its draft Taxora contract hashes are historical and do not match current files; see current_taxora_contract.",
     "pure_tests": {
       "run": 19,
       "passed": true,
@@ -2188,5 +2190,15 @@
     "Complete GUI desktop baseline, dependency lock and reproducible native rebuild",
     "Whole-application distribution licensing and packaging"
   ],
-  "self_hash_note": "The integration recipe binds this artifact; working_sha256 excludes this artifact's self hash."
+  "self_hash_note": "The integration recipe binds this artifact; working_sha256 excludes this artifact's self hash.",
+  "current_taxora_contract": {
+    "recorded_at_utc": "2026-12-28",
+    "status": "Aera implements the v1 export, strict return import, tax-only overlays and synthetic round trip; interoperability with an external Taxora build is unverified.",
+    "sha256": {
+      "INTEGRATION_SPEC.md": "d9202547ee8b8fc63df97a8cd80546f696b110d28d64aabe0fd397166462e4bb",
+      "schemas/taxora-transfer-v1.schema.json": "6d836c8664bbc3330cc012ba77e543bcf9ee62386dd0ab5695ffab2220e3c813",
+      "schemas/taxora-adjustment-v1.schema.json": "a4f1ff63723d01a6346a2d69e24eac9f8f7d17a7c7a84e9f9ad74db50a5b7220",
+      "schemas/taxora-return-v1.schema.json": "0bc43a0166586a86e9ee651e0ad2527cbc5a485dc86692b8fc0ff03530299e58"
+    }
+  }
 }

@@ -1,4 +1,5 @@
 """Format upgrade tests on synthetic company files (controlled envelope, opaque payload)."""
+import os
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -140,6 +141,67 @@ class MigrationTests(unittest.TestCase):
         before = path.read_bytes()
         open_company(path)
         self.assertEqual(path.read_bytes(), before)
+
+    @unittest.skipIf(os.name == "nt", "POSIX permission bits")
+    def test_migration_preserves_private_file_permissions(self):
+        path = self.make_version_1()
+        os.chmod(path, 0o600)
+        open_company(path)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_replace_failure_keeps_original_and_leaves_no_staged_file(self):
+        path = self.make_version_1()
+        before = path.read_bytes()
+        with patch.object(migrations.os, "replace", side_effect=OSError("synthetic replace failure")):
+            with self.assertRaises(OSError):
+                open_company(path)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["Synthetic.aera"])
+        # A later open still succeeds and upgrades the same untouched file.
+        open_company(path)
+        self.assertEqual(CompanyStore(path).read().native_payload, PAYLOAD)
+
+    def test_fingerprint_includes_retired_draft_ids(self):
+        path = self.folder / "Retired.aera"
+        store = CompanyStore.create(path, META, PAYLOAD)
+        store.save_draft("draft-1", {"memo": "synthetic"}, 0)
+        from datetime import date
+        store.publish(expected_generation=0, command_id="22222222-2222-4222-8222-222222222222",
+                      request_hash="a" * 64, native_payload=b"updated opaque native bytes",
+                      native_transaction_id="33333333-3333-4333-8333-333333333333", actor="tester",
+                      posted_on=date(2026, 12, 1), draft_id="draft-1", draft_revision=1)
+        connection = sqlite3.connect(path)
+        before = migrations._fingerprint(connection)
+        connection.execute("UPDATE retired_draft_ids SET command_id='changed' WHERE draft_id='draft-1'")
+        connection.commit()
+        after = migrations._fingerprint(connection)
+        connection.close()
+        self.assertNotEqual(before, after)
+
+    def test_source_change_during_migration_is_not_overwritten(self):
+        path = self.make_version_1()
+        real_run_chain = migrations._run_chain
+
+        def run_and_change_original(connection, version):
+            result = real_run_chain(connection, version)
+            # A concurrent writer changes the authoritative file after staging started.
+            live = sqlite3.connect(path, isolation_level=None)
+            live.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,before_hash,"
+                         "after_hash,details) VALUES('test.concurrent','tester','2026-12-28T00:00:00+00:00',0,"
+                         "NULL,'x','{}')")
+            live.close()
+            return result
+
+        with patch.object(migrations, "_run_chain", side_effect=run_and_change_original):
+            with self.assertRaisesRegex(CompanyFormatError, "changed during migration"):
+                open_company(path)
+        raw = sqlite3.connect(path)
+        try:
+            self.assertEqual(raw.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertTrue(raw.execute("SELECT 1 FROM audit_events WHERE action='test.concurrent'").fetchone())
+        finally:
+            raw.close()
+        self.assertEqual([p.name for p in self.folder.iterdir() if ".migrate" in p.name], [])
 
 
 if __name__ == "__main__":

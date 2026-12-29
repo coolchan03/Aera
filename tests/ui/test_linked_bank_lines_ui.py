@@ -25,7 +25,7 @@ from aera.ui.banking import BankingPage
 from aera.ui.demo import DemoEngine
 from aera.ui.register import PostingChangeDialog, RegisterPage
 from aera.ui.shell import MainWindow
-from test_register_changes import RegisterLedgerDouble
+from tests.ui.test_register_changes import RegisterLedgerDouble
 
 APP = QApplication.instance() or QApplication([])
 BANK = DemoEngine.BANK

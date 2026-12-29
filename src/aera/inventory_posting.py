@@ -43,6 +43,7 @@ PENDING = "not posted"
 # derived from the approved document (not saved in the editable movements list) so editing an
 # unposted document cannot leave stale stock rows behind. Posting the document posts them with it.
 DOC_PREFIX = "DOC:"
+RETURN_PREFIX = "RET:"
 
 # role -> human label and the non-placeholder native account types it accepts
 ROLE_LABELS = {
@@ -125,6 +126,14 @@ def is_document_movement(movement_id):
     return isinstance(movement_id, str) and movement_id.startswith(DOC_PREFIX)
 
 
+def is_return_movement(movement_id):
+    return isinstance(movement_id, str) and movement_id.startswith(RETURN_PREFIX)
+
+
+def is_derived_movement(movement_id):
+    return is_document_movement(movement_id) or is_return_movement(movement_id)
+
+
 def document_movement_id(document_id, line_index):
     return f"{DOC_PREFIX}{document_id}:L{int(line_index):03d}"
 
@@ -134,6 +143,27 @@ def document_id_from_movement(movement_id):
     if not is_document_movement(movement_id):
         return ""
     return movement_id[len(DOC_PREFIX):].rsplit(":L", 1)[0]
+
+
+def return_movement_id(document_id, return_id, line_index):
+    return f"{RETURN_PREFIX}{document_id}:{return_id}:L{int(line_index):03d}"
+
+
+def return_document_id(movement_id):
+    """The document id inside a RET: synthetic movement id, or ""."""
+    if not is_return_movement(movement_id):
+        return ""
+    body = movement_id[len(RETURN_PREFIX):]
+    return body.rsplit(":L", 1)[0].rsplit(":", 1)[0]
+
+
+def return_record_id(movement_id):
+    """The credit/return id inside a RET: synthetic movement id, or ""."""
+    if not is_return_movement(movement_id):
+        return ""
+    body = movement_id[len(RETURN_PREFIX):]
+    parts = body.rsplit(":L", 1)[0].rsplit(":", 1)
+    return parts[1] if len(parts) == 2 else ""
 
 
 def item_document_movement(document_id, line_index):
@@ -150,12 +180,34 @@ def linked_lines(doc):
             if isinstance(line, dict) and str(line.get("item_id") or "").strip()]
 
 
-def _document_rows(store, *, items=None, documents=None):
-    """Synthetic stock movements derived from approved itemized documents.
+def _saved_returns(store):
+    """Return records saved with credit notes, in saved order."""
+    raw = inventory_state(_store(store)).get("returns") or []
+    if not isinstance(raw, list):
+        raise InventoryPostingError("Saved inventory returns are damaged. Nothing was posted.")
+    return [dict(row) for row in raw if isinstance(row, dict)]
+
+
+def _return_quantity(raw, label):
+    try:
+        quantity = parse_money(raw)
+    except ValueError:
+        raise InventoryPostingError(f"{label} must be an exact decimal quantity. Nothing was posted.") from None
+    if quantity <= 0:
+        raise InventoryPostingError(f"{label} must be greater than zero. Nothing was posted.")
+    try:
+        inventory.decimal_text(quantity)
+    except ValueError:
+        raise InventoryPostingError(f"{label} must be a terminating decimal. Nothing was posted.") from None
+    return quantity
+
+
+def _document_rows(store, *, items=None, documents=None, returns=None, include_returns=True):
+    """Synthetic stock movements derived from approved itemized documents and their returns.
 
     Each row is a dict: document_id, line_index, movement, source (AR/AP), net_amount (Decimal),
-    revenue (money text). Raises InventoryPostingError when a linked item is missing or a bill's
-    unit cost cannot be written as an exact decimal.
+    revenue (money text). Return rows add return_id, credit_id, is_return and return_kind
+    (customer/vendor). Raises InventoryPostingError on bad or over-returned records.
     """
     store = _store(store)
     if items is None:
@@ -173,6 +225,8 @@ def _document_rows(store, *, items=None, documents=None):
         documents = book.to_dict()["documents"]
     from aera import itemized_documents
     out = []
+    numbers_by_doc = {}
+    docs_by_id = {}
     for doc in documents:
         if not isinstance(doc, dict) or doc.get("kind") not in ("AR", "AP"):
             continue
@@ -183,12 +237,14 @@ def _document_rows(store, *, items=None, documents=None):
         if not any(isinstance(line, dict) and str(line.get("item_id") or "").strip() for line in raw_lines):
             continue
         doc_id = str(doc.get("id") or "")
+        docs_by_id[doc_id] = doc
         try:
             numbers = itemized_documents._compute({"kind": doc["kind"], "lines": raw_lines,
                                                    "discount": details.get("discount", "0"),
                                                    "tax_rate": details.get("tax_rate", "0")})
         except (ValueError, KeyError, TypeError) as error:
             raise InventoryPostingError(f"{doc_id or 'A document'} cannot be costed: {error} Nothing was posted.") from None
+        numbers_by_doc[doc_id] = numbers
         for index, line in enumerate(numbers["lines"], 1):
             item_id = str(raw_lines[index - 1].get("item_id") or "").strip()
             if not item_id:
@@ -224,6 +280,87 @@ def _document_rows(store, *, items=None, documents=None):
                                           f"{word} {doc_id} line {index}")
             out.append({"document_id": doc_id, "line_index": index, "movement": movement,
                         "source": source, "net_amount": line["net_amount"], "revenue": revenue})
+    if not include_returns:
+        return out
+    if returns is None:
+        returns = _saved_returns(store)
+    links = read_links(store)
+    returned = {}
+    for record in returns:
+        if not isinstance(record, dict):
+            raise InventoryPostingError("A saved inventory return record is damaged. Nothing was posted.")
+        doc_id = str(record.get("document_id") or "")
+        doc = docs_by_id.get(doc_id)
+        if doc is None:
+            continue
+        credit_id = str(record.get("credit_id") or record.get("return_id") or "")
+        if not credit_id or not any(str(row[0]) == credit_id for row in doc.get("credits") or []):
+            continue  # a rolled-back or deleted credit leaves no stock effect
+        numbers = numbers_by_doc[doc_id]
+        raw_lines = (doc.get("details") or {}).get("lines") or []
+        lines = record.get("lines")
+        if not isinstance(lines, list):
+            raise InventoryPostingError(f"Inventory return {credit_id} is damaged. Nothing was posted.")
+        for saved_line in lines:
+            if not isinstance(saved_line, dict):
+                raise InventoryPostingError(f"Inventory return {credit_id} is damaged. Nothing was posted.")
+            try:
+                index = int(saved_line.get("line_index"))
+            except (TypeError, ValueError):
+                raise InventoryPostingError(f"Inventory return {credit_id} has an invalid line. Nothing was posted.") from None
+            if not 1 <= index <= len(numbers["lines"]):
+                raise InventoryPostingError(f"Inventory return {credit_id} names line {index}, which does not exist. "
+                                            "Nothing was posted.")
+            item_id = str(raw_lines[index - 1].get("item_id") or "").strip()
+            if not item_id:
+                raise InventoryPostingError(f"Inventory return {credit_id} names line {index}, which has no "
+                                            "inventory item. Nothing was posted.")
+            stated_item = str(saved_line.get("item_id") or "").strip()
+            if stated_item and stated_item != item_id:
+                raise InventoryPostingError(f"Inventory return {credit_id} line {index} names item {stated_item}, "
+                                            f"but the document line uses {item_id}. Nothing was posted.")
+            quantity = _return_quantity(saved_line.get("quantity"), f"Inventory return {credit_id} line {index}")
+            key = (doc_id, index)
+            returned[key] = returned.get(key, Fraction(0)) + quantity
+            original_quantity = Fraction(numbers["lines"][index - 1]["quantity"])
+            if returned[key] > original_quantity:
+                raise InventoryPostingError(
+                    f"Return {credit_id} takes line {index} of {doc_id} over its quantity "
+                    f"{itemized_documents._qty_text(numbers['lines'][index - 1]['quantity'])}. Nothing was posted.")
+            try:
+                on = date.fromisoformat(str(record.get("posted_on") or ""))
+            except ValueError:
+                raise InventoryPostingError(f"Inventory return {credit_id} has no valid date. Nothing was posted.") from None
+            movement_id = return_movement_id(doc_id, credit_id, index)
+            word = "invoice" if doc["kind"] == "AR" else "bill"
+            if doc["kind"] == "AR":
+                base = links.get(document_movement_id(doc_id, index))
+                if base is None or not base.get("native_transaction_id"):
+                    raise InventoryPostingError(f"Invoice {doc_id} line {index} is not posted to the ledger, so it "
+                                                "cannot be returned. Nothing was posted.")
+                try:
+                    cogs = Fraction(Decimal(str(base.get("cogs") or "0")))
+                except (ArithmeticError, ValueError):
+                    cogs = Fraction(0)
+                if cogs <= 0:
+                    raise InventoryPostingError(f"Invoice {doc_id} line {index} has no cost basis to return. "
+                                                "Nothing was posted.")
+                unit_cost = cogs / original_quantity
+                try:
+                    inventory.decimal_text(unit_cost)
+                except ValueError:
+                    raise InventoryPostingError(
+                        f"Invoice {doc_id} line {index} return cost per unit is not an exact decimal. "
+                        "Record the return through an Inventory adjustment instead. Nothing was posted.") from None
+                movement = inventory.Movement(movement_id, item_id, on, "adjustment_in", quantity, unit_cost,
+                                              f"Return on {word} {doc_id} ({credit_id}) line {index}")
+            else:
+                movement = inventory.Movement(movement_id, item_id, on, "adjustment_out", quantity, None,
+                                              f"Return on {word} {doc_id} ({credit_id}) line {index}")
+            out.append({"document_id": doc_id, "line_index": index, "movement": movement,
+                        "source": doc["kind"], "net_amount": Decimal("0.00"), "revenue": "0.00",
+                        "is_return": True, "return_id": credit_id, "credit_id": credit_id,
+                        "return_kind": "customer" if doc["kind"] == "AR" else "vendor"})
     return out
 
 
@@ -291,7 +428,7 @@ def check_records_change(current, new_items, new_movements):
     for movement_id, link in links.items():
         if movement_id in old_moves:
             locked[movement_id] = old_moves[movement_id]
-        elif is_document_movement(movement_id) and link.get("item_id"):
+        elif is_derived_movement(movement_id) and link.get("item_id"):
             locked[movement_id] = {"movement_id": movement_id, "item_id": link["item_id"],
                                    "on": str(link.get("posted_on") or ""), "kind": link.get("kind", "")}
     last_posted = {}
@@ -304,7 +441,7 @@ def check_records_change(current, new_items, new_movements):
         old = locked.get(movement_id)
         if old is None:
             continue
-        if not is_document_movement(movement_id):
+        if not is_derived_movement(movement_id):
             if movement_id not in new_moves_by:
                 raise ValueError(f"Movement {movement_id} is posted to the ledger and cannot be removed. "
                                  "Nothing was saved.")
@@ -596,6 +733,10 @@ def post_movement(service, path, movement_id, *, unit_price=None, settlement=Non
         doc_id = document_id_from_movement(movement_id)
         raise InventoryPostingError(f"Movement {movement_id} comes from document {doc_id} and is posted with "
                                     "that document. Nothing was posted.")
+    if is_return_movement(movement_id):
+        doc_id = return_document_id(movement_id)
+        raise InventoryPostingError(f"Movement {movement_id} comes from a return on document {doc_id} and is "
+                                    "posted with that credit note. Nothing was posted.")
     matches = [m for m in saved_movements if m.movement_id == movement_id]
     if len(matches) != 1:
         raise InventoryPostingError(f"Movement {movement_id!r} is not in the saved inventory list. "
@@ -647,6 +788,9 @@ def post_movement(service, path, movement_id, *, unit_price=None, settlement=Non
                 raise InventoryPostingError(
                     f"Post {'invoice' if earlier.kind == 'sale' else 'bill'} {doc_id} first. "
                     "Nothing was posted.")
+            if is_return_movement(earlier.movement_id):
+                raise InventoryPostingError(f"Post the earlier return movement {earlier.movement_id} on "
+                                            f"{earlier.on.isoformat()} first. Nothing was posted.")
             raise InventoryPostingError(f"Post the earlier movement {earlier.movement_id} on "
                                         f"{earlier.on.isoformat()} first. Nothing was posted.")
     prefix = ordered_item[:index + 1]
@@ -762,7 +906,7 @@ def validate_document(store, doc):
         items, saved = load_records(store)
     except ValueError as error:
         raise InventoryPostingError(f"Inventory records are not valid: {error} Nothing was saved.") from None
-    rows = _document_rows(store, items=items, documents=[doc])
+    rows = _document_rows(store, items=items, documents=[doc], include_returns=False)
     if not rows:
         return []
     new_moves = [row["movement"] for row in rows]
@@ -831,7 +975,7 @@ def prepare_document(path, doc, native_accounts):
         items, saved = load_records(store)
     except ValueError as error:
         raise InventoryPostingError(f"Inventory records are not valid: {error} Nothing was posted.") from None
-    rows = _document_rows(store, items=items, documents=[doc])
+    rows = _document_rows(store, items=items, documents=[doc], include_returns=False)
     if not rows:
         return None
     links = read_links(store)
@@ -873,6 +1017,9 @@ def prepare_document(path, doc, native_accounts):
                     raise InventoryPostingError(
                         f"Post {'invoice' if earlier.kind == 'sale' else 'bill'} {doc_id} first. "
                         "Nothing was posted.")
+                if is_return_movement(earlier.movement_id):
+                    raise InventoryPostingError(f"Post the earlier return movement {earlier.movement_id} on "
+                                                f"{earlier.on.isoformat()} first. Nothing was posted.")
                 raise InventoryPostingError(f"Post the earlier movement {earlier.movement_id} on "
                                             f"{earlier.on.isoformat()} first. Nothing was posted.")
     link_rows = []
@@ -934,6 +1081,348 @@ def publish_document_links(store, plan, *, command_id, native_transaction_id):
     return links
 
 
+# ----- returns on itemized documents (credit notes) ---------------------------
+def saved_returns(store):
+    """Saved credit-note return records."""
+    return _saved_returns(store)
+
+
+def _return_entries(returns):
+    """Checked [(line_index, Fraction quantity)] from a caller's return list."""
+    if not isinstance(returns, (list, tuple)):
+        raise InventoryPostingError("Returned lines must be a list of line_index and quantity. Nothing was posted.")
+    out, seen = [], set()
+    for entry in returns:
+        if not isinstance(entry, dict):
+            raise InventoryPostingError("Each returned line must be an object with line_index and quantity. "
+                                        "Nothing was posted.")
+        unknown = set(entry) - {"line_index", "quantity"}
+        if unknown:
+            raise InventoryPostingError(f"Returned line has unknown fields: {', '.join(sorted(unknown))}. "
+                                        "Nothing was posted.")
+        raw_index = entry.get("line_index")
+        if isinstance(raw_index, bool):
+            raise InventoryPostingError("Returned line_index must be a whole number. Nothing was posted.")
+        try:
+            index = int(raw_index)
+        except (TypeError, ValueError):
+            raise InventoryPostingError("Returned line_index must be a whole number. Nothing was posted.") from None
+        if index < 1:
+            raise InventoryPostingError("Returned line_index starts at 1. Nothing was posted.")
+        if index in seen:
+            raise InventoryPostingError(f"Line {index} is listed more than once in the return. Nothing was posted.")
+        seen.add(index)
+        out.append((index, _return_quantity(entry.get("quantity"), f"Returned line {index} quantity")))
+    return sorted(out)
+
+
+def _returned_before(returns, documents_by_id, doc_id):
+    """line_index -> Fraction already returned for doc_id by saved, live credit notes."""
+    doc = documents_by_id.get(doc_id) or {}
+    live = {str(row[0]) for row in doc.get("credits") or []}
+    out = {}
+    for record in returns:
+        if str(record.get("document_id") or "") != doc_id:
+            continue
+        if str(record.get("return_id") or record.get("credit_id") or "") not in live:
+            continue
+        for line in record.get("lines") or []:
+            try:
+                index = int(line.get("line_index"))
+                quantity = parse_money(line.get("quantity"))
+            except (AttributeError, TypeError, ValueError):
+                raise InventoryPostingError("A saved return record is damaged. Nothing was posted.") from None
+            out[index] = out.get(index, Fraction(0)) + quantity
+    return out
+
+
+def remaining_return_quantities(store, doc):
+    """All remaining returnable quantities on an item-linked document (full-credit helper)."""
+    from aera import itemized_documents
+    store = _store(store)
+    doc_id = str(doc.get("id") or "")
+    details = doc.get("details") or {}
+    numbers = itemized_documents._compute({"kind": doc["kind"], "lines": details.get("lines") or [],
+                                           "discount": details.get("discount", "0"),
+                                           "tax_rate": details.get("tax_rate", "0")})
+    raw_lines = details.get("lines") or []
+    raw = load_state(store).get("receivables")
+    all_docs = raw.to_dict()["documents"] if raw is not None and hasattr(raw, "to_dict") else []
+    docs_by_id = {d["id"]: d for d in all_docs if isinstance(d, dict) and d.get("id")}
+    previous = _returned_before(_saved_returns(store), docs_by_id, doc_id)
+    out = []
+    for index, line in enumerate(numbers["lines"], 1):
+        item_id = str(raw_lines[index - 1].get("item_id") or "").strip()
+        if not item_id:
+            continue
+        remaining = Fraction(line["quantity"]) - previous.get(index, Fraction(0))
+        if remaining > 0:
+            out.append({"line_index": index, "quantity": inventory.decimal_text(remaining)})
+    return out
+
+
+def _make_return_movement(doc, numbers, line_index, quantity, credit_id, on, links):
+    """One synthetic return movement built from the document's saved item line and cost basis."""
+    doc_id = str(doc.get("id") or "")
+    raw_line = ((doc.get("details") or {}).get("lines") or [])[line_index - 1]
+    item_id = str(raw_line.get("item_id") or "").strip()
+    movement_id = return_movement_id(doc_id, credit_id, line_index)
+    word = "invoice" if doc["kind"] == "AR" else "bill"
+    if doc["kind"] == "AR":
+        base = links.get(document_movement_id(doc_id, line_index))
+        if base is None or not base.get("native_transaction_id"):
+            raise InventoryPostingError(f"Invoice {doc_id} line {line_index} is not posted to the ledger, so it "
+                                        "cannot be returned. Nothing was posted.")
+        try:
+            cogs = Fraction(Decimal(str(base.get("cogs") or "0")))
+        except (ArithmeticError, ValueError):
+            cogs = Fraction(0)
+        if cogs <= 0:
+            raise InventoryPostingError(f"Invoice {doc_id} line {line_index} has no cost basis to return. "
+                                        "Nothing was posted.")
+        original_quantity = Fraction(numbers["lines"][line_index - 1]["quantity"])
+        unit_cost = cogs / original_quantity
+        try:
+            inventory.decimal_text(unit_cost)
+        except ValueError:
+            raise InventoryPostingError(
+                f"Invoice {doc_id} line {line_index} return cost per unit is not an exact decimal. "
+                "Record the return through an Inventory adjustment instead. Nothing was posted.") from None
+        movement = inventory.Movement(movement_id, item_id, on, "adjustment_in", quantity, unit_cost,
+                                      f"Return on {word} {doc_id} ({credit_id}) line {line_index}")
+    else:
+        movement = inventory.Movement(movement_id, item_id, on, "adjustment_out", quantity, None,
+                                      f"Return on {word} {doc_id} ({credit_id}) line {line_index}")
+    return movement
+
+
+def _order_key(movement):
+    return (movement.on.isoformat(), 0 if movement.inbound else 1, movement.movement_id)
+
+
+def _link_order_key(link):
+    kind = link.get("kind", "")
+    return (str(link.get("posted_on") or ""), 0 if kind in inventory.INBOUND else 1,
+            str(link.get("movement_id") or ""))
+
+
+def _label_for_existing(movement_id, link):
+    if is_document_movement(movement_id):
+        return (f"{'invoice' if (link or {}).get('kind') == 'sale' else 'bill'} "
+                f"{(link or {}).get('document_id') or document_id_from_movement(movement_id)}")
+    if is_return_movement(movement_id):
+        return f"return on document {return_document_id(movement_id)}"
+    return movement_id
+
+
+def prepare_credit_return(path, doc, returns, *, credit_id, credit_amount, posted_on, native_accounts):
+    """Plan stock movements and ledger links for a credit note's returned lines.
+
+    returns is the checked caller list [{line_index, quantity}], which may be empty for a price-only credit.
+    Returns a plan dict with links, cost_total, account ids and a return record. Nothing is saved here.
+    """
+    path = Path(path)
+    store = CompanyStore(path)
+    from aera import itemized_documents
+    doc_id = str(doc.get("id") or "")
+    if doc.get("kind") not in ("AR", "AP") or not (doc.get("details") or {}).get("itemized"):
+        raise InventoryPostingError("Only itemized invoices and bills can have stock returns. Nothing was posted.")
+    details = doc.get("details") or {}
+    try:
+        numbers = itemized_documents._compute({"kind": doc["kind"], "lines": details.get("lines") or [],
+                                               "discount": details.get("discount", "0"),
+                                               "tax_rate": details.get("tax_rate", "0")})
+    except (ValueError, KeyError, TypeError) as error:
+        raise InventoryPostingError(f"{doc_id or 'The document'} cannot be costed: {error} Nothing was posted.") from None
+    raw_lines = details.get("lines") or []
+    entries = _return_entries(returns)
+    try:
+        on = posted_on if isinstance(posted_on, date) else date.fromisoformat(str(posted_on or "").strip())
+    except ValueError:
+        raise InventoryPostingError("Credit date must be YYYY-MM-DD. Nothing was posted.") from None
+    try:
+        items, saved = load_records(store)
+    except ValueError as error:
+        raise InventoryPostingError(f"Inventory records are not valid: {error} Nothing was posted.") from None
+    known = {item.item_id for item in items}
+    raw = load_state(store).get("receivables")
+    all_docs = raw.to_dict()["documents"] if raw is not None and hasattr(raw, "to_dict") else []
+    docs_by_id = {str(d["id"]): d for d in all_docs if isinstance(d, dict) and d.get("id")}
+    all_returns = _saved_returns(store)
+    # A retry after a crash may already have published this credit's return record; ignore it while planning.
+    other_returns = [row for row in all_returns
+                     if str(row.get("return_id") or row.get("credit_id") or "") != credit_id]
+    previous = _returned_before(other_returns, docs_by_id, doc_id)
+    for index, quantity in entries:
+        if not 1 <= index <= len(numbers["lines"]):
+            raise InventoryPostingError(f"Line {index} does not exist on {doc_id}. Nothing was posted.")
+        item_id = str(raw_lines[index - 1].get("item_id") or "").strip()
+        if not item_id:
+            raise InventoryPostingError(f"Line {index} of {doc_id} is not linked to an inventory item. "
+                                        "Nothing was posted.")
+        if item_id not in known:
+            raise InventoryPostingError(f"Line {index} of {doc_id} names item {item_id}, which is not in the "
+                                        "inventory item list. Nothing was posted.")
+        original_quantity = Fraction(numbers["lines"][index - 1]["quantity"])
+        already = previous.get(index, Fraction(0))
+        if already + quantity > original_quantity:
+            left = inventory.decimal_text(original_quantity - already) if original_quantity > already else "0"
+            raise InventoryPostingError(
+                f"Return of {inventory.decimal_text(quantity)} on line {index} of {doc_id} exceeds the "
+                f"{inventory.decimal_text(original_quantity)} units on that line; {left} remains returnable. "
+                "Nothing was posted.")
+        previous[index] = already + quantity
+    links = read_links(store)
+    base_rows = _document_rows(store, items=items, documents=all_docs, returns=other_returns, include_returns=True)
+    voided = {mid for mid, link in links.items() if link.get("void_native_transaction_id")}
+    existing = [m for m in saved if m.movement_id not in voided]
+    existing += [row["movement"] for row in base_rows if row["movement"].movement_id not in voided]
+    proposed = []
+    for index, quantity in entries:
+        movement = _make_return_movement(doc, numbers, index, quantity, credit_id, on, links)
+        proposed.append((index, movement))
+    # A return may not jump before a posted movement of the same item: that would change costed postings.
+    for _index, movement in proposed:
+        key = _order_key(movement)
+        item_moves = [m for m in existing if m.item_id == movement.item_id]
+        for old in item_moves:
+            old_key = _order_key(old)
+            link = links.get(old.movement_id)
+            if old_key >= key:
+                if link is not None and link.get("native_transaction_id") and old.movement_id not in voided:
+                    raise InventoryPostingError(
+                        f"Return on {doc_id} comes on or before posted inventory movement "
+                        f"{_label_for_existing(old.movement_id, link)} for item {movement.item_id}. "
+                        "Enter the return after the last posted movement. Nothing was posted.")
+            elif link is None or not link.get("native_transaction_id"):
+                if is_document_movement(old.movement_id):
+                    old_doc = document_id_from_movement(old.movement_id)
+                    raise InventoryPostingError(
+                        f"Post {'invoice' if old.kind == 'sale' else 'bill'} {old_doc} before returning stock "
+                        f"on {doc_id}. Nothing was posted.")
+                raise InventoryPostingError(
+                    f"Post the earlier movement {old.movement_id} on {old.on.isoformat()} before returning "
+                    f"stock on {doc_id}. Nothing was posted.")
+    combined = existing + [movement for _index, movement in proposed]
+    issues = inventory.completeness(items, combined)
+    if issues:
+        detail = " ".join(issue["message"] for issue in issues[:3])
+        raise InventoryPostingError(f"Inventory records are incomplete: {detail} Nothing was posted.")
+    saved_accounts_now = saved_accounts(store)
+    needed = ["inventory", "cogs"] if doc["kind"] == "AR" else ["inventory"]
+    if doc["kind"] == "AP" and saved_accounts_now.get("adjustment"):
+        needed.append("adjustment")
+    accounts = _native_inventory_accounts(saved_accounts_now, native_accounts, needed)
+    method = read_method(store)
+    ordered = _ordered(combined)
+    items_by_id = {item.item_id: item for item in items}
+    rows = []
+    for index, movement in proposed:
+        item = items_by_id[movement.item_id]
+        item_moves = [m for m in ordered if m.item_id == movement.item_id]
+        pos = next(i for i, m in enumerate(item_moves) if m.movement_id == movement.movement_id)
+        before = _ending(item, item_moves[:pos], method)
+        after = _ending(item, item_moves[:pos + 1], method)
+        delta = inventory.round_cents(after) - inventory.round_cents(before)
+        if movement.inbound and delta <= 0:
+            raise InventoryPostingError(f"The costed value added by return {movement.movement_id} is zero; "
+                                        "there is nothing to post. Nothing was posted.")
+        if not movement.inbound and delta >= 0:
+            raise InventoryPostingError(f"The costed value removed by return {movement.movement_id} is zero; "
+                                        "there is nothing to post. Nothing was posted.")
+        inventory_change = _cents_text(delta)
+        cost_text = _cents_text(delta if movement.inbound else -delta)
+        rows.append({"index": index, "movement": movement, "inventory_change": inventory_change,
+                     "cost": cost_text, "return_kind": "customer" if doc["kind"] == "AR" else "vendor"})
+    link_rows = []
+    return_lines = []
+    total_cost = Decimal("0.00")
+    for row in rows:
+        movement = row["movement"]
+        cost = Decimal(row["cost"])
+        total_cost += cost
+        link = {"movement_id": movement.movement_id, "item_id": movement.item_id, "kind": movement.kind,
+                "posted_on": movement.on.isoformat(), "method": method, "settlement": "", "unit_price": "",
+                "inventory_change": row["inventory_change"],
+                "cogs": row["cost"] if doc["kind"] == "AR" else "0.00", "revenue": "0.00",
+                "document_id": doc_id, "line_index": row["index"], "credit_id": credit_id,
+                "return_id": credit_id, "return_kind": row["return_kind"],
+                "accounts": {"inventory": accounts["inventory"]}}
+        if doc["kind"] == "AR":
+            link["accounts"]["cogs"] = accounts["cogs"]
+        link_rows.append(link)
+        return_lines.append({"line_index": row["index"], "item_id": movement.item_id,
+                             "quantity": inventory.decimal_text(movement.quantity), "cost": row["cost"],
+                             "movement_id": movement.movement_id})
+    record = None
+    if return_lines:
+        record = {"return_id": credit_id, "credit_id": credit_id, "document_id": doc_id,
+                  "kind": doc["kind"], "posted_on": on.isoformat(), "lines": return_lines,
+                  "credit_amount": _cents_text(Decimal(str(credit_amount))), "method": method,
+                  "accounts": {role: accounts[role] for role in (["inventory", "cogs"] if doc["kind"] == "AR"
+                                                               else ["inventory"])}}
+    return {"links": link_rows, "return_record": record, "inventory_account": accounts["inventory"],
+            "cogs_account": accounts.get("cogs", ""), "adjustment_account": accounts.get("adjustment", ""),
+            "cost_total": f"{total_cost:.2f}"}
+
+
+def publish_credit_return(store, plan, *, command_id, native_transaction_id):
+    """Save a credit note's return record and inventory links in one group write; idempotent."""
+    store = _store(store)
+    security.permit(store.path, "post")
+    if not plan or not plan.get("links"):
+        return []
+    links = []
+    for base in plan["links"]:
+        link = dict(base)
+        link["accounts"] = dict(base.get("accounts") or {})
+        link["command_id"] = command_id
+        link["native_transaction_id"] = native_transaction_id
+        links.append(link)
+    record = dict(plan.get("return_record") or {})
+    record["command_id"] = command_id
+    record["native_transaction_id"] = native_transaction_id
+
+    def mutate(current):
+        data = dict(current) if isinstance(current, dict) else {}
+        return_ids = {row.get("return_id") for row in links}
+        old_rows = [r for r in data.get("returns") or [] if isinstance(r, dict)
+                    and r.get("return_id") not in return_ids]
+        if record.get("return_id"):
+            old_rows.append(record)
+        data["returns"] = old_rows
+        post_rows = list(data.get("post_links") or [])
+        incoming = {link["movement_id"]: link for link in links}
+        data["post_links"] = [r for r in post_rows
+                              if not (isinstance(r, dict) and r.get("movement_id") in incoming)] + links
+        data["method"] = links[0]["method"]
+        return data, links
+
+    return update_group(store, GROUP, dict, mutate)
+
+
+def void_document_links(store, document_id, *, void_on, reason, command_id, native_transaction_id):
+    """Mark every posted base stock movement of a voided document as voided, in one write."""
+    store = _store(store)
+    security.permit(store.path, "post")
+    updated = []
+
+    def mutate(current):
+        data = dict(current) if isinstance(current, dict) else {}
+        rows = [dict(r) for r in data.get("post_links") or [] if isinstance(r, dict)]
+        for row in rows:
+            movement_id = row.get("movement_id", "")
+            if (is_document_movement(movement_id) and document_id_from_movement(movement_id) == document_id
+                    and row.get("native_transaction_id") and not row.get("void_native_transaction_id")):
+                row.update({"voided_on": void_on, "void_reason": reason, "void_command_id": command_id,
+                            "void_native_transaction_id": native_transaction_id})
+                updated.append(dict(row))
+        data["post_links"] = rows
+        return data, updated
+
+    return update_group(store, GROUP, dict, mutate)
+
+
 # ----- void one posted manual movement with a reversing ledger entry -----------
 def _negated_text(value):
     number = -Decimal(str(value))
@@ -958,6 +1447,11 @@ def void_movement(service, path, movement_id, *, void_on, reason, actor=ACTOR):
         raise InventoryPostingError(
             f"Movement {movement_id} comes from document {doc_id}. Voiding it here would not reverse the "
             "document's receivable, income and tax lines. Nothing was posted.")
+    if is_return_movement(movement_id):
+        doc_id = return_document_id(movement_id)
+        raise InventoryPostingError(
+            f"Movement {movement_id} comes from a return on document {doc_id}. Voiding it here would not "
+            "reverse the credit note's ledger lines. Nothing was posted.")
     try:
         items, saved_movements = load_records(store)
         active = active_records(store)[1]
@@ -1149,7 +1643,9 @@ def reconcile(store):
         expected_inventory += Decimal(_cents_text(after))
         for index in posted_indexes:
             movement = item_moves[index]
-            if movement.kind != "sale":
+            link = links.get(movement.movement_id) or {}
+            # A sale adds cost of goods sold; a customer return takes it back at the returned cost.
+            if movement.kind != "sale" and link.get("return_kind") != "customer":
                 continue
             before_value = _item_posted_value(item, item_moves, links, method, index - 1) if index else Fraction(0)
             after_value = _item_posted_value(item, item_moves, links, method, index)

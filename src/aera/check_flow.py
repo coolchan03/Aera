@@ -78,6 +78,88 @@ class CheckBook:
             raise CheckFlowError(f"layout is missing required fields: {', '.join(missing)}")
         return cls(CheckRegister(account, first_number, ()), layout)
 
+    @classmethod
+    def open_designer(cls, account, first_number, designer_layout):
+        """Open a check book from a validated CheckDesignerLayout."""
+        from aera.check_designer import CheckDesignerLayout
+        if not isinstance(designer_layout, CheckDesignerLayout):
+            raise CheckFlowError("a CheckDesignerLayout is required")
+        return cls.open(account, first_number, designer_layout.to_check_layout())
+
+    def designer_layout(self, name="Current check layout"):
+        """This book's CheckLayout as an editable designer layout (offsets 0 unless saved elsewhere)."""
+        from aera.check_designer import CheckDesignerLayout
+        return CheckDesignerLayout.from_check_layout(self.layout, name=name)
+
+    def with_designer_layout(self, designer_layout):
+        """A new CheckBook using a CheckDesignerLayout, keeping register, vouchers and access log."""
+        from aera.check_designer import CheckDesignerLayout
+        if not isinstance(designer_layout, CheckDesignerLayout):
+            raise CheckFlowError("a CheckDesignerLayout is required")
+        return CheckBook(self.register, designer_layout.to_check_layout(), self.vouchers, self.access_log)
+
+    def _voucher(self, voucher=None):
+        if voucher is None:
+            if not self.vouchers:
+                raise CheckFlowError("there is no printed check voucher to render")
+            return self.vouchers[-1]
+        if isinstance(voucher, int) and not isinstance(voucher, bool):
+            match = next((item for item in self.vouchers if item.number == voucher), None)
+            if match is None:
+                raise CheckFlowError(f"no printed voucher for check {voucher}")
+            return match
+        if isinstance(voucher, CheckVoucher):
+            return voucher
+        raise CheckFlowError("voucher must be a CheckVoucher, a check number or omitted")
+
+    def render_check_pdf(self, voucher=None, designer_layout=None, *, test_page=False,
+                         offset_x_mm=None, offset_y_mm=None, show_boxes=False):
+        """Render a printed voucher (or a calibration test page) to PDF bytes.
+
+        ``designer_layout`` defaults to this book's layout converted to the designer model.
+        A test page renders sample text and field boxes; the physical printer is still
+        calibrated by printing it on real check stock and saving the offsets.
+        """
+        from aera import check_designer
+        designer = designer_layout or self.designer_layout()
+        if test_page:
+            return check_designer.render_pdf(designer, test_page=True, offset_x_mm=offset_x_mm,
+                                             offset_y_mm=offset_y_mm, show_boxes=True)
+        record = self._voucher(voucher)
+        values = {
+            "check_number": record.number, "date": record.date, "payee": record.payee,
+            "amount": record.amount, "memo": record.memo,
+            "voucher_lines": record.voucher_lines,
+        }
+        return check_designer.render_pdf(designer, values, test_page=False, offset_x_mm=offset_x_mm,
+                                         offset_y_mm=offset_y_mm, show_boxes=show_boxes)
+
+    def sample_pdf(self, designer_layout=None, *, offset_x_mm=None, offset_y_mm=None):
+        """Render the calibration test page for this book's layout, changing nothing."""
+        return self.render_check_pdf(designer_layout=designer_layout, test_page=True,
+                                     offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm)
+
+    def render_positive_pay(self, profile):
+        """Render this book's check register in a bank-specific PositivePayProfile."""
+        from aera.positive_pay import render_positive_pay
+        return render_positive_pay(self.register, profile)
+
+    def export_positive_pay(self, profile, path):
+        """Atomically write a positive-pay export for this register; nothing is posted."""
+        import os
+        from pathlib import Path
+        text = self.render_positive_pay(profile)
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staged = target.with_name(f".{target.name}.{os.getpid()}.partial")
+        try:
+            staged.write_text(text, encoding="utf-8", newline="")
+            os.replace(staged, target)
+        finally:
+            if staged.exists():
+                staged.unlink()
+        return target
+
     def print_check(self, draft):
         if not isinstance(draft, CheckDraft):
             raise CheckFlowError("a CheckDraft is required")

@@ -142,9 +142,14 @@ def _pdf_transactions(data, mapping, ocr=None):
     if not year.isdigit() or len(year) != 4:
         raise BankFileError(f"Give the statement's year for dates without one. {REFUSED}")
     try:
-        lines = reader.statement_lines(reader.pdf_pages(data, ocr=ocr), int(year))
+        report = reader.statement_lines_report(reader.pdf_pages(data, ocr=ocr), int(year))
     except reader.OcrError as error:
         raise BankFileError(f"{error} {REFUSED}") from None
+    if report["unresolved"]:
+        detail = "; ".join(f"page {item['page']} line {item['line']}: {item['reason']}"
+                           for item in report["unresolved"][:5])
+        raise BankFileError(f"Some statement rows could not be read without guessing ({detail}). {REFUSED}")
+    lines = report["lines"]
     if not lines:
         raise BankFileError(f"No lines with a date and an amount were found in this PDF. {REFUSED}")
     counts, out = {}, []

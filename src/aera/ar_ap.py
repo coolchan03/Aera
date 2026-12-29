@@ -74,8 +74,12 @@ class ReceivablesBook:
         self._docs[doc_id] = _Doc(doc.kind, party, posted_on, Invoice(doc_id, party, total),
                                   copy.deepcopy(details) if details else {})
 
-    def void_unposted(self, doc_id, reason, voided_on=""):
-        """Remove an approved document that has no activity and keep a void record. Returns the record."""
+    def void_unposted(self, doc_id, reason, voided_on="", reversal=None):
+        """Remove an approved document that has no activity and keep a void record. Returns the record.
+
+        reversal carries ledger details when a posted document was reversed (command id, native transaction id,
+        actor); it is recorded on the void snapshot so the source document and its reversal stay linked.
+        """
         doc = self._doc(doc_id)
         if self.has_activity(doc_id):
             raise BookError(f"{doc_id} has payments, credits or refunds; record a credit note or refund instead")
@@ -86,6 +90,8 @@ class ReceivablesBook:
                   "total": str(doc.invoice.total), "payments": [], "credits": [], "refunds": [],
                   "details": copy.deepcopy(doc.details), "reason": str(reason).strip(),
                   "voided_on": str(voided_on or "")}
+        if reversal:
+            record["reversal"] = copy.deepcopy(dict(reversal))
         self._voided.append(record)
         return copy.deepcopy(record)
 

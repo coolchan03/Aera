@@ -40,6 +40,99 @@ def _number(value, width):
     return text.zfill(width)
 
 
+def _record_int(record, start, end, label):
+    text = record[start:end]
+    if not text.isascii() or not text.isdigit():
+        raise DirectDepositError(f"Direct deposit file check failed: {label} is not numeric.")
+    return int(text)
+
+
+def validate_nacha(text):
+    """Check a generated NACHA PPD credit file field by field and return its control totals.
+
+    This is Aera's own structural self-check, not a bank certification. It checks 94-character records,
+    blocks of ten, PPD credit entry codes, routing check digits, entry counts, hashes and debit/credit
+    totals. Raises DirectDepositError on the first mismatch.
+    """
+    if not isinstance(text, str) or not text:
+        raise DirectDepositError("Direct deposit file check failed: the file is empty.")
+    lines = text.split("\r\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    if not lines:
+        raise DirectDepositError("Direct deposit file check failed: the file is empty.")
+    if len(lines) % 10:
+        raise DirectDepositError("Direct deposit file check failed: records are not in blocks of ten.")
+    bad = next((number for number, line in enumerate(lines, 1) if len(line) != 94), None)
+    if bad is not None:
+        raise DirectDepositError(f"Direct deposit file check failed: record {bad} is not 94 characters.")
+    header = lines[0]
+    if not header.startswith("101 ") or header[34:40] != "094101":
+        raise DirectDepositError("Direct deposit file check failed: bad file header.")
+    if not routing_ok(header[4:13]):
+        raise DirectDepositError("Direct deposit file check failed: bad immediate destination routing number.")
+    if not (header[23:33].isascii() and header[23:33].isdigit()):
+        raise DirectDepositError("Direct deposit file check failed: bad file creation date and time.")
+    index, batches, entry_count, entry_hash, debit_total, credit_total = 1, 0, 0, 0, 0, 0
+    while index < len(lines) and lines[index][0] == "5":
+        batch_header = lines[index]
+        if batch_header[1:4] != "220" or batch_header[50:53] != "PPD":
+            raise DirectDepositError("Direct deposit file check failed: only PPD credit batches are supported.")
+        company = batch_header[40:50]
+        origin = batch_header[79:87]
+        batch_number = batch_header[87:94]
+        index += 1
+        entries = []
+        batch_hash = batch_credit = 0
+        while index < len(lines) and lines[index][0] == "6":
+            entry = lines[index]
+            if entry[1:3] not in ("22", "32"):
+                raise DirectDepositError("Direct deposit file check failed: entry is not a checking or savings credit.")
+            routing = entry[3:12]
+            if not routing_ok(routing):
+                raise DirectDepositError("Direct deposit file check failed: bad entry routing number.")
+            if not entry[12:29].strip():
+                raise DirectDepositError("Direct deposit file check failed: entry has no account number.")
+            amount = _record_int(entry, 29, 39, "entry amount")
+            if amount <= 0:
+                raise DirectDepositError("Direct deposit file check failed: entry amount must be more than zero.")
+            batch_hash += int(routing[:8])
+            batch_credit += amount
+            entries.append(entry)
+            index += 1
+        if not entries:
+            raise DirectDepositError("Direct deposit file check failed: a batch has no entries.")
+        if index >= len(lines) or lines[index][0] != "8":
+            raise DirectDepositError("Direct deposit file check failed: a batch has no control record.")
+        control = lines[index]
+        if (control[1:4] != "220" or _record_int(control, 4, 10, "batch entry count") != len(entries)
+                or _record_int(control, 10, 20, "batch entry hash") != batch_hash % 10 ** 10
+                or _record_int(control, 20, 32, "batch debit total") != 0
+                or _record_int(control, 32, 44, "batch credit total") != batch_credit
+                or control[44:54] != company or control[79:87] != origin or control[87:94] != batch_number):
+            raise DirectDepositError("Direct deposit file check failed: batch control totals do not match the entries.")
+        index += 1
+        batches += 1
+        entry_count += len(entries)
+        entry_hash += batch_hash
+        credit_total += batch_credit
+    if index >= len(lines) or not lines[index].startswith("9") or lines[index] == "9" * 94:
+        raise DirectDepositError("Direct deposit file check failed: no file control record.")
+    control = lines[index]
+    index += 1
+    if any(line != "9" * 94 for line in lines[index:]):
+        raise DirectDepositError("Direct deposit file check failed: bad padding after the file control record.")
+    if (control == "9" * 94 or _record_int(control, 1, 7, "file batch count") != batches
+            or _record_int(control, 7, 13, "file block count") != len(lines) // 10
+            or _record_int(control, 13, 21, "file entry count") != entry_count
+            or _record_int(control, 21, 31, "file entry hash") != entry_hash % 10 ** 10
+            or _record_int(control, 31, 43, "file debit total") != debit_total
+            or _record_int(control, 43, 55, "file credit total") != credit_total):
+        raise DirectDepositError("Direct deposit file check failed: file control totals do not match the batches.")
+    return {"batches": batches, "entries": entry_count, "credit_cents": credit_total,
+            "debit_cents": debit_total, "blocks": len(lines) // 10}
+
+
 def nacha_file(settings, payments, pay_date, *, created, modifier="A"):
     """payments: (employee id, name, routing, account, "checking" or "savings", amount). Returns the file's text."""
     values = {key: str(settings.get(key, "")).strip() for key, _label in SETTINGS}
@@ -86,7 +179,9 @@ def nacha_file(settings, payments, pay_date, *, created, modifier="A"):
     blocks = -(-(len(lines) + 1) // 10)
     lines.append("9000001" + _number(blocks, 6) + _number(len(entries), 8) + totals + " " * 39)
     lines += ["9" * 94] * (blocks * 10 - len(lines))
-    return "\r\n".join(lines) + "\r\n"
+    text = "\r\n".join(lines) + "\r\n"
+    validate_nacha(text)
+    return text
 
 
 def read(workspace):

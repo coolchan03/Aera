@@ -1,0 +1,310 @@
+
+$ /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/mamba/bin/micromamba create -y -p /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env --file /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/environment.lock.txt
+Transaction
+
+  Prefix: /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env
+
+  Updating specs:
+
+   - _openmp_mutex==4.5=20_gnu
+   - autoconf==2.72=pl5321hbb4ee43_1
+   - automake==1.20=hfc2019e_0
+   - bdw-gc==8.2.12=h54a6638_0
+   - binutils_impl_linux-64==2.46.1=bootstrap_h59bd682_3
+   - binutils_linux-64==2.46.1=bootstrap_h4852527_3
+   - bzip2==1.0.8=hda65f42_10
+   - c-ares==1.34.9=hebe6cf0_0
+   - ca-certificates==2026.11.20=hbd8a1cb_0
+   - cmake==4.5.1=h35f8eb4_1
+   - gcc_impl_linux-64==16.2.0=hf10c6be_10
+   - gcc_linux-64==16.2.0=h0ab548f_4
+   - gettext==1.0=h0e23cf9_1
+   - gettext-tools==1.0=h3f4dcc1_1
+   - glib==2.80.1=hf974151_0
+   - glib-tools==2.80.1=hb6ce0ca_0
+   - gmp==6.3.0=hfd2156b_3
+   - gtest==1.18.0=h171cf75_1
+   - guile==3.0.10=hef9413d_0
+   - gxx_impl_linux-64==16.2.0=h0d273dc_10
+   - gxx_linux-64==16.2.0=h223162a_4
+   - icu==79.1=py314hb486520_0
+   - json-c==0.19=hebe6cf0_1
+   - kernel-headers_linux-64==6.12.0=he073ed8_6
+   - keyutils==1.6.3=hebe6cf0_2
+   - krb5==1.22.5=h60a1d8a_2
+   - ld_impl_linux-64==2.46.1=bootstrap_ha15bf96_3
+   - libasprintf==1.0=h0e23cf9_1
+   - libasprintf-devel==1.0=h0e23cf9_1
+   - libatomic_ops==7.8.2=hb9d3cd8_0
+   - libboost==1.93.0=h7e4b7b8_1
+   - libboost-devel==1.93.0=hcd494d0_1
+   - libboost-headers==1.93.0=h707e725_1
+   - libcurl==8.24.0=h4c5f8ca_0
+   - libedit==3.1.20260512=pl5321h373387f_0
+   - libev==4.33=h280c20c_3
+   - libexpat==2.11.0=hd2095e1_0
+   - libffi==3.7.0=h81df57d_1
+   - libgcc==16.2.0=ha9f2e26_10
+   - libgcc-devel_linux-64==16.2.0=he3ce08f_110
+   - libgcc-ng==16.2.0=h69a702a_10
+   - libgettextpo==1.0=h0e23cf9_1
+   - libgettextpo-devel==1.0=h0e23cf9_1
+   - libglib==2.80.1=hf974151_0
+   - libgomp==16.2.0=he0feb66_10
+   - libiconv==1.18=h0cb94f2_3
+   - libltdl==2.4.3a=h5888daf_0
+   - liblzma==5.8.5=h7cc23a3_0
+   - liblzma-devel==5.8.5=h7cc23a3_0
+   - libmpdec==4.0.0=hb03c661_2
+   - libnghttp2==1.72.0=hc5e5977_0
+   - libpsl==0.23.3=h7fe8442_0
+   - libpython==3.13.18=hd51c5da_101_cp313
+   - libsanitizer==16.2.0=h3048135_10
+   - libsqlite==3.55.0=hf739112_0
+   - libssh2==1.11.1=h1814cea_3
+   - libstdcxx==16.2.0=h934c35e_10
+   - libstdcxx-devel_linux-64==16.2.0=h86e191b_110
+   - libstdcxx-ng==16.2.0=hdf11a46_10
+   - libtool==2.5.4=h5888daf_0
+   - libunistring==0.9.10=h8e5327a_3
+   - libuuid==2.42.4=hcfc3c73_1
+   - libuv==1.52.1=h280c20c_1
+   - libxcrypt==4.5.2=hebe6cf0_0
+   - libxml2-16==2.15.4=h8e18bcb_2
+   - libxml2==2.15.4=he62e462_2
+   - libxml2-devel==2.15.4=he62e462_2
+   - libxslt==1.1.45=h8e12856_1
+   - libzlib==1.3.2=hc0fcb76_4
+   - m4==1.4.21=hebe6cf0_0
+   - make==4.4.1=h1114479_4
+   - ncurses==6.6=hdb14827_1
+   - ninja==1.13.2=h171cf75_1
+   - openssl==3.6.5=h781a0a9_0
+   - packaging==26.4=pyhc364b38_0
+   - pcre2==10.43=hcad00b1_0
+   - perl==5.44.0=1_h7cc23a3_perl5
+   - pip==26.3.1=pyh145f28c_0
+   - pkg-config==0.29.2=h1114479_1013
+   - python==3.13.18=hf47f18c_101_cp313
+   - python_abi==3.13=9_cp313
+   - readline==8.3=h45f7bd0_2
+   - rhash==1.4.6=hb03c661_2
+   - sqlite==3.55.0=h3eb755c_0
+   - swig==4.2.1=hc9a1274_0
+   - sysroot_linux-64==2.39=hc4b9eeb_6
+   - tk==8.6.13=noxft_h1df4ec4_4
+   - tzdata==2026e=h5d301ff_0
+   - zlib==1.3.2=hc0fcb76_4
+   - zstd==1.6.0=h5c3369b_0
+
+
+  Package                          Version  Build                 Channel         Size
+────────────────────────────────────────────────────────────────────────────────────────
+  Install:
+────────────────────────────────────────────────────────────────────────────────────────
+
+  + _openmp_mutex                      4.5  20_gnu                conda-forge         
+  + autoconf                          2.72  pl5321hbb4ee43_1      conda-forge         
+  + automake                          1.20  hfc2019e_0            conda-forge         
+  + bdw-gc                          8.2.12  h54a6638_0            conda-forge         
+  + binutils_impl_linux-64          2.46.1  bootstrap_h59bd682_3  conda-forge         
+  + binutils_linux-64               2.46.1  bootstrap_h4852527_3  conda-forge         
+  + bzip2                            1.0.8  hda65f42_10           conda-forge         
+  + c-ares                          1.34.9  hebe6cf0_0            conda-forge         
+  + ca-certificates             2026.11.20  hbd8a1cb_0            conda-forge         
+  + cmake                            4.5.1  h35f8eb4_1            conda-forge         
+  + gcc_impl_linux-64               16.2.0  hf10c6be_10           conda-forge         
+  + gcc_linux-64                    16.2.0  h0ab548f_4            conda-forge         
+  + gettext                            1.0  h0e23cf9_1            conda-forge         
+  + gettext-tools                      1.0  h3f4dcc1_1            conda-forge         
+  + glib                            2.80.1  hf974151_0            conda-forge         
+  + glib-tools                      2.80.1  hb6ce0ca_0            conda-forge         
+  + gmp                              6.3.0  hfd2156b_3            conda-forge         
+  + gtest                           1.18.0  h171cf75_1            conda-forge         
+  + guile                           3.0.10  hef9413d_0            conda-forge         
+  + gxx_impl_linux-64               16.2.0  h0d273dc_10           conda-forge         
+  + gxx_linux-64                    16.2.0  h223162a_4            conda-forge         
+  + icu                               79.1  py314hb486520_0       conda-forge         
+  + json-c                            0.19  hebe6cf0_1            conda-forge         
+  + kernel-headers_linux-64         6.12.0  he073ed8_6            conda-forge         
+  + keyutils                         1.6.3  hebe6cf0_2            conda-forge         
+  + krb5                            1.22.5  h60a1d8a_2            conda-forge         
+  + ld_impl_linux-64                2.46.1  bootstrap_ha15bf96_3  conda-forge         
+  + libasprintf                        1.0  h0e23cf9_1            conda-forge         
+  + libasprintf-devel                  1.0  h0e23cf9_1            conda-forge         
+  + libatomic_ops                    7.8.2  hb9d3cd8_0            conda-forge         
+  + libboost                        1.93.0  h7e4b7b8_1            conda-forge         
+  + libboost-devel                  1.93.0  hcd494d0_1            conda-forge         
+  + libboost-headers                1.93.0  h707e725_1            conda-forge         
+  + libcurl                         8.24.0  h4c5f8ca_0            conda-forge         
+  + libedit                   3.1.20260512  pl5321h373387f_0      conda-forge         
+  + libev                             4.33  h280c20c_3            conda-forge         
+  + libexpat                        2.11.0  hd2095e1_0            conda-forge         
+  + libffi                           3.7.0  h81df57d_1            conda-forge         
+  + libgcc                          16.2.0  ha9f2e26_10           conda-forge         
+  + libgcc-devel_linux-64           16.2.0  he3ce08f_110          conda-forge         
+  + libgcc-ng                       16.2.0  h69a702a_10           conda-forge         
+  + libgettextpo                       1.0  h0e23cf9_1            conda-forge         
+  + libgettextpo-devel                 1.0  h0e23cf9_1            conda-forge         
+  + libglib                         2.80.1  hf974151_0            conda-forge         
+  + libgomp                         16.2.0  he0feb66_10           conda-forge         
+  + libiconv                          1.18  h0cb94f2_3            conda-forge         
+  + libltdl                         2.4.3a  h5888daf_0            conda-forge         
+  + liblzma                          5.8.5  h7cc23a3_0            conda-forge         
+  + liblzma-devel                    5.8.5  h7cc23a3_0            conda-forge         
+  + libmpdec                         4.0.0  hb03c661_2            conda-forge         
+  + libnghttp2                      1.72.0  hc5e5977_0            conda-forge         
+  + libpsl                          0.23.3  h7fe8442_0            conda-forge         
+  + libpython                      3.13.18  hd51c5da_101_cp313    conda-forge         
+  + libsanitizer                    16.2.0  h3048135_10           conda-forge         
+  + libsqlite                       3.55.0  hf739112_0            conda-forge         
+  + libssh2                         1.11.1  h1814cea_3            conda-forge         
+  + libstdcxx                       16.2.0  h934c35e_10           conda-forge         
+  + libstdcxx-devel_linux-64        16.2.0  h86e191b_110          conda-forge         
+  + libstdcxx-ng                    16.2.0  hdf11a46_10           conda-forge         
+  + libtool                          2.5.4  h5888daf_0            conda-forge         
+  + libunistring                    0.9.10  h8e5327a_3            conda-forge         
+  + libuuid                         2.42.4  hcfc3c73_1            conda-forge         
+  + libuv                           1.52.1  h280c20c_1            conda-forge         
+  + libxcrypt                        4.5.2  hebe6cf0_0            conda-forge         
+  + libxml2                         2.15.4  he62e462_2            conda-forge         
+  + libxml2-16                      2.15.4  h8e18bcb_2            conda-forge         
+  + libxml2-devel                   2.15.4  he62e462_2            conda-forge         
+  + libxslt                         1.1.45  h8e12856_1            conda-forge         
+  + libzlib                          1.3.2  hc0fcb76_4            conda-forge         
+  + m4                              1.4.21  hebe6cf0_0            conda-forge         
+  + make                             4.4.1  h1114479_4            conda-forge         
+  + ncurses                            6.6  hdb14827_1            conda-forge         
+  + ninja                           1.13.2  h171cf75_1            conda-forge         
+  + openssl                          3.6.5  h781a0a9_0            conda-forge         
+  + packaging                         26.4  pyhc364b38_0          conda-forge         
+  + pcre2                            10.43  hcad00b1_0            conda-forge         
+  + perl                            5.44.0  1_h7cc23a3_perl5      conda-forge         
+  + pip                             26.3.1  pyh145f28c_0          conda-forge         
+  + pkg-config                      0.29.2  h1114479_1013         conda-forge         
+  + python                         3.13.18  hf47f18c_101_cp313    conda-forge         
+  + python_abi                        3.13  9_cp313               conda-forge         
+  + readline                           8.3  h45f7bd0_2            conda-forge         
+  + rhash                            1.4.6  hb03c661_2            conda-forge         
+  + sqlite                          3.55.0  h3eb755c_0            conda-forge         
+  + swig                             4.2.1  hc9a1274_0            conda-forge         
+  + sysroot_linux-64                  2.39  hc4b9eeb_6            conda-forge         
+  + tk                              8.6.13  noxft_h1df4ec4_4      conda-forge         
+  + tzdata                           2026e  h5d301ff_0            conda-forge         
+  + zlib                             1.3.2  hc0fcb76_4            conda-forge         
+  + zstd                             1.6.0  h5c3369b_0            conda-forge         
+
+  Summary:
+
+  Install: 90 packages
+
+  Total download: 0 B
+
+────────────────────────────────────────────────────────────────────────────────────────
+
+
+warning  libmamba Security Warning: This transaction includes executing package scripts (pre/post-link/unlink) if present. These scripts can contain arbitrary code. Please ensure you trust the package sources.
+
+Transaction starting
+Linking _openmp_mutex-4.5-20_gnu
+Linking autoconf-2.72-pl5321hbb4ee43_1
+Linking automake-1.20-hfc2019e_0
+Linking bdw-gc-8.2.12-h54a6638_0
+Linking binutils_impl_linux-64-2.46.1-bootstrap_h59bd682_3
+Linking binutils_linux-64-2.46.1-bootstrap_h4852527_3
+Linking bzip2-1.0.8-hda65f42_10
+Linking c-ares-1.34.9-hebe6cf0_0
+Linking ca-certificates-2026.11.20-hbd8a1cb_0
+Linking cmake-4.5.1-h35f8eb4_1
+Linking gcc_impl_linux-64-16.2.0-hf10c6be_10
+Linking gcc_linux-64-16.2.0-h0ab548f_4
+Linking gettext-1.0-h0e23cf9_1
+Linking gettext-tools-1.0-h3f4dcc1_1
+Linking glib-2.80.1-hf974151_0
+Linking glib-tools-2.80.1-hb6ce0ca_0
+Linking gmp-6.3.0-hfd2156b_3
+Linking gtest-1.18.0-h171cf75_1
+Linking guile-3.0.10-hef9413d_0
+Linking gxx_impl_linux-64-16.2.0-h0d273dc_10
+Linking gxx_linux-64-16.2.0-h223162a_4
+Linking icu-79.1-py314hb486520_0
+Linking json-c-0.19-hebe6cf0_1
+Linking kernel-headers_linux-64-6.12.0-he073ed8_6
+Linking keyutils-1.6.3-hebe6cf0_2
+Linking krb5-1.22.5-h60a1d8a_2
+Linking ld_impl_linux-64-2.46.1-bootstrap_ha15bf96_3
+Linking libasprintf-1.0-h0e23cf9_1
+Linking libasprintf-devel-1.0-h0e23cf9_1
+Linking libatomic_ops-7.8.2-hb9d3cd8_0
+Linking libboost-1.93.0-h7e4b7b8_1
+Linking libboost-devel-1.93.0-hcd494d0_1
+Linking libboost-headers-1.93.0-h707e725_1
+Linking libcurl-8.24.0-h4c5f8ca_0
+Linking libedit-3.1.20260512-pl5321h373387f_0
+Linking libev-4.33-h280c20c_3
+Linking libexpat-2.11.0-hd2095e1_0
+Linking libffi-3.7.0-h81df57d_1
+Linking libgcc-16.2.0-ha9f2e26_10
+Linking libgcc-devel_linux-64-16.2.0-he3ce08f_110
+Linking libgcc-ng-16.2.0-h69a702a_10
+Linking libgettextpo-1.0-h0e23cf9_1
+Linking libgettextpo-devel-1.0-h0e23cf9_1
+Linking libglib-2.80.1-hf974151_0
+Linking libgomp-16.2.0-he0feb66_10
+Linking libiconv-1.18-h0cb94f2_3
+Linking libltdl-2.4.3a-h5888daf_0
+Linking liblzma-5.8.5-h7cc23a3_0
+Linking liblzma-devel-5.8.5-h7cc23a3_0
+Linking libmpdec-4.0.0-hb03c661_2
+Linking libnghttp2-1.72.0-hc5e5977_0
+Linking libpsl-0.23.3-h7fe8442_0
+Linking libpython-3.13.18-hd51c5da_101_cp313
+Linking libsanitizer-16.2.0-h3048135_10
+Linking libsqlite-3.55.0-hf739112_0
+Linking libssh2-1.11.1-h1814cea_3
+Linking libstdcxx-16.2.0-h934c35e_10
+Linking libstdcxx-devel_linux-64-16.2.0-h86e191b_110
+Linking libstdcxx-ng-16.2.0-hdf11a46_10
+Linking libtool-2.5.4-h5888daf_0
+Linking libunistring-0.9.10-h8e5327a_3
+Linking libuuid-2.42.4-hcfc3c73_1
+Linking libuv-1.52.1-h280c20c_1
+Linking libxcrypt-4.5.2-hebe6cf0_0
+Linking libxml2-16-2.15.4-h8e18bcb_2
+Linking libxml2-2.15.4-he62e462_2
+Linking libxml2-devel-2.15.4-he62e462_2
+Linking libxslt-1.1.45-h8e12856_1
+Linking libzlib-1.3.2-hc0fcb76_4
+Linking m4-1.4.21-hebe6cf0_0
+Linking make-4.4.1-h1114479_4
+Linking ncurses-6.6-hdb14827_1
+Linking ninja-1.13.2-h171cf75_1
+Linking openssl-3.6.5-h781a0a9_0
+Linking packaging-26.4-pyhc364b38_0
+Linking pcre2-10.43-hcad00b1_0
+Linking perl-5.44.0-1_h7cc23a3_perl5
+Linking pip-26.3.1-pyh145f28c_0
+Linking pkg-config-0.29.2-h1114479_1013
+Linking python-3.13.18-hf47f18c_101_cp313
+Linking python_abi-3.13-9_cp313
+Linking readline-8.3-h45f7bd0_2
+Linking rhash-1.4.6-hb03c661_2
+Linking sqlite-3.55.0-h3eb755c_0
+Linking swig-4.2.1-hc9a1274_0
+Linking sysroot_linux-64-2.39-hc4b9eeb_6
+Linking tk-8.6.13-noxft_h1df4ec4_4
+Linking tzdata-2026e-h5d301ff_0
+Linking zlib-1.3.2-hc0fcb76_4
+Linking zstd-1.6.0-h5c3369b_0
+
+Transaction finished
+
+
+To activate this environment, use:
+
+    micromamba activate /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env
+
+Or to execute a single command in this environment, use:
+
+    micromamba run -p /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env mycommand
+

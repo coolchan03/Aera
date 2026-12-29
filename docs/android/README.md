@@ -1,12 +1,10 @@
 # Aera Android client
 
-## Full app (2026-12-23)
+## Full app / full edition (2026-12-23; verified wiring 2026-12-28)
 
-The app now opens Aera's web interface inside the app, so it has every screen the web version has. Start
-the server on your computer (`python -m aera.web --dir <company folder> --cert ... --key ... --host 0.0.0.0`),
-enter its `https://` address in the app and sign in. It does not work without the server. A self-signed
-certificate is refused by Android; use one the device trusts. The earlier native screens remain under
-"Classic screens". Exports are saved to Downloads.
+The full edition is the default launcher (`FullAppActivity`). It opens Aera's web interface inside the app, so it has every screen the web version has, including the 2026-12-28 parity screens (checks/positive pay, vehicles, statement corrections, Taxora return import and the expanded AI/MCP proposals). Start the server on your computer (`python -m aera.web --dir <company folder> --cert ... --key ... --host 0.0.0.0`), enter its `https://` address in the app and sign in. It does not work without the server. A self-signed certificate is refused by Android; use one the device trusts. The earlier native screens remain under "Classic screens". Exports are saved to Downloads.
+
+The WebView keeps the capabilities the full web screens depend on: file chooser uploads, exports saved to Downloads through the `AeraAndroid` bridge, device font scaling, light/dark theme, state restore, back navigation confirmation, an offline journal queue and same-origin navigation (links away from the server open in the browser without the bridge). Release signing is wired in `.github/workflows/release.yml` with the four Android keystore secrets; a debug-signed APK is not a release identity. Static capability checks live in `tests/test_android_full_edition.py`; they do not replace an emulator or device run.
 
 Aera's ledger is the GnuCash engine and the `.aera` company file. The Android client is a thin
 client over the Aera web service (`src/aera/web.py`), which owns the company file and checks every

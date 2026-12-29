@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aera:taxora:return:1",
+  "title": "Taxora-to-Aera returned adjustment package, v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "package_id", "export_id", "source_export_sha256", "company_id", "tax_year",
+    "currency", "accounting_basis", "source_book_sha256", "source_company_generation",
+    "returned_by", "generated_at", "adjustments", "tax_only_overlays", "adjusted_trial_balance",
+    "package_sha256"
+  ],
+  "properties": {
+    "schema_version": {"const": "aera-taxora/1.0-return"},
+    "package_id": {"type": "string", "format": "uuid"},
+    "export_id": {"type": "string", "format": "uuid"},
+    "source_export_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "company_id": {"type": "string", "format": "uuid"},
+    "tax_year": {"type": "integer", "minimum": 1900, "maximum": 9999},
+    "currency": {"const": "USD"},
+    "accounting_basis": {"enum": ["cash", "accrual"]},
+    "source_book_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "source_company_generation": {"type": "integer", "minimum": 0},
+    "returned_by": {"type": "string", "minLength": 1, "maxLength": 200},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "adjustments": {"type": "array", "items": {"$ref": "#/$defs/financial_proposal"}},
+    "tax_only_overlays": {"type": "array", "items": {"$ref": "#/$defs/tax_only_proposal"}},
+    "adjusted_trial_balance": {
+      "anyOf": [{"type": "null"}, {"$ref": "#/$defs/adjusted_trial_balance"}]
+    },
+    "package_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "$defs": {
+    "decimal": {"type": "string", "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"},
+    "nonnegative_decimal": {"type": "string", "pattern": "^[0-9]+(?:\\.[0-9]+)?$"},
+    "journal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command_id", "company_id", "posted_on", "currency", "description", "kind", "splits"],
+      "properties": {
+        "command_id": {"type": "string", "format": "uuid"},
+        "company_id": {"type": "string", "format": "uuid"},
+        "posted_on": {"type": "string", "format": "date"},
+        "currency": {"const": "USD"},
+        "description": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "kind": {"const": "journal"},
+        "splits": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["account_id", "value", "memo"],
+            "properties": {
+              "account_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+              "value": {"type": "string", "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"},
+              "memo": {"type": "string", "maxLength": 2000}
+            }
+          }
+        }
+      }
+    },
+    "financial_proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposal_id", "company_id", "source_package_id", "source_book_sha256", "scope",
+        "tax_year", "reason", "journal", "source_company_generation"
+      ],
+      "properties": {
+        "proposal_id": {"type": "string", "format": "uuid"},
+        "company_id": {"type": "string", "format": "uuid"},
+        "source_package_id": {"type": "string", "format": "uuid"},
+        "source_book_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_export_id": {"type": "string", "minLength": 1},
+        "source_export_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "scope": {"const": "financial_book"},
+        "tax_year": {"type": "integer", "minimum": 1900, "maximum": 9999},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+        "journal": {"$ref": "#/$defs/journal"},
+        "supporting_record_ids": {"type": "array", "items": {"type": "string"}},
+        "source_company_generation": {"type": "integer", "minimum": 0}
+      }
+    },
+    "tax_only_proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposal_id", "company_id", "source_package_id", "source_book_sha256", "scope",
+        "tax_year", "reason", "overlay", "source_company_generation"
+      ],
+      "properties": {
+        "proposal_id": {"type": "string", "format": "uuid"},
+        "company_id": {"type": "string", "format": "uuid"},
+        "source_package_id": {"type": "string", "format": "uuid"},
+        "source_book_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_export_id": {"type": "string", "minLength": 1},
+        "source_export_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "scope": {"const": "tax_only"},
+        "tax_year": {"type": "integer", "minimum": 1900, "maximum": 9999},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+        "overlay": {"type": "object", "minProperties": 1},
+        "supporting_record_ids": {"type": "array", "items": {"type": "string"}},
+        "source_company_generation": {"type": "integer", "minimum": 0}
+      }
+    },
+    "adjusted_trial_balance_row": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["account_id", "account_name", "debit", "credit", "source_split_ids"],
+      "properties": {
+        "account_id": {"type": "string", "minLength": 1},
+        "account_name": {"type": "string"},
+        "debit": {"$ref": "#/$defs/nonnegative_decimal"},
+        "credit": {"$ref": "#/$defs/nonnegative_decimal"},
+        "net_debit_balance": {"$ref": "#/$defs/decimal"},
+        "source_split_ids": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "tax_mapping_id": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      }
+    },
+    "adjusted_trial_balance": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["rows", "generated_by"],
+      "properties": {
+        "rows": {"type": "array", "items": {"$ref": "#/$defs/adjusted_trial_balance_row"}},
+        "generated_by": {"type": "string", "minLength": 1},
+        "note": {"type": "string"},
+        "source_export_id": {"type": "string", "minLength": 1},
+        "source_export_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    }
+  }
+}

@@ -21,7 +21,7 @@ python scripts/feature_registry.py --check
 deterministic on the same environment: components are sorted by package URL, there is no timestamp,
 and the serial number is a UUID derived from the content.
 
-The committed file was generated on 2026-12-25 in the Linux verification environment
+The committed file was generated on 2026-12-28 in the Linux verification environment
 (CPython 3.12.3, x86_64, `.runtime/venv`) from the repository version 1.0.0-pre8. It lists 31
 components. `--check` passes in that environment.
 
@@ -63,9 +63,10 @@ components. `--check` passes in that environment.
 - Transitive Python dependencies come from installed distribution `Requires-Dist` metadata for the
   current interpreter. Environment markers are evaluated with no extra; extras are not pulled in.
 - Licences come from installed metadata (`License-Expression`, then a short `License` field, then a
-  `License ::` classifier). Three manual overrides replace long or composite metadata with usable
-  values: reportlab (`BSD-3-Clause`), pypdfium2 (composite name string from its metadata), and Pillow
-  (`MIT-CMU`). A licence that is still unknown is recorded as `NOASSERTION`; `pyinstaller` is one
+  `License ::` classifier). Four manual overrides replace long or composite metadata with usable
+  values: reportlab (`BSD-3-Clause`), pypdfium2 (composite name string from its metadata), Pillow
+  (`MIT-CMU`) and the test-only `pytest-qt` (`MIT`, since it is not installed in the verification
+  environment). A licence that is still unknown is recorded as `NOASSERTION`; `pyinstaller` is one
   example because it is not installed in the Linux environment.
 - Android licences come from the project's `ANDROID_LICENSES` map in `scripts/make_sbom.py`
   (Apache-2.0 for AndroidX, Kotlin, kotlinx and the Android Gradle Plugin). Unknown groups would be

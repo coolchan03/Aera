@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+import errno
 import hashlib
 import json
 import os
@@ -79,14 +80,43 @@ _TRANSACTION_EVENT = {"edit": "transaction.edited", "delete": "transaction.delet
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
+def _fsync_file(path):
+    """Flush a file's bytes to stable storage before it is published or replaced."""
+    flags = os.O_RDWR if os.name == "nt" else os.O_RDONLY
+    descriptor = os.open(path, flags)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _fsync_dir(path):
+    """Flush a directory entry after a link, rename or replace. Windows has no portable directory fsync."""
+    if os.name == "nt":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    descriptor = os.open(path, flags)
+    try:
+        try:
+            os.fsync(descriptor)
+        except OSError as error:
+            # Some filesystems (for example on macOS) do not support fsync on a directory handle.
+            if error.errno not in (errno.EINVAL, errno.ENOTSUP, errno.EBADF):
+                raise
+    finally:
+        os.close(descriptor)
+
+
 def _new_file(staged, destination):
     # Windows rename refuses existing destinations. POSIX link provides the same
     # no-replace guarantee; both operations stay on the destination filesystem.
+    _fsync_file(staged)
     if os.name == "nt":
         os.rename(staged, destination)
     else:
         os.link(staged, destination)
         staged.unlink()
+    _fsync_dir(Path(destination).parent)
 
 class CompanyStore:
     def __init__(self, path, key=None):

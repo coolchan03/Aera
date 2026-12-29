@@ -66,6 +66,63 @@ class FileTests(unittest.TestCase):
             self.make(settings={**BANK, "company_id": ""})
 
 
+class NachaSelfCheckTests(unittest.TestCase):
+    def make(self, people=PEOPLE):
+        return dd.nacha_file(BANK, people, date(2026, 12, 18), created=WHEN)
+
+    def test_validator_reports_control_totals_for_a_generated_file(self):
+        self.assertEqual(dd.validate_nacha(self.make()),
+                         {"batches": 1, "entries": 2, "credit_cents": 100015, "debit_cents": 0, "blocks": 1})
+        nine = [(str(n), f"P{n}", "011000015", "1", "checking", D("1.00")) for n in range(9)]
+        self.assertEqual(dd.validate_nacha(self.make(nine)),
+                         {"batches": 1, "entries": 9, "credit_cents": 900, "debit_cents": 0, "blocks": 2})
+
+    def test_tampered_lengths_and_blocks_are_refused(self):
+        text = self.make()
+        lines = text.split("\r\n")[:-1]
+        cases = {
+            "short record": lines[0][:-1] + "\r\n" + "\r\n".join(lines[1:]) + "\r\n",
+            "missing padding": "\r\n".join(lines[:-1]) + "\r\n",
+            "empty": "",
+            "non-numeric header date": "\r\n".join([lines[0][:23] + "XXXXXXXXXX" + lines[0][33:], *lines[1:]]) + "\r\n",
+            "bad padding": "\r\n".join([*lines[:-1], " " * 94]) + "\r\n",
+        }
+        for name, bad in cases.items():
+            with self.subTest(name=name), self.assertRaises(dd.DirectDepositError):
+                dd.validate_nacha(bad)
+
+    def test_tampered_entry_and_control_totals_are_refused(self):
+        text = self.make()
+        lines = text.split("\r\n")[:-1]
+        assert lines[2][29:39] == "0000100010"
+        tampered = {
+            "entry amount changed": [lines[0], lines[1], lines[2][:29] + "0000100011" + lines[2][39:], *lines[3:]],
+            "entry amount not numeric": [lines[0], lines[1], lines[2][:29] + "ABCDEFGHIJ" + lines[2][39:], *lines[3:]],
+            "wrong service class": [lines[0], lines[1][:1] + "225" + lines[1][4:], *lines[2:]],
+            "wrong entry code": [lines[0], lines[1], lines[2][:1] + "27" + lines[2][3:], *lines[3:]],
+            "bad entry routing": [lines[0], lines[1], lines[2][:3] + "021000022" + lines[2][12:], *lines[3:]],
+            "blank account": [lines[0], lines[1], lines[2][:12] + " " * 17 + lines[2][29:], *lines[3:]],
+            "batch entry count": [*lines[:4], lines[4][:4] + "000003" + lines[4][10:], *lines[5:]],
+            "batch entry hash": [*lines[:4], lines[4][:10] + "9999999999" + lines[4][20:], *lines[5:]],
+            "batch credit total": [*lines[:4], lines[4][:32] + "000000100016" + lines[4][44:], *lines[5:]],
+            "batch company": [*lines[:4], lines[4][:44] + "9999999999" + lines[4][54:], *lines[5:]],
+            "file batch count": [*lines[:5], lines[5][:1] + "000002" + lines[5][7:]],
+            "file block count": [*lines[:5], lines[5][:7] + "000002" + lines[5][13:]],
+            "file entry count": [*lines[:5], lines[5][:13] + "00000003" + lines[5][21:]],
+            "file credit total": [*lines[:5], lines[5][:43] + "000000100016" + lines[5][55:]],
+        }
+        for name, rows in tampered.items():
+            with self.subTest(name=name), self.assertRaises(dd.DirectDepositError):
+                dd.validate_nacha("\r\n".join(rows) + "\r\n")
+
+    def test_a_batch_with_no_entries_is_refused(self):
+        text = self.make()
+        lines = text.split("\r\n")[:-1]
+        rows = [lines[0], lines[1], lines[4], lines[5]] + ["9" * 94] * 6
+        with self.assertRaisesRegex(dd.DirectDepositError, "no entries"):
+            dd.validate_nacha("\r\n".join(rows) + "\r\n")
+
+
 class RunTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

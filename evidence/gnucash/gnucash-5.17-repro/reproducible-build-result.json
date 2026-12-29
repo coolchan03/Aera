@@ -1,0 +1,21 @@
+{
+  "root": "/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro",
+  "commit": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+  "environment_packages": 90,
+  "upstream_tests": {
+    "name": "(empty)",
+    "tests": "87",
+    "failures": "0",
+    "disabled": "0",
+    "skipped": "0",
+    "hostname": "",
+    "time": "17",
+    "timestamp": "2026-12-28T23:02:46"
+  },
+  "binding_probe": {
+    "version": "5.17",
+    "revision": "0e30267",
+    "module": "/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/install/lib/python3.13/site-packages/gnucash/_gnucash_core_c.so"
+  },
+  "lock_schema": 1
+}

@@ -4,10 +4,13 @@ It offers the same operations as aera.engine.GnuCashEngine and the same refusals
 desktop app keeps using the real engine, and tests check that GnuCash opens what this writes and reads the
 same figures.
 
-Supported subset (the browser edition fails closed on anything else): USD books with fraction 100, ordinary
-accounts and placeholder groups, balanced transactions with two or more splits, and reconciliation state and
-date. Business subledgers (invoices, customers, vendors, employees, jobs, orders, bill terms, tax tables),
-lots, scheduled transactions, split slots and prices in other currencies are refused when the file is read.
+The engine reads USD accounts and transactions with fraction 100, ordinary accounts and placeholder groups,
+balanced transactions with two or more splits, and reconciliation state and date. GnuCash-only records that
+Aera does not calculate from (business subledgers, scheduled transactions, account lots, split slots, extra
+transaction fields, other declared commodities and price entries) are kept unchanged in the XML. A transaction
+that carries details which rewriting its splits could drop is read and deleted safely (unless another preserved
+record refers to it), but editing its splits is refused. Accounts and transactions in another currency are
+refused because the balances would not mean the same thing.
 """
 from __future__ import annotations
 
@@ -200,23 +203,26 @@ class _Book:
                      f"({child.tagName}).")
 
     def _refuse_unsupported(self):
-        for child in self.book.childNodes:
-            if child.nodeType != child.ELEMENT_NODE or child.tagName in _BOOK_TAGS:
+        # Book-level GnuCash records (invoices, customers, employees, scheduled transactions, lots,
+        # unused commodity declarations and prices) do not change the account balances this engine reads.
+        # They stay in the document and are written back by serialize(), so they are preserved instead of
+        # refused. Accounts and transactions are checked one by one below and must use the company currency.
+        pass
+
+    @staticmethod
+    def _text_of(node):
+        return "".join(t.data for t in node.childNodes if t.nodeType != t.ELEMENT_NODE).strip()
+
+    def _preserved_references(self, identity, ignore=("gnc:account", "gnc:transaction")):
+        """Tags of preserved GnuCash records that refer to identity, ignoring the ordinary account/split nodes."""
+        found = []
+        for holder in self.book.childNodes:
+            if holder.nodeType != holder.ELEMENT_NODE or holder.tagName in ignore:
                 continue
-            if any(c.nodeType == c.ELEMENT_NODE for c in child.childNodes):
-                _require(False, "This book uses a GnuCash feature that Aera's browser edition does not support "
-                                f"({child.tagName}).")
-        for commodity in _kids(self.book, "gnc:commodity"):
-            space, identity = _text(commodity, "cmdty:space"), _text(commodity, "cmdty:id")
-            _require(space == "CURRENCY" and identity == self.metadata["currency"],
-                     "This book declares a currency that Aera's browser edition does not support "
-                     f"({space or '?'} {identity or '?'}).")
-        for pricedb in _kids(self.book, "gnc:pricedb"):
-            for price in _kids(pricedb, "price"):
-                commodity = _kid(price, "price:commodity")
-                _require(commodity is not None and _text(commodity, "cmdty:space") == "CURRENCY"
-                         and _text(commodity, "cmdty:id") == self.metadata["currency"],
-                         "This book holds a price in another currency, which Aera's browser edition does not support.")
+            nodes = [holder] + list(holder.getElementsByTagName("*"))
+            if any(self._text_of(node) == identity for node in nodes):
+                found.append(holder.tagName)
+        return sorted(set(found))
 
     # --- reading
     def _money(self, text):
@@ -238,10 +244,8 @@ class _Book:
         roots = 0
         self._refuse_unsupported()
         for node in self.accounts():
-            self._supported_children(node, _ACCOUNT_TAGS, "account")
-            lots = _kid(node, "act:lots")
-            _require(lots is None or not any(c.nodeType == c.ELEMENT_NODE for c in lots.childNodes),
-                     "Account lots are not supported in Aera's browser edition.")
+            # Account lots and extra GnuCash account fields are preserved untouched. Editing the name or
+            # other ordinary fields does not rewrite them; merging an account that owns lots is refused.
             identity, kind = _text(node, "act:id"), _text(node, "act:type")
             _require(len(identity) == 32 and identity not in totals, "Invalid or duplicate account identity.")
             self._commodity(_kid(node, "act:commodity"))
@@ -264,20 +268,16 @@ class _Book:
         _require(roots == 1, "The book must have exactly one top-level account.")
         transactions, seen = [], set()
         for node in self.transactions():
-            self._supported_children(node, _TRANSACTION_TAGS, "transaction")
             identity = _text(node, "trn:id")
             _require(identity not in seen, "Duplicate transaction identity.")
             seen.add(identity)
             self._commodity(_kid(node, "trn:currency"))
             splits, total = [], Fraction(0)
             for split in self.splits(node):
-                self._supported_children(split, _SPLIT_TAGS, "split")
                 account = _text(split, "split:account")
                 _require(account in totals, "A split refers to an account that is not in the book.")
-                _require(_kid(split, "split:lot") is None, "Lot transactions are not supported.")
-                slots = _kid(split, "split:slots")
-                _require(slots is None or not any(c.nodeType == c.ELEMENT_NODE for c in slots.childNodes),
-                         "Split slots are not supported in Aera's browser edition.")
+                # Split lots, split slots and extra split fields are kept in the document. They are not
+                # needed for USD balances; editing a transaction that has them is refused below.
                 state = _text(split, "split:reconciled-state", "n")
                 _require(state in _RECONCILED, "An unsupported reconciliation state is in the book.")
                 value = self._money(_text(split, "split:value"))
@@ -481,6 +481,13 @@ class XmlEngine:
                  "The account has child accounts; delete or move them first.")
         _require(account_id not in self._split_accounts(book),
                  "The account has postings; its splits cannot be deleted.")
+        lots = _kid(node, "act:lots")
+        _require(lots is None or not any(c.nodeType == c.ELEMENT_NODE for c in lots.childNodes),
+                 "This account owns GnuCash lots. Delete it in GnuCash so the lots are handled safely.")
+        references = book._preserved_references(account_id)
+        _require(not references,
+                 f"This account is used by preserved GnuCash records ({', '.join(references)}). Delete or change it "
+                 "in GnuCash; nothing was changed.")
         book.book.removeChild(node)
 
     def delete_account(self, payload, metadata, account_id):
@@ -491,9 +498,20 @@ class XmlEngine:
     def merge_accounts(self, payload, metadata, source_id, target_id):
         book, _view, details = self._open(payload, metadata)
         self._checked(check_merge, {a["id"]: a for a in details["accounts"]}, source_id, target_id)
+        for identity in (source_id, target_id):
+            node = book.account(identity)
+            lots = _kid(node, "act:lots") if node is not None else None
+            _require(lots is None or not any(c.nodeType == c.ELEMENT_NODE for c in lots.childNodes),
+                     "This account owns GnuCash lots. Merge it in GnuCash so the lots move with its postings.")
+        references = book._preserved_references(source_id)
+        _require(not references,
+                 f"This account is used by preserved GnuCash records ({', '.join(references)}). Merge it in GnuCash; "
+                 "nothing was changed.")
         for transaction in book.transactions():
             for split in book.splits(transaction):
                 if _text(split, "split:account") == source_id:
+                    _require(_kid(split, "split:lot") is None,
+                             "A split on this account uses a GnuCash lot. Merge it in GnuCash so the lot moves safely.")
                     book.put(split, "split:account", target_id, _SPLIT_ORDER, type="guid")
         self._delete(book, source_id)
         return self._done(book, account_id=target_id)
@@ -558,10 +576,32 @@ class XmlEngine:
         self._write(book, view, node, posting)
         return self._done(book, transaction_id=identity)
 
+    @staticmethod
+    def _protected_transaction(node):
+        """Describe GnuCash details that rewriting this transaction's splits would drop, or ""."""
+        for child in node.childNodes:
+            if child.nodeType == child.ELEMENT_NODE and child.tagName not in _TRANSACTION_TAGS:
+                return child.tagName
+        for split in _kids(_kid(node, "trn:splits"), "trn:split") if _kid(node, "trn:splits") else []:
+            if _kid(split, "split:lot") is not None:
+                return "a split lot"
+            for child in split.childNodes:
+                if child.nodeType != child.ELEMENT_NODE:
+                    continue
+                if child.tagName == "split:slots" and any(c.nodeType == c.ELEMENT_NODE for c in child.childNodes):
+                    return "split slots"
+                if child.tagName not in _SPLIT_TAGS:
+                    return child.tagName
+        return ""
+
     def edit_transaction(self, payload, metadata, transaction_id, posting, *, override_reconciled):
         book, view, _details = self._open(payload, metadata)
         node = self._transaction(book, transaction_id)
         self._require_unreconciled(book, node, override_reconciled)
+        protected = self._protected_transaction(node)
+        _require(not protected,
+                 f"This transaction holds GnuCash {protected} data that the browser edition cannot rewrite safely. "
+                 "It can be read and deleted here, or edited in GnuCash. Nothing was changed.")
         self._write(book, view, node, posting)
         return self._done(book, transaction_id=transaction_id)
 
@@ -569,6 +609,10 @@ class XmlEngine:
         book, _view, _details = self._open(payload, metadata)
         node = self._transaction(book, transaction_id)
         self._require_unreconciled(book, node, override_reconciled)
+        references = book._preserved_references(transaction_id, ("gnc:transaction",))
+        _require(not references,
+                 f"This transaction is used by preserved GnuCash records ({', '.join(references)}). Delete it in "
+                 "GnuCash; nothing was changed.")
         book.book.removeChild(node)
         return self._done(book, transaction_id=transaction_id)
 

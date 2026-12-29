@@ -1,0 +1,46 @@
+Browser edition real Chromium / Pyodide click-through — 2026-12-28
+====================================================================
+
+Environment: Linux VM, Python 3.12.3, Playwright 1.66.1, Chrome Headless Shell 161.0.8219.4,
+Pyodide 0.28.3 loaded from jsDelivr, synthetic data only. Site built by
+`python3 scripts/build_pages.py .runtime/site-check` and served on http://127.0.0.1:8765/.
+
+Command (after installing Playwright Chromium and its libraries under .runtime/syslibs):
+  LD_LIBRARY_PATH="$PWD/.runtime/syslibs/usr/lib/x86_64-linux-gnu:$PWD/.runtime/syslibs/lib/x86_64-linux-gnu" \
+  PATH="$PWD/.runtime/syslibs/usr/bin:$PATH" FONTCONFIG_FILE="$PWD/.runtime/fonts.conf" \
+  .runtime/venv/bin/python .runtime/browser_clickthrough.py
+
+Observed output (exact headings and values):
+  OPENED Smoke Co · You (admin) · Encrypted file
+  SIGNIN Sign in | company: /Smoke Co.aera | dir hidden: True | details hidden: True | open-file: 1
+  SIGNEDIN Smoke Co · owner (admin) · Encrypted file | title: Users - Aera
+  BACKUPFOLDER /work/Aera backups
+  BACKUPRESULT Ran Yes Backup Folder /work/Aera backups/Smoke Co-20261228T225330454000Z Format 1 ...
+  AI Configured: auto at / ; AI help needs the desktop or server edition, or a reachable model server. The browser edition keeps every accounting screen and works without AI.
+  REPORTS Reports
+  ERRORS [page errors: none; console errors: none]
+
+Click-through steps that ran in real Chromium:
+1. Start panel reached "Ready."; opened the example company and reached Home with no page/console errors.
+2. Created a new password-encrypted company from the start panel. This first exposed a real browser bug:
+   Pyodide's hashlib lacks pbkdf2_hmac ("module 'hashlib' has no attribute 'pbkdf2_hmac'"). Added a
+   cryptography-backed PBKDF2-HMAC-SHA256 fallback in aera.browser, rebuilt the site, and reran.
+3. Opened Users, created the first admin ("owner"). The local owner token ended and the page showed
+   Sign in with the current company selected. Server-only sign-in controls (company folder, Load
+   companies, New company details) were hidden; "Open a different file" was present.
+4. Signed in as owner on the encrypted company. Shell opened as "Smoke Co · owner (admin) · Encrypted file".
+5. Opened Settings > Backups. The external folder defaulted to /work/Aera backups inside the browser
+   workspace. Clicking "Back up now" created and verified a backup copy inside the workspace.
+6. Opened AI assistant: it shows the clear browser-edition explanation instead of attempting a server call.
+7. Opened Reports: the Reports screen loaded.
+
+Automated checks run on the same tree:
+- node --check browser/boot.js; node --check browser/worker.js -> exit 0.
+- PYTHONPATH=src QT_QPA_PLATFORM=offscreen .runtime/venv/bin/python -m pytest -q
+  tests/test_browser.py tests/test_xml_engine.py tests/test_web_offline_page.py tests/test_web_page_script.py
+  -> 62 passed, 2 skipped (native GnuCash tests: AERA_RUN_NATIVE unset), 3 subtests passed, exit 0.
+- python3 scripts/build_pages.py .runtime/site-check -> exit 0.
+
+Not covered: Windows/Android devices, very large company files, phones other than a 1280x900 Chromium
+window, live AI or bank feeds, and native GnuCash round-trip tests (skipped). Browser roles control app
+actions only; local page/device data is not a security boundary.

@@ -533,12 +533,76 @@ def approve_document(store, fields, *, draft_id=None, doc_id=None):
     return update_group(store, "receivables", ReceivablesBook, mutate)
 
 
-def void_document(store, doc_id, reason, on=""):
-    """Void an approved document before it is posted (no payments, credits or refunds)."""
+def credit_with_returns(service, path, doc_id, amount, posted_on, returns=None, *, actor="aera-ui"):
+    """Record and post a credit note, returning stock for item-linked lines when returns are given.
+
+    `returns` is [{"line_index": 2, "quantity": "1"}] (1-based line numbers, exact decimal quantities).
+    An empty list records a price-only credit with no stock movement. When returns is None, the credit
+    must close the document; then every remaining item quantity is returned. On any refusal the book
+    is restored and nothing is posted or saved.
+    """
+    from aera import arap_posting, party_book
+    security.permit(path, "records")
+    security.permit(path, "post")
+    if service is None:
+        raise ItemizedError("Posting a credit note needs the GnuCash engine, which is not configured. "
+                            "Nothing was posted.")
+    from aera.storage import CompanyStore
+    store = CompanyStore(path)
+    state = load_state(store)
+    book = state.get("receivables") or ReceivablesBook()
+    row = next((d for d in book.to_dict()["documents"] if d["id"] == doc_id), None)
+    if row is None:
+        raise ItemizedError(f"No invoice or bill {doc_id!r} in this company.")
+    if doc_id not in arap_posting.read_links(store):
+        raise ItemizedError(f"Post {doc_id} to the ledger before recording a credit note. "
+                            "Nothing was changed.")
+    book_type, saved = type(book), book.to_dict()
+    credit_id = party_book.record_adjustment(store, "credit", doc_id, amount, posted_on)
+    company_id = CompanyStore(path).read().metadata["company_id"]
+    command_id = arap_posting.command_id_for(company_id, f"credit:{doc_id}/{credit_id}")
+
+    def posted_in_ledger():
+        from aera.postings import read_postings
+        return any(row.get("command_id") == command_id for row in read_postings(store))
+
+    try:
+        arap_posting.post_adjustment(service, path, doc_id, credit_id, "credit", str(amount).strip(),
+                                     str(posted_on).strip(), actor=actor, returns=returns)
+    except (ValueError, PermissionError) as error:
+        if not posted_in_ledger():
+            from aera.company_records import update_group
+            update_group(store, "receivables", book_type, lambda _c: (book_type.from_dict(saved), None))
+            raise ItemizedError(str(error)) from None
+        # The ledger posting exists, so keep the credit note and retry once to finish saving
+        # the stock links and the AR/AP link instead of rolling back the book.
+        try:
+            arap_posting.post_adjustment(service, path, doc_id, credit_id, "credit", str(amount).strip(),
+                                         str(posted_on).strip(), actor=actor, returns=returns)
+        except (ValueError, PermissionError) as second:
+            raise ItemizedError(
+                f"{error}. Credit note {credit_id} is in the ledger, but its stock return could not be "
+                f"saved: {second}") from None
+    return credit_id
+
+
+def void_document(store, doc_id, reason, on="", *, service=None, actor="aera-document-void"):
+    """Void an approved document before it is posted, or reverse a posted item-linked document.
+
+    A posted item-linked invoice or bill needs `service` (the ledger engine). Its ledger entry and
+    linked stock movements are reversed together and the void record keeps both sides' ids. A posted
+    single-amount document or one with payments/credits/refunds is still refused here.
+    """
     from aera import arap_posting
     security.permit(store.path, "records")
     reason_text = _text(reason, "Reason", 500, required=True)
     book = _book(store)
+    existing_void = next((row for row in book.to_dict().get("voided", [])
+                          if row.get("id") == doc_id and row.get("reversal")), None)
+    if existing_void is not None:
+        if service is None:
+            raise ItemizedError(f"{doc_id} is already voided; the ledger engine is not needed for a retry.")
+        return existing_void
     row = next((d for d in book.to_dict()["documents"] if d["id"] == doc_id), None)
     if row is None:
         raise ItemizedError(f"No invoice or bill {doc_id!r} in this company.")
@@ -546,9 +610,17 @@ def void_document(store, doc_id, reason, on=""):
     if link is not None and link.native_transaction_id:
         from aera import inventory_posting
         if inventory_posting.linked_lines(row):
-            raise ItemizedError(f"{doc_id} is posted to the ledger and includes inventory items; Aera has no "
-                                "automatic reversal for it yet. Reverse the ledger entries with a manual journal "
-                                "entry and adjust stock separately. Nothing was changed.")
+            voided_on = _date(on, "Void date", required=False) or date.today().isoformat()
+            if voided_on < row["posted_on"]:
+                raise ItemizedError("Void date cannot be before the document date. Nothing was changed.")
+            if service is None:
+                raise ItemizedError(f"{doc_id} is posted to the ledger and includes inventory items. Reversing "
+                                    "it needs the ledger engine, which is not configured. Nothing was changed.")
+            try:
+                return arap_posting.reverse_document(service, store.path, doc_id, reason=reason_text,
+                                                     on=voided_on, actor=actor)
+            except arap_posting.ArapPostingError as error:
+                raise ItemizedError(str(error)) from None
         raise ItemizedError(f"{doc_id} is posted to the ledger; it cannot be voided here. Record a credit "
                             "note for the open balance or refund the payment instead. Nothing was changed.")
     voided_on = _date(on, "Void date", required=False) or date.today().isoformat()

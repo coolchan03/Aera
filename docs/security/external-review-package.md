@@ -125,7 +125,7 @@ Evidence documents to read before testing:
   review)
 - `docs/audit/2026-12-25-remediation.md` (what changed, verification counts, limits)
 - `docs/WHAT_IS_LEFT.md` and `docs/feature-registry.json` (open items and statuses)
-- `docs/SIMPLEFIN.md`, `docs/OCR.md`, `docs/BROWSER.md`, `docs/android/README.md`
+- `docs/archive/SIMPLEFIN.md`, `docs/OCR.md`, `docs/BROWSER.md`, `docs/android/README.md`
 - `docs/release/SIGNING.md`, `docs/release/SBOM.md`, `docs/release/RELEASE_CHECKLIST.md`
 
 Key tests: `tests/test_role_enforcement.py`, `tests/test_web_security.py`, `tests/test_web.py`,

@@ -1,0 +1,414 @@
+
+$ /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake --build /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build --target check --parallel 4
+[1/266] Building C object libgnucash/gnc-module/test/mod-ordinary/CMakeFiles/ordinary.dir/ordinary.c.o
+[2/266] Building C object libgnucash/gnc-module/test/mod-withdep/CMakeFiles/withdep.dir/withdep.c.o
+[3/266] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/libgnucash/core-utils && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -D SRC=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/libgnucash/core-utils/gnc-vcs-info.h.in -D DST=/workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/libgnucash/core-utils/gnc-vcs-info.h -D SRC_DIR=/workspace/chats/fd0751dda0c3a0c4c6fe9033/third_party/gnucash -D SHELL="/usr/bin/bash" -P /workspace/chats/fd0751dda0c3a0c4c6fe9033/third_party/gnucash/cmake/git2version-info.cmake
+[4/233] Linking C shared library lib/gnucash/test/libordinary.so
+[5/233] Building C object libgnucash/gnc-module/test/misc-mods/CMakeFiles/gncmod-agedver.dir/agedver.c.o
+[6/233] Linking C shared library lib/gnucash/test/libwithdep.so
+[7/233] Building C object libgnucash/gnc-module/test/misc-mods/CMakeFiles/gncmod-incompatdep.dir/incompatdep.c.o
+[8/233] Building C object libgnucash/gnc-module/test/misc-mods/CMakeFiles/gncmod-futuremodsys.dir/futuremodsys.c.o
+[9/233] Building C object libgnucash/gnc-module/test/mod-ordinary/CMakeFiles/gncmod-ordinary.dir/gnc-mod-ordinary.c.o
+[10/233] Building C object libgnucash/gnc-module/test/mod-withdep/CMakeFiles/gncmod-withdep.dir/gnc-mod-withdep.c.o
+[11/233] Building C object libgnucash/app-utils/test/CMakeFiles/test-exp-parser.dir/test-exp-parser.c.o
+[12/233] Building CXX object libgnucash/app-utils/test/CMakeFiles/test-print-parse-amount.dir/test-print-parse-amount.cpp.o
+[13/233] Building CXX object libgnucash/app-utils/test/CMakeFiles/test-sx.dir/test-sx.cpp.o
+[14/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-dom-converters1.dir/test-dom-converters1.cpp.o
+[15/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-load-backend.dir/test-load-backend.cpp.o
+[16/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-kvp-frames.dir/test-kvp-frames.cpp.o
+[17/233] Building CXX object libgnucash/app-utils/test/CMakeFiles/test-autoclear.dir/test-autoclear.cpp.o
+[18/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-load-xml2.dir/test-load-xml2.cpp.o
+[19/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-load-example-account.dir/test-load-example-account.cpp.o
+[20/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-string-converters.dir/test-string-converters.cpp.o
+[21/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml-account.dir/test-xml-account.cpp.o
+[22/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml-account.dir/test-file-stuff.cpp.o
+[23/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-load-save-files.dir/gtest-load-save-files.cpp.o
+[24/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml-commodity.dir/test-xml-commodity.cpp.o
+[25/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml-contents.dir/gtest-xml-contents.cpp.o
+[26/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml-commodity.dir/test-file-stuff.cpp.o
+[27/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml-pricedb.dir/test-xml-pricedb.cpp.o
+[28/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml-pricedb.dir/test-file-stuff.cpp.o
+[29/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml-transaction.dir/test-xml-transaction.cpp.o
+[30/233] Building CXX object libgnucash/backend/dbi/test/CMakeFiles/test-backend-dbi.dir/test-backend-dbi.cpp.o
+[31/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml-transaction.dir/test-file-stuff.cpp.o
+[32/233] Building CXX object libgnucash/backend/xml/test/CMakeFiles/test-xml2-is-file.dir/test-xml2-is-file.cpp.o
+[33/233] Building CXX object libgnucash/backend/dbi/test/CMakeFiles/test-backend-dbi.dir/test-dbi-business-stuff.cpp.o
+[34/233] Building CXX object libgnucash/backend/dbi/test/CMakeFiles/test-backend-dbi.dir/test-dbi-stuff.cpp.o
+[35/233] Building CXX object libgnucash/backend/dbi/test/CMakeFiles/test-backend-dbi.dir/test-backend-dbi-basic.cpp.o
+[36/233] Building CXX object libgnucash/backend/dbi/test/CMakeFiles/test-backend-dbi.dir/__/gnc-dbisqlresult.cpp.o
+[37/233] Building CXX object libgnucash/backend/sql/test/CMakeFiles/test-column-types.dir/test-column-types.cpp.o
+[38/233] Building CXX object libgnucash/backend/dbi/test/CMakeFiles/test-backend-dbi.dir/__/gnc-dbisqlconnection.cpp.o
+[39/233] Building CXX object libgnucash/backend/sql/test/CMakeFiles/test-sqlbe.dir/test-sqlbe.cpp.o
+[40/233] Building C object libgnucash/core-utils/test/CMakeFiles/test-gnc-glib-utils.dir/test-gnc-glib-utils.c.o
+[41/233] Building C object libgnucash/core-utils/test/CMakeFiles/test-resolve-file-path.dir/test-resolve-file-path.c.o
+[42/233] Building C object libgnucash/core-utils/test/CMakeFiles/test-userdata-dir.dir/test-userdata-dir.c.o
+[43/233] Building C object libgnucash/core-utils/test/CMakeFiles/test-userdata-dir-invalid-home.dir/test-userdata-dir-invalid-home.c.o
+[44/233] Building C object libgnucash/core-utils/test/CMakeFiles/test-gnc-path-util.dir/__/gnc-path.c.o
+[45/233] Building C object libgnucash/core-utils/test/CMakeFiles/test-gnc-path-util.dir/__/binreloc.c.o
+[46/233] Building CXX object libgnucash/backend/sql/test/CMakeFiles/test-sqlbe.dir/utest-gnc-backend-sql.cpp.o
+[47/233] Building CXX object libgnucash/core-utils/test/CMakeFiles/test-gnc-path-util.dir/__/gnc-locale-utils.cpp.o
+[48/233] Building CXX object libgnucash/core-utils/test/CMakeFiles/test-gnc-path-util.dir/gtest-path-utilities.cpp.o
+[49/233] Building CXX object libgnucash/core-utils/test/CMakeFiles/test-gnc-unicode.dir/__/gnc-unicode.cpp.o
+[50/233] Building C object libgnucash/core-utils/test/CMakeFiles/test-gnc-unicode.dir/__/gnc-locale-utils.c.o
+[51/233] Building CXX object libgnucash/core-utils/test/CMakeFiles/test-gnc-path-util.dir/__/gnc-filepath-utils.cpp.o
+[52/233] Building C object libgnucash/engine/test/CMakeFiles/test-load-engine.dir/test-load-engine.c.o
+[53/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-guid.dir/test-guid.cpp.o
+[54/233] Building C object libgnucash/engine/test/CMakeFiles/test-object.dir/test-object.c.o
+[55/233] Building CXX object libgnucash/core-utils/test/CMakeFiles/test-gnc-unicode.dir/gtest-gnc-unicode.cpp.o
+[56/233] Building CXX object libgnucash/backend/dbi/test/CMakeFiles/test-backend-dbi.dir/__/gnc-backend-dbi.cpp.o
+[57/233] Building C object libgnucash/engine/test/CMakeFiles/test-qof.dir/test-qof.c.o
+[58/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-commodities.dir/test-commodities.cpp.o
+[59/233] Building C object libgnucash/engine/test/CMakeFiles/test-qof.dir/test-gnc-date.c.o
+[60/233] Building C object libgnucash/engine/test/CMakeFiles/test-qof.dir/test-qofobject.c.o
+[61/233] Building C object libgnucash/engine/test/CMakeFiles/test-qof.dir/test-qof-string-cache.c.o
+[62/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-qof.dir/test-qofbook.cpp.o
+[63/233] Building C object libgnucash/engine/test/CMakeFiles/test-qof.dir/__/__/__/common/test-core/unittest-support.c.o
+[64/233] Building CXX object libgnucash/app-utils/test/CMakeFiles/test-gnc-quotes.dir/gtest-gnc-quotes.cpp.o
+[65/233] Building C object libgnucash/engine/test/CMakeFiles/test-engine.dir/test-engine.c.o
+[66/233] Building C object libgnucash/engine/test/CMakeFiles/test-engine.dir/test-gnc-uri-utils.c.o
+[67/233] Building C object libgnucash/engine/test/CMakeFiles/test-engine.dir/test-engine-kvp-properties.c.o
+[68/233] Building C object libgnucash/engine/test/CMakeFiles/test-engine.dir/utest-Budget.c.o
+[69/233] Building C object libgnucash/engine/test/CMakeFiles/test-engine.dir/utest-Invoice.c.o
+[70/233] Building C object libgnucash/engine/test/CMakeFiles/test-engine.dir/utest-Entry.c.o
+[71/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-qof.dir/test-qofinstance.cpp.o
+[72/233] Building C object libgnucash/engine/test/CMakeFiles/test-engine.dir/utest-gnc-pricedb.c.o
+[73/233] Building C object libgnucash/engine/test/CMakeFiles/test-engine.dir/__/__/__/common/test-core/unittest-support.c.o
+[74/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-engine.dir/utest-Account.cpp.o
+[75/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-account-object.dir/test-account-object.cpp.o
+[76/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-group-vs-book.dir/test-group-vs-book.cpp.o
+[77/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-lots.dir/test-lots.cpp.o
+[78/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-engine.dir/utest-Split.cpp.o
+[79/233] Building C object libgnucash/engine/test/CMakeFiles/test-querynew.dir/test-querynew.c.o
+[80/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-query.dir/test-query.cpp.o
+[81/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-transaction-reversal.dir/test-transaction-reversal.cpp.o
+[82/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-split-vs-account.dir/test-split-vs-account.cpp.o
+[83/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-transaction-voiding.dir/test-transaction-voiding.cpp.o
+[84/233] Building C object libgnucash/engine/test/CMakeFiles/test-business.dir/test-business.c.o
+[85/233] Building C object libgnucash/engine/test/CMakeFiles/test-address.dir/test-address.c.o
+[86/233] Building C object libgnucash/engine/test/CMakeFiles/test-customer.dir/test-customer.c.o
+[87/233] Building C object libgnucash/engine/test/CMakeFiles/test-recurrence.dir/test-recurrence.c.o
+[88/233] Building C object libgnucash/engine/test/CMakeFiles/test-employee.dir/test-employee.c.o
+[89/233] Building C object libgnucash/engine/test/CMakeFiles/test-job.dir/test-job.c.o
+[90/233] Building C object libgnucash/engine/test/CMakeFiles/test-vendor.dir/test-vendor.c.o
+[91/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-engine.dir/utest-Transaction.cpp.o
+[92/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-numeric.dir/__/gnc-rational.cpp.o
+[93/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-numeric.dir/test-numeric.cpp.o
+[94/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-numeric.dir/__/gnc-int128.cpp.o
+[95/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-guid.dir/__/guid.cpp.o
+[96/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-guid.dir/test-gnc-guid.cpp.o
+[97/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-kvp-value.dir/__/kvp-value.cpp.o
+[98/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-kvp-value.dir/test-kvp-value.cpp.o
+[99/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-qofsession.dir/__/qofsession.cpp.o
+[100/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-qofsession.dir/test-qofsession.cpp.o
+[101/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-kvp-value.dir/test-kvp-frame.cpp.o
+[102/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-qofid.dir/test-qofid.cpp.o
+[103/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-int128.dir/__/gnc-int128.cpp.o
+[104/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-rational.dir/__/gnc-rational.cpp.o
+[105/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-euro.dir/gtest-gnc-euro.cpp.o
+[106/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-rational.dir/__/gnc-int128.cpp.o
+[107/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-int128.dir/gtest-gnc-int128.cpp.o
+[108/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-numeric.dir/__/gnc-numeric.cpp.o
+[109/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-rational.dir/__/gnc-timezone.cpp.o
+[110/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-rational.dir/__/qoflog.cpp.o
+[111/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-rational.dir/__/gnc-date.cpp.o
+[112/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-rational.dir/__/__/core-utils/gnc-locale-utils.cpp.o
+[113/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-numeric.dir/__/gnc-rational.cpp.o
+[114/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-numeric.dir/__/gnc-int128.cpp.o
+[115/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-rational.dir/gtest-gnc-rational.cpp.o
+[116/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-rational.dir/__/gnc-numeric.cpp.o
+[117/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-rational.dir/__/gnc-datetime.cpp.o
+[118/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-numeric.dir/__/gnc-date.cpp.o
+[119/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-numeric.dir/__/gnc-timezone.cpp.o
+[120/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-numeric.dir/__/qoflog.cpp.o
+[121/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-numeric.dir/__/__/core-utils/gnc-locale-utils.cpp.o
+[122/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-timezone.dir/__/gnc-timezone.cpp.o
+[123/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-numeric.dir/__/gnc-numeric.cpp.o
+[124/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-numeric.dir/__/gnc-datetime.cpp.o
+[125/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-numeric.dir/gtest-gnc-numeric.cpp.o
+[126/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-timezone.dir/gtest-gnc-timezone.cpp.o
+[127/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-datetime.dir/__/qoflog.cpp.o
+[128/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-datetime.dir/__/gnc-date.cpp.o
+[129/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-datetime.dir/__/gnc-timezone.cpp.o
+[130/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-datetime.dir/__/__/core-utils/gnc-locale-utils.cpp.o
+[131/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-qofquerycore.dir/gtest-qofquerycore.cpp.o
+[132/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-qofevent.dir/gtest-qofevent.cpp.o
+[133/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-datetime.dir/gtest-gnc-datetime.cpp.o
+[134/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-import-map.dir/gtest-import-map.cpp.o
+[135/233] Building C object libgnucash/gnc-module/test/CMakeFiles/test-load-c.dir/test-load-c.c.o
+[136/233] Building C object libgnucash/gnc-module/test/CMakeFiles/test-modsysver.dir/test-modsysver.c.o
+[137/233] Building C object libgnucash/gnc-module/test/CMakeFiles/test-incompatdep.dir/test-incompatdep.c.o
+[138/233] Building C object libgnucash/gnc-module/test/CMakeFiles/test-agedver.dir/test-agedver.c.o
+[139/233] Building C object libgnucash/gnc-module/test/CMakeFiles/test-dynload.dir/test-dynload.c.o
+[140/233] Linking C shared library lib/gnucash/test/libgncmod-agedver.so
+[141/233] Linking C shared library lib/gnucash/test/future/libgncmod-futuremodsys.so
+[142/233] Linking C shared library lib/gnucash/test/libgncmod-incompatdep.so
+[143/233] Linking C shared library lib/gnucash/test/libgncmod-ordinary.so
+[144/233] Linking C shared library lib/gnucash/test/libgncmod-withdep.so
+[145/233] Building C object libgnucash/tax/test/CMakeFiles/test-link-module-tax-us.dir/test-link-module.c.o
+[146/233] Building CXX object bindings/guile/test/CMakeFiles/test-scm-query.dir/test-scm-query.cpp.o
+[147/233] Building CXX object bindings/guile/test/CMakeFiles/test-print-queries.dir/test-print-queries.cpp.o
+[148/233] Building CXX object bindings/guile/test/CMakeFiles/test-scm-query-string.dir/test-scm-query-string.cpp.o
+[149/233] Building C object bindings/python/CMakeFiles/sqlite3test.dir/sqlite3test.c.o
+[150/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-option.dir/gtest-gnc-optiondb.cpp.o
+[151/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-datetime.dir/__/gnc-datetime.cpp.o
+[152/233] Linking CXX executable bin/test-exp-parser
+[153/233] Linking CXX executable bin/test-print-parse-amount
+[154/233] Linking CXX executable bin/test-sx
+[155/233] Linking CXX executable bin/test-autoclear
+[156/233] Linking CXX executable bin/test-gnc-quotes
+[157/233] Linking CXX executable bin/test-dom-converters1
+[158/233] Linking CXX executable bin/test-kvp-frames
+[159/233] Linking CXX executable bin/test-load-backend
+[160/233] Linking CXX executable bin/test-load-xml2
+[161/233] Linking CXX executable bin/test-load-save-files
+[162/233] Linking CXX executable bin/test-load-example-account
+[163/233] Linking CXX executable bin/test-string-converters
+[164/233] Linking CXX executable bin/test-xml-contents
+[165/233] Linking CXX executable bin/test-xml-commodity
+[166/233] Linking CXX executable bin/test-xml-account
+[167/233] Linking CXX executable bin/test-xml-transaction
+[168/233] Linking CXX executable bin/test-xml-pricedb
+[169/233] Linking CXX executable bin/test-xml2-is-file
+[170/233] Linking CXX executable bin/test-backend-dbi
+[171/233] Linking CXX executable bin/test-column-types
+[172/233] Linking CXX executable bin/test-sqlbe
+[173/233] Linking C executable bin/test-gnc-glib-utils
+[174/233] Linking C executable bin/test-resolve-file-path
+[175/233] Linking C executable bin/test-userdata-dir
+[176/233] Linking C executable bin/test-userdata-dir-invalid-home
+[177/233] Linking CXX executable bin/test-gnc-path-util
+[178/233] Linking CXX executable bin/test-gnc-unicode
+[179/233] Linking CXX executable bin/test-load-engine
+[180/233] Linking CXX executable bin/test-guid
+[181/233] Linking CXX executable bin/test-object
+[182/233] Linking CXX executable bin/test-commodities
+[183/233] Linking CXX executable bin/test-qof
+[184/233] Linking CXX executable bin/test-engine
+[185/233] Linking CXX executable bin/test-account-object
+[186/233] Linking CXX executable bin/test-group-vs-book
+[187/233] Linking CXX executable bin/test-lots
+[188/233] Linking CXX executable bin/test-querynew
+[189/233] Linking CXX executable bin/test-query
+[190/233] Linking CXX executable bin/test-split-vs-account
+[191/233] Linking CXX executable bin/test-transaction-reversal
+[192/233] Linking CXX executable bin/test-recurrence
+[193/233] Linking CXX executable bin/test-transaction-voiding
+[194/233] Linking CXX executable bin/test-business
+[195/233] Linking CXX executable bin/test-address
+[196/233] Linking CXX executable bin/test-customer
+[197/233] Linking CXX executable bin/test-employee
+[198/233] Linking CXX executable bin/test-job
+[199/233] Linking CXX executable bin/test-vendor
+[200/233] Linking CXX executable bin/test-gnc-guid
+[201/233] Linking CXX executable bin/test-numeric
+[202/233] Linking CXX executable bin/test-kvp-value
+[203/233] Linking CXX executable bin/test-qofsession
+[204/233] Linking CXX executable bin/test-qofid
+[205/233] Linking CXX executable bin/test-gnc-euro
+[206/233] Linking CXX executable bin/test-gnc-int128
+[207/233] Linking CXX executable bin/test-gnc-rational
+[208/233] Linking CXX executable bin/test-gnc-numeric
+[209/233] Linking CXX executable bin/test-gnc-timezone
+[210/233] Linking CXX executable bin/test-import-map
+[211/233] Linking CXX executable bin/test-gnc-datetime
+[212/233] Linking CXX executable bin/test-qofquerycore
+[213/233] Linking CXX executable bin/test-qofevent
+[214/233] Linking C executable bin/test-load-c
+[215/233] Linking C executable bin/test-modsysver
+[216/233] Linking C executable bin/test-incompatdep
+[217/233] Linking C executable bin/test-agedver
+[218/233] Linking C executable bin/test-dynload
+[219/233] Linking C executable bin/test-link-module-tax-us
+[220/233] Linking CXX executable bin/test-scm-query
+[221/233] Linking CXX executable bin/test-print-queries
+[222/233] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python/gnucash_core_c.py /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[223/233] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/gnucash/_gnucash_core_c.so /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[224/233] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python/sw_core_utils.py /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[225/233] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/gnucash/_sw_core_utils.so /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[226/233] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python/sw_app_utils.py /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[227/233] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/bindings/python && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/cmake -E copy /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/gnucash/_sw_app_utils.so /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build/lib/python3.13/site-packages/gnucash
+[228/233] Linking CXX executable bin/test-scm-query-string
+[229/233] Building CXX object libgnucash/engine/test/CMakeFiles/test-gnc-option.dir/gtest-gnc-option.cpp.o
+[230/233] Linking CXX executable bin/test-gnc-option
+[231/233] Building C object bindings/python/CMakeFiles/sqlite3test.dir/gnucash_core.c.o
+[232/233] Linking C executable bin/sqlite3test
+[233/233] cd /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build && /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/env/bin/ctest
+Test project /workspace/chats/fd0751dda0c3a0c4c6fe9033/.runtime/gnucash-repro/build
+      Start  1: test-exp-parser
+ 1/87 Test  #1: test-exp-parser ..................   Passed    0.07 sec
+      Start  2: test-print-parse-amount
+ 2/87 Test  #2: test-print-parse-amount ..........   Passed    0.04 sec
+      Start  3: test-sx
+ 3/87 Test  #3: test-sx ..........................   Passed    0.06 sec
+      Start  4: test-gnc-quotes
+ 4/87 Test  #4: test-gnc-quotes ..................   Passed    0.03 sec
+      Start  5: test-autoclear
+ 5/87 Test  #5: test-autoclear ...................   Passed    0.03 sec
+      Start  6: test-dom-converters1
+ 6/87 Test  #6: test-dom-converters1 .............   Passed    0.04 sec
+      Start  7: test-kvp-frames
+ 7/87 Test  #7: test-kvp-frames ..................   Passed    0.01 sec
+      Start  8: test-load-backend
+ 8/87 Test  #8: test-load-backend ................   Passed    0.01 sec
+      Start  9: test-load-xml2
+ 9/87 Test  #9: test-load-xml2 ...................   Passed    0.05 sec
+      Start 10: test-load-example-account
+10/87 Test #10: test-load-example-account ........   Passed    0.04 sec
+      Start 11: test-load-save-files
+11/87 Test #11: test-load-save-files .............   Passed    0.03 sec
+      Start 12: test-xml-contents
+12/87 Test #12: test-xml-contents ................   Passed    0.01 sec
+      Start 13: test-string-converters
+13/87 Test #13: test-string-converters ...........   Passed    0.01 sec
+      Start 14: test-xml-account
+14/87 Test #14: test-xml-account .................   Passed    0.01 sec
+      Start 15: test-xml-commodity
+15/87 Test #15: test-xml-commodity ...............   Passed    0.02 sec
+      Start 16: test-xml-pricedb
+16/87 Test #16: test-xml-pricedb .................   Passed    0.05 sec
+      Start 17: test-xml-transaction
+17/87 Test #17: test-xml-transaction .............   Passed    0.09 sec
+      Start 18: test-xml2-is-file
+18/87 Test #18: test-xml2-is-file ................   Passed    0.02 sec
+      Start 19: test-backend-dbi
+19/87 Test #19: test-backend-dbi .................   Passed   10.13 sec
+      Start 20: test-column-types
+20/87 Test #20: test-column-types ................   Passed    0.01 sec
+      Start 21: test-sqlbe
+21/87 Test #21: test-sqlbe .......................   Passed    0.01 sec
+      Start 22: test-gnc-glib-utils
+22/87 Test #22: test-gnc-glib-utils ..............   Passed    0.01 sec
+      Start 23: test-resolve-file-path
+23/87 Test #23: test-resolve-file-path ...........   Passed    0.01 sec
+      Start 24: test-userdata-dir
+24/87 Test #24: test-userdata-dir ................   Passed    0.01 sec
+      Start 25: test-userdata-dir-invalid-home
+25/87 Test #25: test-userdata-dir-invalid-home ...   Passed    0.01 sec
+      Start 26: test-gnc-path-util
+26/87 Test #26: test-gnc-path-util ...............   Passed    0.01 sec
+      Start 27: test-gnc-unicode
+27/87 Test #27: test-gnc-unicode .................   Passed    0.01 sec
+      Start 28: test-load-engine
+28/87 Test #28: test-load-engine .................   Passed    0.01 sec
+      Start 29: test-guid
+29/87 Test #29: test-guid ........................   Passed    0.10 sec
+      Start 30: test-object
+30/87 Test #30: test-object ......................   Passed    0.01 sec
+      Start 31: test-commodities
+31/87 Test #31: test-commodities .................   Passed    0.01 sec
+      Start 32: test-qof
+32/87 Test #32: test-qof .........................   Passed    0.02 sec
+      Start 33: test-engine
+33/87 Test #33: test-engine ......................   Passed    0.05 sec
+      Start 34: test-account-object
+34/87 Test #34: test-account-object ..............   Passed    0.01 sec
+      Start 35: test-group-vs-book
+35/87 Test #35: test-group-vs-book ...............   Passed    0.02 sec
+      Start 36: test-lots
+36/87 Test #36: test-lots ........................   Passed    0.03 sec
+      Start 37: test-querynew
+37/87 Test #37: test-querynew ....................   Passed    0.01 sec
+      Start 38: test-query
+38/87 Test #38: test-query .......................   Passed    0.08 sec
+      Start 39: test-split-vs-account
+39/87 Test #39: test-split-vs-account ............   Passed    0.01 sec
+      Start 40: test-transaction-reversal
+40/87 Test #40: test-transaction-reversal ........   Passed    0.01 sec
+      Start 41: test-transaction-voiding
+41/87 Test #41: test-transaction-voiding .........   Passed    0.01 sec
+      Start 42: test-recurrence
+42/87 Test #42: test-recurrence ..................   Passed    3.00 sec
+      Start 43: test-business
+43/87 Test #43: test-business ....................   Passed    0.02 sec
+      Start 44: test-address
+44/87 Test #44: test-address .....................   Passed    0.01 sec
+      Start 45: test-customer
+45/87 Test #45: test-customer ....................   Passed    0.01 sec
+      Start 46: test-employee
+46/87 Test #46: test-employee ....................   Passed    0.01 sec
+      Start 47: test-job
+47/87 Test #47: test-job .........................   Passed    0.01 sec
+      Start 48: test-vendor
+48/87 Test #48: test-vendor ......................   Passed    0.01 sec
+      Start 49: test-numeric
+49/87 Test #49: test-numeric .....................   Passed    0.01 sec
+      Start 50: test-gnc-guid
+50/87 Test #50: test-gnc-guid ....................   Passed    0.01 sec
+      Start 51: test-kvp-value
+51/87 Test #51: test-kvp-value ...................   Passed    0.01 sec
+      Start 52: test-qofsession
+52/87 Test #52: test-qofsession ..................   Passed    0.02 sec
+      Start 53: test-qofid
+53/87 Test #53: test-qofid .......................   Passed    0.01 sec
+      Start 54: test-gnc-euro
+54/87 Test #54: test-gnc-euro ....................   Passed    0.01 sec
+      Start 55: test-gnc-int128
+55/87 Test #55: test-gnc-int128 ..................   Passed    0.01 sec
+      Start 56: test-gnc-rational
+56/87 Test #56: test-gnc-rational ................   Passed    0.01 sec
+      Start 57: test-gnc-numeric
+57/87 Test #57: test-gnc-numeric .................   Passed    0.01 sec
+      Start 58: test-gnc-timezone
+58/87 Test #58: test-gnc-timezone ................   Passed    0.01 sec
+      Start 59: test-gnc-datetime
+59/87 Test #59: test-gnc-datetime ................   Passed    0.01 sec
+      Start 60: test-import-map
+60/87 Test #60: test-import-map ..................   Passed    0.01 sec
+      Start 61: test-qofquerycore
+61/87 Test #61: test-qofquerycore ................   Passed    0.01 sec
+      Start 62: test-qofevent
+62/87 Test #62: test-qofevent ....................   Passed    0.01 sec
+      Start 63: test-gnc-option
+63/87 Test #63: test-gnc-option ..................   Passed    0.01 sec
+      Start 64: test-load-c
+64/87 Test #64: test-load-c ......................   Passed    0.01 sec
+      Start 65: test-modsysver
+65/87 Test #65: test-modsysver ...................   Passed    0.01 sec
+      Start 66: test-incompatdep
+66/87 Test #66: test-incompatdep .................   Passed    0.01 sec
+      Start 67: test-agedver
+67/87 Test #67: test-agedver .....................   Passed    0.01 sec
+      Start 68: test-dynload
+68/87 Test #68: test-dynload .....................   Passed    0.01 sec
+      Start 69: test-link-module-tax-us
+69/87 Test #69: test-link-module-tax-us ..........   Passed    0.06 sec
+      Start 70: test-scm-query
+70/87 Test #70: test-scm-query ...................   Passed    0.03 sec
+      Start 71: test-create-account
+71/87 Test #71: test-create-account ..............   Passed    0.06 sec
+      Start 72: test-core-utils
+72/87 Test #72: test-core-utils ..................   Passed    0.06 sec
+      Start 73: test-business-core
+73/87 Test #73: test-business-core ...............   Passed    0.07 sec
+      Start 74: test-scm-engine
+74/87 Test #74: test-scm-engine ..................   Passed    0.09 sec
+      Start 75: test-scm-kvpvalue
+75/87 Test #75: test-scm-kvpvalue ................   Passed    0.06 sec
+      Start 76: test-options
+76/87 Test #76: test-options .....................   Passed    0.05 sec
+      Start 77: test-scm-utilities
+77/87 Test #77: test-scm-utilities ...............   Passed    0.05 sec
+      Start 78: test-module-deprecation
+78/87 Test #78: test-module-deprecation ..........   Passed    0.06 sec
+      Start 79: test-c-interface
+79/87 Test #79: test-c-interface .................   Passed    0.19 sec
+      Start 80: test-load-app-utils-module
+80/87 Test #80: test-load-app-utils-module .......   Passed    0.11 sec
+      Start 81: test-gnc-optiondb
+81/87 Test #81: test-gnc-optiondb ................   Passed    0.07 sec
+      Start 82: test-gnc-option-scheme-output
+82/87 Test #82: test-gnc-option-scheme-output ....   Passed    0.09 sec
+      Start 83: test-date-utilities
+83/87 Test #83: test-date-utilities ..............   Passed    0.06 sec
+      Start 84: test-print-queries
+84/87 Test #84: test-print-queries ...............   Passed    0.05 sec
+      Start 85: test-scm-query-string
+85/87 Test #85: test-scm-query-string ............   Passed    0.30 sec
+      Start 86: sqlite3test
+86/87 Test #86: sqlite3test ......................   Passed    0.01 sec
+      Start 87: python-bindings
+87/87 Test #87: python-bindings ..................   Passed    0.31 sec
+
+100% tests passed out of 87
+
+Total Test time (real) =  16.28 sec

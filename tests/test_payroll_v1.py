@@ -79,10 +79,19 @@ class GrossAndTaxTests(unittest.TestCase):
 
 
 class StateRuleTests(unittest.TestCase):
-    def test_state_with_income_tax_refuses_the_run(self):
+    def test_unknown_state_refuses_the_run(self):
         with self.assertRaises(PayrollV1Error) as cm:
-            employee_result(emp(state="MA"), 2026, no_tax_confirmed())
+            employee_result(emp(state="XX"), 2026, no_tax_confirmed())
         self.assertIn("state income tax", str(cm.exception))
+
+    def test_pay_run_form_filing_status_names_are_accepted(self):
+        # The form says single, mfj, mfs or hoh; the tax tables use single, married, head_of_household.
+        married = employee_result(emp(filing_status="mfj"), 2026, no_tax_confirmed())
+        household = employee_result(emp(filing_status="hoh"), 2026, no_tax_confirmed())
+        mfs = employee_result(emp(filing_status="mfs"), 2026, no_tax_confirmed())
+        self.assertEqual(married.income_tax, D("76.15"))
+        self.assertEqual(household.income_tax, D("114.92"))
+        self.assertEqual(mfs.income_tax, D("156.15"))
 
     def test_no_tax_state_without_a_confirmed_primary_source_blocks_the_run(self):
         with self.assertRaises(PayrollV1Error) as cm:

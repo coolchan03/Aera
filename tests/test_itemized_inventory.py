@@ -196,15 +196,16 @@ class ItemizedInventoryPostingTests(ItemizedInventoryBase):
         self.assertNotIn("DOC:INV-9001:L002", self.links())
         self.assertEqual(inventory_service.item_ledger(self.ws)[-1]["posted"], False)
 
-    def test_credit_note_on_item_linked_document_is_refused_and_rolled_back(self):
+    def test_partial_credit_note_without_return_quantities_is_refused_and_rolled_back(self):
         doc_id = docs.approve_document(self.store, self.invoice_fields())
         services.post_document(self.ws, doc_id)
         before = len(self.postings())
         with self.assertRaises(RecordError) as raised:
             services.credit_document(self.ws, doc_id, "25.00", "2026-03-12")
-        self.assertIn("inventory items", str(raised.exception))
+        self.assertIn("needs the returned line quantities", str(raised.exception))
         self.assertEqual(len(self.postings()), before)
         self.assertEqual(load_state(self.store)["receivables"].to_dict()["documents"][0]["credits"], [])
+        self.assertEqual(inventory_posting.saved_returns(self.store), [])
 
     def test_new_document_cannot_come_before_a_posted_inventory_movement(self):
         doc_id = docs.approve_document(self.store, self.invoice_fields())

@@ -1,7 +1,9 @@
 # Text recognition (OCR) and the statement page viewer
 
-Status as of 2026-12-25. This note covers the OCR reading of receipts and PDF statements and the desktop
-statement page viewer. It does not claim that a new Windows installer was built or tested in this session.
+Status as of 2026-12-28. This note covers the OCR reading of receipts and PDF statements, the statement
+parsing/review corrections and the desktop statement page viewer. It does not claim that a new Windows
+installer was built or tested in this session. Tesseract 5.5.6 and pypdfium2 were run on Linux from a
+portable local install; the Windows bundle remains unverified.
 
 ## How reading works
 
@@ -64,16 +66,21 @@ On **Documents: attachments per transaction** choose **Statement pages...**:
   from the page appears below, and lines on that page that fit the statement pattern are listed for checking.
 - Password-protected, damaged, empty and out-of-range PDFs show the reason in the dialog instead of failing
   silently; the same applies to damaged pictures.
-- The window is review only. It does not save or post anything and does not change a bank line. It tells the
-  user to correct wrong dates, amounts or signs in Bank review before posting.
+- The window never posts or changes anything in the ledger. A reviewed correction (with a reason) updates only
+  the saved bank line and appends an audit record to `statement_reviews`; wrong values can also be corrected with
+  Edit line in Bank review before posting.
 
 The Bank review page now also has a **Statement page...** button that opens the selected PDF-imported line's
-kept statement page directly in the same review-only viewer (added 2026-12-25). Lines without a kept PDF page
-show a plain message. The button does not post or change the line.
+kept statement page directly in the same viewer (added 2026-12-25). Lines without a kept PDF page show a plain
+message. The button does not post or change the line; saving a correction requires a reason and keeps history.
 
-**Still open:** the viewer shows the parsed page and its confidence, but it does not edit a bank line's date,
-amount or sign. Bank review currently offers sign reversal and account choice; per-line editing of an imported
-amount or date is not built. Itemized documents do not post inventory or COGS from an item reference.
+**Statement parsing and corrections (2026-12-28):** statement rows with ambiguous debit/credit cells, a missing
+reliable amount, a missing year or an invalid date are marked unresolved instead of guessed. Balance mismatches
+and low OCR confidence are flagged. PDF import fails closed while unresolved rows remain. The Bank review
+statement viewer can save a reviewed correction for an imported line; the correction updates only the saved
+bank line, keeps the category, requires the records permission, refuses matched or posted lines, and appends an
+audit record to `statement_reviews`. It does not post to the ledger or change a posted entry. The earlier notes
+about itemized documents not posting inventory/COGS are also closed (see the feature registry).
 
 ## Licences and notices
 
@@ -91,8 +98,10 @@ amount or date is not built. Itemized documents do not post inventory or COGS fr
 
 - `tests/test_ocr.py`: bundled lookup and override, `TESSDATA_PREFIX` for the bundled program, timeouts and start
   failures, PDF and picture page drawing, rotated pages, out-of-range pages, encrypted, damaged and empty PDFs,
-  and scanned pages with an injected OCR function. The real Tesseract picture test runs only where Tesseract is
-  installed (it was not installed in the Linux test environment).
+  and scanned pages with an injected OCR function. The real Tesseract picture test passed on Linux 2026-12-28
+  with portable Tesseract 5.5.6.
+- `tests/test_statement_parsing.py` and `tests/test_statement_review.py` (added 2026-12-28): unresolved-row
+  fail-closed parsing, correction history, posted/matched refusal and permission checks.
 - `tests/ui/test_attachments_ocr.py`: statement source listing for imported PDF lines and attachments, opening a
   line at its page, page navigation, text-layer and OCR confidence display, low-confidence warning, refused
   files, picture pages, and a check that reading changes no saved bank line.

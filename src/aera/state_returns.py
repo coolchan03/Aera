@@ -1,6 +1,6 @@
 """Quarterly unemployment return worksheets for Texas and Mississippi, built from approved pay runs.
 
-These are worksheets, not e-file formats and not official forms. They show only items verified from the
+These are worksheets only; e-file is intentionally out of scope for this feature. They are not official forms. They show only items verified from the
 sources below on 2026-12-25. The employer contribution rate is supplied by the user; nothing here guesses
 an employer's assigned rate, a training rate, or a late-filing penalty. Only approved pay runs are used.
 
@@ -11,7 +11,7 @@ Texas (TWC):
   14 of Form C-3. TWC's 2026 tax-rate page gives the $9,000 taxable wage base. TWC's due-date page gives
   the last day of the month after each quarter (next business day for a weekend or legal holiday).
 - TWC requires electronic filing (Rules 815.107 and 815.109); paper C-3/C-4 forms only with a hardship
-  waiver. Aera does not produce the TWC upload file formats.
+  waiver. Aera produces the worksheet only; e-file is out of scope by product decision.
 
 Mississippi (MDES):
 - MDES Form UI-2 (Employer's Quarterly Contribution Report), Items 5-10: total gross wages, non-taxable
@@ -376,7 +376,7 @@ def employee_row(employee):
 
 
 def pdf_bytes(result, company_name=""):
-    """A printable worksheet PDF. Not an official agency form and not an e-file format."""
+    """A printable worksheet PDF. Not an official agency form. E-file is intentionally out of scope."""
     try:
         from reportlab.lib import colors
         from reportlab.lib.pagesizes import letter

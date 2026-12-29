@@ -27,6 +27,22 @@ computation table "effective January 1, 2025 (no changes from January 1, 2014)":
 ($6,500 married filing jointly), $110 credit per exemption. Delaware has published no change for 2026; read
 2026-12-24. https://revenue.delaware.gov/employers/
 
+MA: Massachusetts Department of Revenue, Circular M, "Income Tax Withholding Tables at 5.0% Effective
+January 1, 2026" (Rev. 12/25), percentage method for wages, pages 12-13, read 2026-12-28.
+https://mass.gov/doc/massachusetts-circular-m-income-tax-withholding-tables-at-50-effective-january-1-2026/download
+
+NM: New Mexico Taxation and Revenue Department, FYI-104, "New Mexico Withholding Tax" (Rev. 11/2025,
+effective January 1, 2026), percentage-method Tables 1-8, pages 5-8, read 2026-12-28.
+https://realfile.tax.newmexico.gov/FYI-104%202026.pdf
+
+DC: OTR individual income tax rates for tax years beginning after 12/31/2021 (read 2026-12-28)
+https://otr.cfo.dc.gov/page/dc-individual-and-fiduciary-income-tax-rates ; OTR Tax Notice 2022-08
+(read 2026-12-28) says to use that rate schedule and the federal allowance amount
+https://otr.cfo.dc.gov/node/1625521 ; IRS Publication 15-T (2026) gives the 2026 federal allowance
+amount as $4,300 (read 2026-12-28) https://www.irs.gov/pub/irs-prior/p15t--2026.pdf . D.C. Code
+47-1812.08(b)(1A) allows no standard deduction allowance. OTR lists no 2026 withholding tables and
+says the D-4 is under review, so the District calculation follows that notice.
+
 Local taxes (Kentucky occupational, Pennsylvania earned income, Michigan city) and employee-paid
 unemployment contributions are not figured.
 """
@@ -38,7 +54,7 @@ from aera import state_withholding_tables as tables
 
 SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "ME", "MI",
              "MD", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
-             "WI", "WV", "DE")
+             "WI", "WV", "DE", "DC", "MA", "NM")
 
 
 def _rows(text):
@@ -144,7 +160,21 @@ def _number(answers, key, default):
     return value
 
 
-def withholding(state, wages, pay_periods, answers, filing_status="single", pay_date=None, federal=None):
+def _given(value, name):
+    """An optional nonnegative decimal argument (for example employee FICA withheld this pay)."""
+    if value is None:
+        return Decimal("0")
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        raise StateWithholdingError(f"{name} is not a number") from None
+    if not number.is_finite() or number < 0:
+        raise StateWithholdingError(f"{name} cannot be negative")
+    return number
+
+
+def withholding(state, wages, pay_periods, answers, filing_status="single", pay_date=None, federal=None,
+                *, fica=None, retirement=None, deductions_ytd=None):
     """Tax for one payment. answers is the employee's state certificate, as a dictionary:
     IL {"line1", "line2"} allowances; AZ {"percent"}; MI {"exemptions"}; any state may add
     {"additional": extra amount}. LA {"block_a": 0, 1 or 2}; GA {"dependents"}. IL and LA require one;
@@ -155,9 +185,16 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     MO {"status"} is needed when married. KS {"personal": 0, 1 or 2, "dependents"} is required.
     NE and OK {"allowances"}; VA {"exemptions", "age_blind"}; WI {"exemptions"}.
     AR, NY, OR (as "allowances"), RI {"exemptions"}; CA {"allowances", "estimated"}; MN, SC, VT {"allowances"};
-    ID {"child_allowance"} (yearly dollars). OR also needs federal."""
+    ID {"child_allowance"} (yearly dollars). OR also needs federal.
+    DC {"exemptions"} (D-4 allowances, default 0). MA {"exemptions"} (M-4 exemptions, default 0) and
+    optional {"blind": 0, 1 or 2}; MA also uses keyword arguments fica and retirement (employee
+    deductions this pay, already excluded from wages if retirement is not in wages) and deductions_ytd
+    (earlier 2026 amounts counted toward Circular M's $2,000 annual cap). NM uses no allowances; only
+    additional withholding and the filing status and pay frequency select its FYI-104 table."""
     if state not in SUPPORTED:
         raise StateWithholdingError(f"state income tax withholding for {state} is not implemented")
+    filing_status = {"married": "mfj", "married_filing_jointly": "mfj", "head_of_household": "hoh"}.get(
+        str(filing_status).strip().lower(), str(filing_status).strip().lower())
     if state == "IL" and answers is None:
         raise StateWithholdingError("the IL withholding certificate answers are required")
     if state == "LA" and (answers or {}).get("block_a") is None:
@@ -166,6 +203,8 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     if pay_periods <= 0:
         raise StateWithholdingError("pay periods must be more than zero")
     extra, wages, periods = _number(answers, "additional", "0"), Decimal(wages), Decimal(pay_periods)
+    if not wages.is_finite():
+        raise StateWithholdingError("wages must be a finite number")
     cent = Decimal("0.01")
 
     def taxable(exempt):
@@ -423,6 +462,28 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     elif state == "DE":
         income = max(Decimal("0"), wages * periods - (6500 if filing_status == "mfj" else 3250))
         tax = max(Decimal("0"), bracket(_DE_TABLE, income) - 110 * _whole(answers, "exemptions")) / periods
+    elif state == "DC":
+        tax = tables.district_of_columbia(wages, periods, _whole(answers, "exemptions"))
+    elif state == "MA":
+        exemptions, blind = _whole(answers, "exemptions"), _whole(answers, "blind")
+        if blind > 2:
+            raise StateWithholdingError("Massachusetts blind count must be 0, 1 or 2 (employee and/or spouse)")
+        if pay_periods not in tables._MA_FACTORS:
+            raise StateWithholdingError("Massachusetts Circular M gives percentage-method factors for weekly, "
+                                        "biweekly, semi-monthly, monthly, daily or annual pay")
+        past = _given(deductions_ytd, "deductions_ytd") if deductions_ytd is not None else _number(
+            answers, "deductions_ytd", "0")
+        room = max(Decimal("0"), Decimal("2000") - past)
+        deducted = min(_given(fica, "fica") + _given(retirement, "retirement"), room)
+        tax = tables.massachusetts(wages, pay_periods, exemptions, filing_status == "hoh", blind, deducted)
+        if tax is None:  # guarded above; kept explicit so no silent zero is returned
+            raise StateWithholdingError("Massachusetts has no Circular M factor for that pay frequency")
+    elif state == "NM":
+        tax = tables.new_mexico(wages, pay_periods, filing_status)
+        if tax is None:
+            raise StateWithholdingError("New Mexico FYI-104 prints percentage-method tables for weekly, "
+                                        "bi-weekly, semi-monthly, monthly, quarterly, semi-annual, annual "
+                                        "or daily pay; this pay frequency is not supported")
     else:  # AZ
         percent = _number(answers, "percent", "2.0")
         if percent not in _AZ_PERCENTS:

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from aera.backup import backup_company
 from aera.records_store import GROUP_CODECS, SCHEMA_VERSION
-from aera.storage import FORMAT_VERSION, CompanyStore
+from aera.storage import FORMAT_VERSION, CompanyStore, _fsync_dir
 
 SEEN_NAME = "file-layouts.json"
 
@@ -37,8 +37,12 @@ def copy_before_upgrade(company_file, backup_root):
     made = backup_company(company_file, root)
     seen[company_id] = layout()
     staged = seen_file.with_suffix(".partial")
-    staged.write_text(json.dumps(seen, sort_keys=True), encoding="utf-8")
+    with open(staged, "w", encoding="utf-8") as stream:
+        stream.write(json.dumps(seen, sort_keys=True))
+        stream.flush()
+        os.fsync(stream.fileno())
     os.replace(staged, seen_file)
+    _fsync_dir(root)
     return made
 
 

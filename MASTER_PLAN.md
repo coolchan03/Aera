@@ -95,9 +95,9 @@ A requirement list is not coverage evidence. Maintain a verified jurisdiction/fo
 
 ## Taxora interoperability
 
-Follow [INTEGRATION_SPEC.md](INTEGRATION_SPEC.md), [the transfer schema](schemas/taxora-transfer-v1.schema.json) and [the adjustment schema](schemas/taxora-adjustment-v1.schema.json). They are draft contracts until both products adopt the same version and pass shared fixtures.
+Follow [INTEGRATION_SPEC.md](INTEGRATION_SPEC.md), [the transfer schema](schemas/taxora-transfer-v1.schema.json), [the adjustment schema](schemas/taxora-adjustment-v1.schema.json) and [the return schema](schemas/taxora-return-v1.schema.json). Aera implements these v1 contracts and tests a synthetic round trip; interoperability remains unclaimed until both products adopt the same version and pass shared fixtures.
 
-Exports must preserve permanent company/client/package IDs, year/period/basis/currency, source generation and native hash, approved mappings and native account/transaction/split identities. Required sections cover adjusted trial balance, accounts/mappings, transactions, assets and placed-in-service/depreciation attributes, vehicles/mileage, actual vehicle expenses, payroll, ownership and supporting records. Distinguish unavailable data, not-applicable data and a legitimate empty list.
+Exports must preserve permanent company/client/package IDs, year/period/basis/currency, source generation and native hash, approved mappings and native account/transaction/split identities. Required sections cover adjusted trial balance, accounts/mappings, transactions, assets and placed-in-service/depreciation attributes, vehicles/mileage, actual vehicle expenses, payroll, ownership and supporting records. Distinguish unavailable data from a legitimate empty list.
 
 Returned accounting AJEs are proposals. Check the company and source snapshot, stale exports, changed-content collisions and duplicate retries; obtain local approval and apply the common validator, period locks, generation check and idempotency contract. Taxora's remote approval field cannot grant local posting authority. Tax-only proposals stay in separate tax overlays; converting one to a financial-book adjustment requires separate review and approval. M20 defines the release gate.
 

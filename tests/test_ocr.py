@@ -163,7 +163,8 @@ class BundledOcrTests(unittest.TestCase):
         with mock.patch.object(ocr, "_bundle_roots", return_value=[self.root]):
             env = ocr._tesseract_env(self.program)
             self.assertEqual(env["TESSDATA_PREFIX"], str(self.bundle / "tessdata"))
-            other = ocr._tesseract_env(str(self.root / "unrelated.exe"))
+            with mock.patch.dict(os.environ, {}, clear=True):
+                other = ocr._tesseract_env(str(self.root / "unrelated.exe"))
             self.assertNotIn("TESSDATA_PREFIX", other)
 
     def test_running_tesseract_passes_the_data_folder_and_reports_start_failures(self):
