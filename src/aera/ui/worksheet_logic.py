@@ -1,6 +1,6 @@
 """What the worksheet screens work out, with no Qt, so the desktop and web apps share it."""
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from aera import opening_payroll, payroll_deposits
 from aera.company_records import load_state, update_group
@@ -231,6 +231,35 @@ class GroupCompaniesSheet(Sheet):
         if not rows:
             raise ValueError("Those companies have no entries yet.")
         return {"balances": [[company, account, f"{total:.2f}"] for company, account, total in rows]}
+
+class ExchangeSheet(Sheet):
+    group, title = "exchange", "Foreign currency gain or loss"
+    hint = ("The books stay in one currency; this works out the difference to enter as a journal entry. Kind is "
+            "receivable or payable. Rates are home currency for one unit of the foreign currency; enter them and "
+            "say where they come from. Nothing is posted.")
+    tables = (("items", "Item", ("Reference", "Kind", "Currency", "Foreign amount", "Rate booked",
+                                 "Rate now or paid", "Rate source")),)
+    result_headers = ("Reference", "Booked", "Now", "Gain (loss)")
+
+    def compute(self, data):
+        out, total = [], Decimal("0")
+        for row in data["items"]:
+            ref, kind, currency, amount, booked, now, source = (str(v).strip() for v in (list(row) + [""] * 7)[:7])
+            if not ref or kind not in ("receivable", "payable") or not currency or not source:
+                raise ValueError("Every item needs a reference, a kind of receivable or payable, a currency and "
+                                 "a rate source.")
+            foreign, first, second = (_money(v, ref) for v in (amount, booked, now))
+            if foreign <= 0 or first <= 0 or second <= 0:
+                raise ValueError(f"{ref}: the amount and both rates must be more than zero.")
+            was = (foreign * first).quantize(Decimal("0.01"), ROUND_HALF_UP)
+            is_now = (foreign * second).quantize(Decimal("0.01"), ROUND_HALF_UP)
+            gain = is_now - was if kind == "receivable" else was - is_now
+            total += gain
+            out.append((ref, f"{was:.2f}", f"{is_now:.2f}", f"{gain:.2f}"))
+        if out:
+            out.append(("Total", "", "", f"{total:.2f}"))
+        return out
+
 
 class PeriodLockSheet(Sheet):
     group, title = "period_lock", "Close and lock a period"

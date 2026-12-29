@@ -1673,7 +1673,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
     SheetScreen("employerrates", wl.EmployerRatesSheet, view="payroll", save="payroll"),
     SheetScreen("openingpayroll", wl.OpeningPayrollSheet, view="payroll", save="payroll"),
-    SheetScreen("payoffquote", wl.PayoffSheet),
+    SheetScreen("payoffquote", wl.PayoffSheet), SheetScreen("exchange", wl.ExchangeSheet),
     SheetScreen("periodlock", wl.PeriodLockSheet, extra=[_extra(
         "lock", "Lock this period", "post", _lock, [], True)]),
     SheetScreen("dewithholding", wl.DelawareDepositsSheet, view="payroll", save="payroll"),

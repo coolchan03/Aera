@@ -87,7 +87,8 @@ with at the end). Work proceeds top to bottom.
 - [ ] H1b Optional two-person approval
 - [x] H2 Closing preview and period lock (desktop and web)
 - [x] H3 Taxora re-export makes no second adjustment: existing import is idempotent by command id
-- [ ] H4 Foreign currency
+- [x] H4a Exchange gain or loss worksheet in the home currency (nothing posted)
+- [ ] H4b Multi-currency books: foreign-currency accounts, invoices and postings (needs the native engine to verify)
 
 ## I. Release and product gates (§10, MILESTONES)
 - [B] I1 Windows native GnuCash gate: needs Windows with the GnuCash engine

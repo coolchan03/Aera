@@ -146,3 +146,12 @@ class PeriodLockTests(unittest.TestCase):
         self.assertEqual(CompanyStore(Workspace.path).read().closed_through, date(2026, 3, 31))
         with self.assertRaisesRegex(ValueError, "Already locked"):
             sheet.lock(data)
+
+
+class ExchangeSheetTests(unittest.TestCase):
+    def test_gain_on_a_receivable_is_a_loss_on_a_payable(self):
+        from aera.ui.worksheet_logic import ExchangeSheet
+        rows = ExchangeSheet(None).compute({"items": [
+            ["I1", "receivable", "EUR", "100", "1.10", "1.15", "bank"],
+            ["B1", "payable", "EUR", "100", "1.10", "1.15", "bank"]]})
+        self.assertEqual([r[3] for r in rows], ["5.00", "-5.00", "0.00"])

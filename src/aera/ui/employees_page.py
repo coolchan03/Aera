@@ -2,7 +2,7 @@
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
 from aera.ui import services
-from aera.ui.worksheet_logic import FIELDS, SAMPLE_ROWS, EmployeesSheet, EmployerRatesSheet, OpeningPayrollSheet, DelawareDepositsSheet, PayoffSheet, PeriodLockSheet, saved_pay_rows  # noqa: F401 (re-exported)
+from aera.ui.worksheet_logic import FIELDS, SAMPLE_ROWS, EmployeesSheet, EmployerRatesSheet, OpeningPayrollSheet, DelawareDepositsSheet, PayoffSheet, PeriodLockSheet, ExchangeSheet, saved_pay_rows  # noqa: F401 (re-exported)
 from aera.ui.worksheets import WorksheetPage
 
 
@@ -51,6 +51,12 @@ class OpeningPayrollPage(EmployerRatesPage):
 
 class PayoffPage(EmployerRatesPage):
     logic = PayoffSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+
+
+class ExchangePage(EmployerRatesPage):
+    logic = ExchangeSheet
     group, title, hint = logic.group, logic.title, logic.hint
     tables, result_headers = logic.tables, logic.result_headers
 
