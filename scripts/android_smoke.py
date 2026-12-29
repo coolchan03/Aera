@@ -1,4 +1,5 @@
-"""Drive the app on a running emulator: enter the server address, sign in, open a screen. Needs adb."""
+"""Drive the app on a running emulator. First on its own: open the example company, restart, and check it comes back.
+Then the optional connection to a computer: enter the server address, sign in, open a screen. Needs adb."""
 import pathlib
 import re
 import subprocess
@@ -81,7 +82,24 @@ def field(identity):
 
 
 print(adb("install", "-r", sys.argv[1]))
-adb("shell", "am", "start", "-W", "-n", "com.aera.app/.FullAppActivity")
+adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity")
+# Python starts on the device, which takes a while on an emulator.
+find(label("Ready."), 240)
+shot("0-first-start")
+tap(find(label("Open the example company")))
+find(label("Cash and bank"), 240)
+shot("0-example")
+adb("shell", "am", "force-stop", "com.aera.app")
+adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity")
+find(label("Cash and bank"), 240)  # back in the company with nothing tapped
+shot("0-resumed")
+# A fresh install again, to reach the start screen's button for connecting to a computer.
+adb("shell", "pm", "clear", "com.aera.app")
+adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity")
+find(label("Ready."), 240)
+adb("shell", "input", "swipe", "500", "1800", "500", "500")
+time.sleep(1)
+tap(find(label("Connect to Aera on a computer instead")))
 fill(find(lambda n: "EditText" in n.get("class", "")), "http://10.0.2.2:8000")
 shot("1-address")
 tap(find(label("Open Aera")))

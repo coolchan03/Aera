@@ -3,6 +3,7 @@
 (() => {
   const PYODIDE = window.AERA_PYODIDE || 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/';
   const worker = new Worker('worker.js');
+  const phone = window.AeraAndroid || null; // the Android app: this page and Python are inside it
   const waiting = new Map();
   let next = 0, unsaved = false, companyOpen = false, fileHandle = null, autosaveTimer = 0, savedNote = '';
   const call = (name, ...args) => new Promise((resolve, reject) => {
@@ -62,7 +63,7 @@
   }
   function refreshChip() {
     if (!companyOpen) return;
-    if (unsaved) setChip('Unsaved changes', 'warn', savedNote ? savedNote + ' (recovery copy only)' : 'Save or download the file before you close this page.');
+    if (unsaved) setChip(phone ? 'No copy saved' : 'Unsaved changes', 'warn', savedNote ? savedNote + ' (recovery copy only)' : 'Save or download the file before you close this page.');
     else setChip(savedNote || 'No unsaved changes', 'ok', '');
   }
   window.aeraDirty = () => unsaved;
@@ -116,6 +117,7 @@
     if (ok && method === 'POST' && !/login|logout|preview|advice|ask|calculate/.test(url)) markDirty();
     return { ok, status: reply.status, text: async () => reply.body };
   };
+  window.aeraFlush = () => remember();
   window.addEventListener('beforeunload', e => { if (unsaved) { e.preventDefault(); e.returnValue = ''; } });
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -124,10 +126,12 @@
     const panel = document.createElement('div');
     panel.id = 'start';
     panel.innerHTML = `<div class="panel" role="dialog" aria-labelledby="start-title">
-      <h2 id="start-title">Aera in your browser</h2>
-      <p class="note">Your file stays on this device: nothing is uploaded. Save it to a file or download it
-      before you close this page. This browser also keeps a recovery copy, but browser storage is not a backup.
-      Keep your original file. This edition supports USD books with ordinary accounts and transactions.</p>
+      <h2 id="start-title">${phone ? 'Aera' : 'Aera in your browser'}</h2>
+      <p class="note">${phone ? `Your company is kept on this phone and nothing is uploaded. Removing the app or clearing
+      its storage erases it, so save a copy to Downloads often.` : `Your file stays on this device: nothing is uploaded.
+      Save it to a file or download it before you close this page. This browser also keeps a recovery copy, but browser
+      storage is not a backup.`} Keep your original file. This edition supports USD books with ordinary accounts and
+      transactions.</p>
       <p id="resume-row" hidden><button type="button" id="resume-last"></button></p>
       <p id="start-status" role="status">Loading Aera. The first time takes a little while...</p>
       <fieldset id="start-choices" disabled>
@@ -136,6 +140,7 @@
         <div class="row"><div><input id="start-name" autocomplete="off"></div><button type="button" id="start-new">Create company</button></div>
         <label for="start-file">Or open your own company file (.aera)</label>
         <input id="start-file" type="file" accept=".aera">
+        <p id="start-connect-row" hidden><button type="button" id="start-connect">Connect to Aera on a computer instead</button></p>
         <p id="start-back-row" hidden><button type="button" id="start-back">Back to the open company</button></p>
       </fieldset></div>`;
     document.body.appendChild(panel);
@@ -166,6 +171,14 @@
     }
 
     function offerDownload(bytes) {
+      if (phone) {
+        let text = '';
+        for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+        if (phone.save((state.company || 'Company') + '.aera', btoa(text))) {
+          unsaved = false; savedNote = 'Copy saved to Downloads at ' + clock(); refreshChip();
+        }
+        return;
+      }
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
       link.download = (state.company || 'Company') + '.aera';
@@ -306,12 +319,18 @@
       button.id = id; button.type = 'button'; button.textContent = text;
       button.onclick = run; header.appendChild(button); return button;
     };
-    const fileButton = window.showSaveFilePicker
+    if (phone) {
+      const compact = document.createElement('style');
+      compact.textContent = 'header{gap:6px;padding:6px 8px}header>button{padding:4px 10px;min-height:40px;font-size:14px}#save-state{font-size:13px;padding:4px 8px}#who{display:none}';
+      document.head.appendChild(compact);
+    }
+    const fileButton = window.showSaveFilePicker && !phone
       ? addButton('save-file', 'Save to file', saveToFile)
-      : addButton('save-file', 'Download file', download);
+      : addButton('save-file', phone ? 'Save a copy' : 'Download file', download);
     fileButton.hidden = true;
     const downloadButton = addButton('download-file', 'Download a copy', download); downloadButton.hidden = true;
-    const openButton = addButton('open-file', 'Open another file', openStart); openButton.hidden = true;
+    if (phone) downloadButton.style.display = 'none'; // the same as Save a copy
+    const openButton = addButton('open-file', phone ? 'Open file' : 'Open another file', openStart); openButton.hidden = true;
     const closeButton = addButton('close-file', 'Close file', async () => {
       if (await guardDiscard() === 'cancel') return;
       unsaved = false;
@@ -335,9 +354,13 @@
     }).observe($('login'), { attributes: true, attributeFilter: ['class'] });
     toggleHeader();
 
-    fillResume();
-    started.then(() => {
+    if (phone) { $('start-connect-row').hidden = false; $('start-connect').onclick = () => phone.connect(); }
+    const recovery = fillResume();
+    started.then(async () => {
       status('Ready.'); $('start-choices').disabled = false;
+      await recovery;
+      // On the phone, go straight back to the company that was open.
+      if (phone && !companyOpen && !$('resume-row').hidden) $('resume-last').click();
     }, error => status('Aera could not start: ' + error.message));
   });
 })();

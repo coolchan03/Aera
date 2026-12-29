@@ -25,3 +25,5 @@ apply_batch.py
 
 # Blank official IRS forms the app fills in (U.S. government works; no client data)
 !src/aera/tax_form_pdfs/*.pdf
+# Built by scripts/build_android_assets.py
+android/app/src/main/assets/
