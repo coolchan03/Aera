@@ -892,3 +892,55 @@ See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).
   those runs.
 - The local Android `0.4.0` build and emulator evidence remains in `evidence/android-0.4.0-2026-12-25.md`.
   Android `0.5.0` and the Windows/web builds are started through GitHub Actions for this release.
+
+## 2026-12-27 implementation manual, first slice
+
+Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standalone reference code).
+
+- Fixed: pay runs refused the `mfj`/`mfs`/`hoh` filing statuses the screens ask for, and `married` employees
+  were withheld on single state tables.
+- Nevada 2026 wage base $43,700 (was the 2027 $45,400). Runs figured with the old base are not restated.
+- Pay runs record prior wages and unemployment wages. Returns and Form 941 use them, so opening balances survive.
+  Annual forms still refuse when pre-conversion wages change the tax.
+- Mississippi training contribution accrues on pay runs. Delaware UC-8/UC-8A worksheet and confirmed zero reports.
+- Massachusetts and New Mexico withholding; Indiana WH-4 lines 6 and 7 entered separately; W-2 prints up to two
+  state rows; an unhandled state now raises instead of computing Arizona; Form 940 line 4 includes HSA.
+- MA, NM, DE UC-8 and Indiana grouping follow the manual; the official publications were not re-read.
+- Open: Delaware minimum UI rate (sheet says 0.3%, repo and secondary sources say 0.4%).
+- Native GnuCash tests were not run in this session (no engine on Linux). Six licence/SBOM tests fail both with
+  and without this change in this container.
+- Second pass: state disability, paid leave and employee unemployment deductions (`state_programs.py`); Colorado
+  FAMLI from secondary reports of SB 25-144; Hawaii TDI and New York DBL not figured. Federal deposit date and
+  state program reports. Rates follow the manual and were not re-read on every agency site.
+- Not started: linked stock returns, 1099-NEC new boxes and backup withholding, Form 941 line 1 service periods,
+  DC withholding, earlier 2026 Georgia and Utah schedules, e-filing writers.
+- Third pass (docs/WORK_PLAN.md): manual worked examples tested; aging as of a date leaves out later payments;
+  401(k)/403(b)/SIMPLE limits; exempt and reimbursing unemployment status; optional state withholding and
+  Medicare liability accounts; Georgia and Utah schedules for earlier 2026 pay dates; state wage detail report;
+  Schedule B figures, 941 line 1 entry, more 1099-NEC boxes; customer stock returns. Full Linux run: 2239 passed,
+  106 skipped, 7 failed (6 need the OCR package, 1 a test fixed afterwards and rerun alone). Native GnuCash
+  tests did not run.
+- Fourth pass: W-3 against the 941s, 1099-NEC box 2, New York and Hawaii disability. Full Linux run with the OCR
+  package installed: 2270 passed, 85 skipped, none failed. Browser edition: 50 screens opened and reports run in
+  Chromium. Status of every planned item is in docs/WORK_PLAN.md.
+- Fifth pass: void a pay run; dated employer rates; Form 940 line 9; statement balance check; sales tax source
+  figures; Delaware UC-8 lines checked against the 2026 form. Full Linux run: 2277 passed, 85 skipped, none failed.
+- Sixth pass (2026-12-29): fixed hourly overtime splitting at 40 hours on pay periods longer than a week; fixed a
+  New Mexico semimonthly table amount (10.18 to 18.10, also wrong in docs/reference); employer HSA in CA and PA;
+  flat-rate bonus; NJ and RI employer charges; pay periods and worker counts; W-2 box 12 TT and box 14.
+  Full Linux run: 2286 passed, 85 skipped, none failed. 2027 pay dates are still refused.
+- Seventh pass (2026-12-29): opening payroll balances; backup withholding on bills; Delaware withholding frequency;
+  local taxes; tips through pay, 941/944/W-2/W-3 (941, 944 and W-3 tip box positions checked by rendering); Texas
+  TxUS wage file; vendor returns; returns on the web screens; part conversion of estimates and purchase orders;
+  look-alike bank lines and deposit net of merchant fee; loan payoff quote; closing preview and lock; exchange gain
+  or loss worksheet. Fixed: the Employer rates screen added earlier could not save. Full Linux run: 2304 passed,
+  85 skipped, none failed. Native GnuCash tests did not run. 2027 pay dates are still refused.
+- Eighth pass (2026-12-29): 2027 federal tables and limits; 2027 withholding for AZ, CA, CO, IL, IN, MN, NC, NY,
+  SC; Form 945; social security tips on W-2c and W-3c; Delaware 2026 state holidays and paid leave wage file;
+  optional second approval for loan payments; administrator reopen of a locked period; web deposit net of fee;
+  receiving and billing order lines by quantity. Full Linux run: 2315 passed, 85 skipped, 1 failed (a test that
+  expected 2027 to be refused; corrected and rerun alone, after which IN, NC and MN 2027 were added and covered by
+  the 2027 and state withholding tests only). Native GnuCash tests did not run.
+- Ninth pass (2026-12-29): 2027 withholding for IA, MA (draft Circular M), MO, NE, OR, RI; CT, DE, KS, PA, UT, WI on
+  unchanged rules; other states only through the per-employee "Use 2026 state rules" choice; 2027 program rates.
+  Full Linux run: 2318 passed, 85 skipped, none failed. Native GnuCash tests did not run.

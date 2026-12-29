@@ -206,13 +206,13 @@ def create_document(store, kind, party_id, amount, posted_on):
     return update_group(store, "receivables", ReceivablesBook, mutate)
 
 
-def record_payment(store, doc_id, amount, posted_on):
+def record_payment(store, doc_id, amount, posted_on, *, payment_id=""):
     """Apply a payment to one open invoice or bill. Refused when it exceeds the open balance."""
     security.permit(store.path, "records")
     problems = _amount_problems(amount) + _date_problems(posted_on)
     if problems:
         raise RecordError("; ".join(problems))
-    payment_id = f"PAY-{uuid.uuid4().hex[:8]}"
+    payment_id = payment_id or f"PAY-{uuid.uuid4().hex[:8]}"
 
     def mutate(book):
         try:

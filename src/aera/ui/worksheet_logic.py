@@ -1,7 +1,8 @@
 """What the worksheet screens work out, with no Qt, so the desktop and web apps share it."""
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+from aera import opening_payroll, payroll_deposits
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, loans, schedules,
@@ -51,26 +52,104 @@ class Sheet:
 class OrdersSheet(Sheet):
     group, title = "orders", "Estimates and purchase orders"
     hint = ("Kind is estimate or purchase order. Neither posts anything. Select one row and Convert to make "
-            "it an invoice (estimate) or a bill (purchase order) dated today.")
-    tables = (("orders", "Order", ("Number", "Kind", "Customer or vendor", "Total", "Status")),)
+            "it an invoice (estimate) or a bill (purchase order) dated today. To invoice or bill only part, type "
+            "the amount under Convert now; the rest stays open. To receive or bill by quantity instead, list the "
+            "order's lines in the second table: type a quantity under Convert quantity, or leave them all empty "
+            "to take everything left.")
+    tables = (("orders", "Order", ("Number", "Kind", "Customer or vendor", "Total", "Status", "Converted so far",
+                                   "Convert now")),
+              ("lines", "Order line", ("Order number", "Item ID", "Description", "Account", "Quantity", "Unit price",
+                                       "Converted quantity", "Convert quantity")))
     result_headers = ("Kind", "Open", "Open total")
 
+    def take_lines(self, data, number):
+        """The order's lines to convert now: [(row, quantity, unit price)]. Empty when it has no lines."""
+        mine = [r for r in data.get("lines", []) if str(r[0]).strip() == number]
+        if not mine:
+            return []
+        asked_any = any(str((list(r) + [""] * 8)[7]).strip() for r in mine)
+        out = []
+        for row in mine:
+            row[:] = (list(row) + [""] * 8)[:8]
+            quantity, price = _money(row[4], number), _money(row[5], number)
+            done = _money(row[6], number) if str(row[6]).strip() else Decimal("0")
+            left = quantity - done
+            asked = str(row[7]).strip()
+            take = _money(asked, number) if asked else Decimal("0") if asked_any else left
+            if quantity <= 0 or price < 0 or not 0 <= take <= left:
+                raise ValueError(f"{number}: {row[2] or row[1]} has {left} left to convert.")
+            if take:
+                out.append((row, take, price))
+        if not out:
+            raise ValueError(f"{number} has nothing left to convert.")
+        return out
+
+    def convert_lines(self, data, number, row, party_id, kind, take):
+        """Create the itemized invoice or bill for the quantities taken and mark them on the order."""
+        from aera import itemized_documents
+        from aera.ui import entry_service
+        accounts = {}
+        for identity, name, _type in entry_service.accounts(self.workspace):
+            accounts[identity] = accounts[name.lower()] = identity
+        lines = []
+        for line, quantity, price in take:
+            account = accounts.get(str(line[3]).strip()) or accounts.get(str(line[3]).strip().lower())
+            if not account:
+                raise ValueError(f"{number}: there is no account called {line[3]!r}.")
+            lines.append({"description": str(line[2]) or str(line[1]), "quantity": str(quantity),
+                          "unit_price": str(price), "account_id": account, "item_id": str(line[1]).strip()})
+        doc_id = itemized_documents.approve_document(
+            CompanyStore(self.workspace.path),
+            {"kind": kind, "party_id": party_id, "document_number": "", "posted_on": date.today().isoformat(),
+             "lines": lines, "tax_rate": "0"})
+        for line, quantity, _price in take:
+            line[6], line[7] = str((_money(line[6], number) if str(line[6]).strip() else 0) + quantity), ""
+        left = sum((_money(r[4], number) - (_money(r[6], number) if str(r[6]).strip() else 0)
+                    for r in (list(x) + [""] * 8 for x in data["lines"]) if str(r[0]).strip() == number),
+                   Decimal("0"))
+        row[:] = (list(row) + ["", ""])[:7]
+        row[4], row[6] = "converted" if left == 0 else "part converted", ""
+        return doc_id
+
+    def next_part(self, row):
+        """(amount to convert now, converted total afterwards, status afterwards) for one order row."""
+        order = self._order(row)
+        done, asked = (str(v).strip() for v in (list(row) + ["", ""])[5:7])
+        done = _money(done, order.document_id) if done else Decimal("0")
+        left = order.total - done
+        if row[4] == "converted" or left <= 0:
+            raise ValueError("That order is already converted.")
+        amount = _money(asked, order.document_id) if asked else left
+        if not 0 < amount <= left:
+            raise ValueError(f"{order.document_id}: convert more than zero and no more than the {left:.2f} still open.")
+        return amount, done + amount, "converted" if amount == left else "part converted"
+
     def _order(self, row):
-        number, kind, _party, total, status = row
+        number, kind, _party, total, status = list(row)[:5]
         if not number or kind not in ("estimate", "purchase order"):
             raise ValueError("Every order needs a number, and a kind of estimate or purchase order.")
         cls = documents.Estimate if kind == "estimate" else documents.PurchaseOrder
         return cls(number, _party, _money(total, number), status or "draft")
 
     def compute(self, data):
-        orders = [(row[1], self._order(row)) for row in data["orders"]]
-        numbers = [o.document_id for _k, o in orders]
+        orders = []
+        for row in data["orders"]:
+            mine = [(list(x) + [""] * 8)[:8] for x in data.get("lines", []) if str(x[0]).strip() == row[0]]
+            if mine:  # an order with lines is open by the quantities not yet converted
+                left = sum(((_money(x[4], row[0]) - (_money(x[6], row[0]) if str(x[6]).strip() else 0))
+                            * _money(x[5], row[0]) for x in mine), Decimal("0"))
+                orders.append((row[1], self._order(row), left))
+                continue
+            order, done = self._order(row), str((list(row) + [""])[5]).strip()
+            done = _money(done, order.document_id) if done else Decimal("0")
+            orders.append((row[1], order, order.total - done))
+        numbers = [o.document_id for _k, o, _left in orders]
         if len(numbers) != len(set(numbers)):
             raise ValueError("Two orders have the same number.")
         out = []
         for kind in ("estimate", "purchase order"):
-            open_ones = [o.total for k, o in orders if k == kind and o.status != "converted"]
-            if any(k == kind for k, _o in orders):
+            open_ones = [left for k, o, left in orders if k == kind and o.status != "converted"]
+            if any(k == kind for k, _o, _left in orders):
                 out.append((kind, len(open_ones), f"{sum(open_ones, Decimal('0')):.2f}"))
         return out
 
@@ -212,6 +291,153 @@ class GroupCompaniesSheet(Sheet):
             raise ValueError("Those companies have no entries yet.")
         return {"balances": [[company, account, f"{total:.2f}"] for company, account, total in rows]}
 
+class ExchangeSheet(Sheet):
+    group, title = "exchange", "Foreign currency gain or loss"
+    hint = ("The books stay in one currency; this works out the difference to enter as a journal entry. Kind is "
+            "receivable or payable. Rates are home currency for one unit of the foreign currency; enter them and "
+            "say where they come from. Nothing is posted.")
+    tables = (("items", "Item", ("Reference", "Kind", "Currency", "Foreign amount", "Rate booked",
+                                 "Rate now or paid", "Rate source")),)
+    result_headers = ("Reference", "Booked", "Now", "Gain (loss)")
+
+    def compute(self, data):
+        out, total = [], Decimal("0")
+        for row in data["items"]:
+            ref, kind, currency, amount, booked, now, source = (str(v).strip() for v in (list(row) + [""] * 7)[:7])
+            if not ref or kind not in ("receivable", "payable") or not currency or not source:
+                raise ValueError("Every item needs a reference, a kind of receivable or payable, a currency and "
+                                 "a rate source.")
+            foreign, first, second = (_money(v, ref) for v in (amount, booked, now))
+            if foreign <= 0 or first <= 0 or second <= 0:
+                raise ValueError(f"{ref}: the amount and both rates must be more than zero.")
+            was = (foreign * first).quantize(Decimal("0.01"), ROUND_HALF_UP)
+            is_now = (foreign * second).quantize(Decimal("0.01"), ROUND_HALF_UP)
+            gain = is_now - was if kind == "receivable" else was - is_now
+            total += gain
+            out.append((ref, f"{was:.2f}", f"{is_now:.2f}", f"{gain:.2f}"))
+        if out:
+            out.append(("Total", "", "", f"{total:.2f}"))
+        return out
+
+
+class LoanApprovalSheet(Sheet):
+    group, title = "loan_approvals", "Loan payment approval"
+    hint = ("Optional. With yes under Require two people, a loan payment can be recorded only after a signed-in "
+            "user other than the one recording it has listed it here and saved. Only an administrator can change "
+            "the setting.")
+    tables = (("setting", "Setting", ("Require two people (yes or no)",)),
+              ("approvals", "Approval", ("Loan ID", "Payment number", "Approved by")))
+    result_headers = ("Setting or loan", "Payment", "Approved by")
+
+    def before_save(self, data):
+        """The approver is the signed-in user, never what was typed."""
+        from aera import security
+        from aera.company_records import load_state
+        saved = load_state(CompanyStore(self.workspace.path)).get(self.group) or {}
+        required = _required(data)
+        if required != _required(saved):
+            security.permit(self.workspace.path, "users")
+        known = {(str(r[0]), str(r[1])): r[2] for r in saved.get("approvals", []) if len(r) > 2}
+        rows = []
+        for row in data["approvals"]:
+            loan, number = (str(v).strip() for v in (list(row) + ["", ""])[:2])
+            if not loan and not number:
+                continue
+            _whole(number, loan)
+            who = known.get((loan, number))
+            if not who:
+                who = security.permit(self.workspace.path, "post")
+                if not who:
+                    raise ValueError("Sign in as a company user to approve a payment.")
+            rows.append([loan, number, who])
+        data["approvals"] = rows
+
+    def compute(self, data):
+        out = [("Two people required", "", "yes" if _required(data) else "no")]
+        return out + [tuple((list(r) + ["", "", ""])[:3]) for r in data["approvals"]]
+
+
+def _required(data):
+    rows = data.get("setting") or []
+    answer = str(rows[0][0]).strip().lower() if rows else ""
+    if answer not in ("", "yes", "no"):
+        raise ValueError("Require two people is yes or no.")
+    return answer == "yes"
+
+
+class PeriodLockSheet(Sheet):
+    group, title = "period_lock", "Close and lock a period"
+    hint = ("Enter the last day of the period. The preview lists what to look at first. Locking stops new "
+            "entries and edits dated on or before that day, and reopening is not offered.")
+    tables = (("lock", "Lock", ("Lock through (YYYY-MM-DD)",)),)
+    result_headers = ("Check", "Figure")
+
+    def through(self, data):
+        rows = [r for r in data["lock"] if str(r[0]).strip()]
+        if len(rows) != 1:
+            raise ValueError("Give one date to lock through.")
+        return date.fromisoformat(_day(str(rows[0][0]).strip()))
+
+    def compute(self, data):
+        from aera.company_records import load_state
+        from aera.ui import services
+        through = self.through(data).isoformat()
+        store = CompanyStore(self.workspace.path)
+        ledger = services.read_accounts(self.workspace)
+        totals = {"INCOME": Decimal("0"), "EXPENSE": Decimal("0")}
+        balance, count = Decimal("0"), 0
+        for posting in ledger["postings"]:
+            if posting["posted_on"] > through:
+                continue
+            count += 1
+            for account, value in posting["splits"]:
+                balance += Decimal(value)
+                kind = ledger["types"].get(account)
+                if kind in totals:
+                    totals[kind] += Decimal(value)
+        state = load_state(store)
+        book = state.get("bank_lines")
+        waiting = sum(1 for x in book.lines if x.date <= through and x.status in ("unmatched", "categorised")) \
+            if book else 0
+        closed = store.read().closed_through
+        tasks = (state.get("close_checklist") or {}).get("tasks", [])
+        return [("Locked now through", closed.isoformat() if closed else "not locked"),
+                ("Entries dated on or before " + through, str(count)),
+                ("Do those entries balance", "yes" if balance == 0 else f"no, off by {balance:.2f}"),
+                ("Income to date", f"{-totals['INCOME']:.2f}"),
+                ("Expenses to date", f"{totals['EXPENSE']:.2f}"),
+                ("Net income to date", f"{-totals['INCOME'] - totals['EXPENSE']:.2f}"),
+                ("Bank lines still to categorise, match or post", str(waiting)),
+                ("Checklist tasks without a name", str(sum(1 for t in tasks if not str(t[2]).strip())))]
+
+    def reopen(self, data, reason):
+        """Move the lock back to the entered date, or remove it when the table is empty. Administrators only."""
+        from aera import security
+        who = security.permit(self.workspace.path, "users")
+        rows = [r for r in data["lock"] if str(r[0]).strip()]
+        through = self.through(data) if rows else None
+        if not str(reason).strip():
+            raise ValueError("Say why the period is being reopened.")
+        store = CompanyStore(self.workspace.path)
+        store.reopen_period(through, actor=who or "Aera user", reason=str(reason).strip(),
+                            expected_generation=store.read().generation)
+        return through
+
+    def lock(self, data):
+        """Lock the books through the entered date. Returns the date."""
+        from aera import security
+        security.permit(self.workspace.path, "post")
+        through = self.through(data)
+        if through >= date.today():
+            raise ValueError("Lock a period that has already ended.")
+        store = CompanyStore(self.workspace.path)
+        snapshot = store.read()
+        if snapshot.closed_through and through <= snapshot.closed_through:
+            raise ValueError(f"Already locked through {snapshot.closed_through.isoformat()}.")
+        store.close_period(through, actor="Aera user", expected_generation=snapshot.generation)
+        return through
+
+
 class CloseChecklistSheet(Sheet):
     group, title = "close_checklist", "Close checklist"
     hint = "Enter each period's tasks. Fill in who completed a task when it is done."
@@ -339,7 +565,145 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("roth", "Roth deferral per pay"), ("employer_hsa", "Employer HSA per pay"),
           ("hsa_coverage", "HSA coverage: self / family"), ("hsa_55_or_older", "55 or older (yes)"),
           ("prior_hsa", "HSA paid so far this year"), ("hsa_months", "Months with HSA coverage (empty: 12)"),
-          ("hsa_outside", "HSA paid outside payroll this year"))
+          ("hsa_outside", "HSA paid outside payroll this year"),
+          ("in_first_time", "IN first-time dependents"), ("training_rate", "Second employer rate % (MS, CA, RI, NJ)"),
+          ("employer_size", "Headcount for paid leave"), ("program_exempt", "Exempt state program codes"),
+          ("mn_small_rate", "MN small-employer rate (yes)"),
+          ("catch_up", "Retirement catch-up: 50 or 60"), ("prior_deferrals", "Retirement deferred before Aera"),
+          ("suta_status", "Unemployment exempt / reimbursing: reason"),
+          ("bonus", "Bonus taxed at flat 22% federal"),
+          ("period_start", "Pay period first day"), ("period_end", "Pay period last day"),
+          ("use_2026_state_rules", "Use 2026 state rules (yes)"),
+          ("local_name", "Local tax: city or district"), ("local_rate", "Local tax rate %"),
+          ("local_exemption", "Local exempt amount each pay"),
+          ("tips_paid", "Tips paid with this check"), ("tips_kept", "Cash tips the employee kept"),
+          ("tip_code", "Tipped occupation code"))
+
+
+def employer_rates(rows):
+    """Checked (state, "unemployment" or "training", rate, first day, last day) records. Two records for the same
+    state and tax may not cover the same day."""
+    out = []
+    for row in rows:
+        state, tax, rate, start, end = (list(row) + [""] * 5)[:5]
+        state, tax = state.strip().upper(), tax.strip().lower() or "unemployment"
+        if len(state) != 2 or tax not in ("unemployment", "training"):
+            raise ValueError("Give a two-letter state, and unemployment or training.")
+        try:
+            number = Decimal(rate.strip())
+            first = date.fromisoformat(start.strip())
+            last = date.fromisoformat(end.strip()) if end.strip() else date.max
+        except (ValueError, ArithmeticError):
+            raise ValueError(f"{state}: give a rate, a first day as YYYY-MM-DD and, if ended, a last day.") from None
+        if not number.is_finite() or not 0 <= number <= 20 or last < first:
+            raise ValueError(f"{state}: the rate must be 0 to 20 percent and the last day not before the first.")
+        for other_state, other_tax, _rate, other_first, other_last in out:
+            if (other_state, other_tax) == (state, tax) and first <= other_last and other_first <= last:
+                raise ValueError(f"{state} has two {tax} rates covering the same days; end one of them first.")
+        out.append((state, tax, number, first, last))
+    return out
+
+
+def rate_on(workspace, state, tax, day):
+    """The saved employer rate in force on a day, or None."""
+    rows = (load_state(CompanyStore(workspace.path)).get("employer_rates") or {}).get("rates", [])
+    return next((rate for s, t, rate, first, last in employer_rates(rows)
+                 if (s, t) == (state, tax) and first <= day <= last), None)
+
+
+class EmployerRatesSheet(Sheet):
+    group, title = "employer_rates", "Employer unemployment rates"
+    hint = ("Your assigned rates, with the dates each applies. A new pay run uses the rate in force on its pay "
+            "date when the rate is left blank. Tax is unemployment or training. Leave the last day empty while "
+            "the rate is current.")
+    tables = (("rates", "Rate", ("State", "Tax", "Rate %", "First day", "Last day")),)
+    result_headers = ("State", "Tax", "Rate %")
+
+    def before_save(self, data):
+        employer_rates(data["rates"])
+
+    def compute(self, data):
+        return [(state, tax, str(rate)) for state, tax, rate, _first, _last in employer_rates(data["rates"])]
+
+
+def runs_with_openings(workspace):
+    """Saved pay runs plus the opening balances, for forms and reports. Posting uses saved runs only."""
+    from aera.opening_payroll import opening_runs
+    from aera.payroll_run_store import load_pay_runs
+    store = CompanyStore(workspace.path)
+    rows = (load_state(store).get("opening_payroll") or {}).get("balances", [])
+    return tuple(opening_runs(rows)) + tuple(load_pay_runs(store))
+
+
+class OpeningPayrollSheet(Sheet):
+    group, title = "opening_payroll", "Payroll before Aera"
+    hint = ("Wages paid and taxes withheld this year before your first pay run here, as totals for each employee "
+            "paid through a date, usually each quarter's end. Year-end forms and returns include them. They are "
+            "not posted to the books and their deposits are not scheduled again.")
+    tables = (("balances", "Total", opening_payroll.COLUMNS),)
+    result_headers = ("Paid through", "Employees", "Gross pay")
+
+    def before_save(self, data):
+        opening_payroll.opening_runs(data["balances"])
+
+    def compute(self, data):
+        return [(run.pay_date.isoformat(), str(len(run.results)), f"{sum(r.gross for r in run.results):.2f}")
+                for run in opening_payroll.opening_runs(data["balances"])]
+
+
+class PayoffSheet(Sheet):
+    group, title = "payoff_quotes", "Loan payoff quote"
+    hint = ("An estimate to check against the lender's payoff letter. Payments made is how many scheduled "
+            "payments are paid. Day basis is 360 or 365, from the loan documents. Fees are any the lender adds.")
+    tables = (("quotes", "Quote", ("Loan ID", "Payments made", "Payoff date", "Day basis", "Fees")),)
+    result_headers = ("Loan", "Principal", "Interest", "Total to pay off", "Per day after", "Interest from")
+
+    def compute(self, data):
+        from aera import loans
+        saved = {x.loan_id: x for x in loans.list_loans(CompanyStore(self.workspace.path))}
+        out = []
+        for row in data["quotes"]:
+            identity, made, on, basis, fees = (str(v).strip() for v in (list(row) + [""] * 5)[:5])
+            if identity not in saved:
+                raise ValueError(f"There is no loan with the ID {identity!r}.")
+            principal, interest, total, per_diem, since = loans.payoff_quote(
+                saved[identity], _whole(made or "0", identity), _day(on),
+                day_basis=_whole(basis, identity) if basis else 0,
+                fees=_money(fees, identity) if fees else Decimal("0"))
+            out.append((identity, f"{principal:.2f}", f"{interest:.2f}", f"{total:.2f}", f"{per_diem:.2f}", since))
+        return out
+
+
+class DelawareDepositsSheet(Sheet):
+    group, title = "delaware_withholding", "Delaware withholding schedule"
+    hint = ("Enter the Delaware tax withheld from July 1, 2024 to June 30, 2025; leave the table empty if there is "
+            "no record, which means monthly filing. Dates are for 2026 pay runs, with 2026 state holidays.")
+    tables = (("lookback", "Lookback", ("Tax withheld July 2024 - June 2025",)),)
+    result_headers = ("Period ending", "Withheld", "Due")
+
+    def _total(self, data):
+        rows = [r for r in data["lookback"] if str(r[0]).strip()]
+        if len(rows) > 1:
+            raise ValueError("Give one lookback total.")
+        if not rows:
+            return None
+        try:
+            total = Decimal(str(rows[0][0]).replace(",", "").replace("$", "").strip())
+        except ArithmeticError:
+            raise ValueError("The lookback total is not an amount.") from None
+        if not total.is_finite() or total < 0:
+            raise ValueError("The lookback total cannot be negative.")
+        return total
+
+    def before_save(self, data):
+        self._total(data)
+
+    def compute(self, data):
+        from aera.payroll_run_store import load_pay_runs
+        total = self._total(data)
+        rows = payroll_deposits.delaware_withholding(load_pay_runs(CompanyStore(self.workspace.path)), total)
+        return [("Filing frequency", payroll_deposits.delaware_frequency(total), "")] + [
+            (end.isoformat(), f"{amount:.2f}", due.isoformat()) for end, amount, due in rows]
 
 
 class EmployeesSheet(Sheet):
@@ -385,17 +749,18 @@ class EmployeesSheet(Sheet):
 
 def saved_pay_rows(workspace, pay_date):
     """Pay-run rows for the saved employees, with this year's wages from approved earlier runs filled in."""
-    from aera.payroll_run_store import load_pay_runs
     services.require(workspace, "payroll")
     store = CompanyStore(workspace.path)
     saved = (load_state(store).get("employees_pay") or {}).get("employees", [])
     year = str(pay_date)[:4]
     paid = {}
-    for run in load_pay_runs(store):
+    for run in runs_with_openings(workspace):
         day = run.pay_date.isoformat()
         if run.status == "approved" and day.startswith(year) and day < str(pay_date):
             for result in run.results:
-                paid[result.employee_id] = paid.get(result.employee_id, Decimal("0")) + result.fica_wages
+                # The recorded prior wages carry any opening balance typed on the first run.
+                before = max(paid.get(result.employee_id, Decimal("0")), result.prior_medicare or Decimal("0"))
+                paid[result.employee_id] = before + result.fica_wages
     keys = [key for key, _label in FIELDS]
     rows = [dict(zip(keys, row), prior_wages=str(paid.get(row[0], Decimal("0")))) for row in saved]
     return [row for row in rows if str(row.get("inactive", "")).strip().lower() not in ("yes", "y", "1", "true")]

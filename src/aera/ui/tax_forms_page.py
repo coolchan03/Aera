@@ -182,7 +182,12 @@ class TaxFormsPage(QWidget):
         return True
 
     def save_pdf(self):
-        name = f"{self.form.currentData()}-2026.pdf"
-        path, _ = QFileDialog.getSaveFileName(self, "Save tax form", name, "PDF (*.pdf)")
+        form = self.form.currentData()
+        name, kind = f"{form}-2026.pdf", "PDF (*.pdf)"
+        if form == "dewages":
+            name, kind = f"de-leave-wages-2026-Q{self.quarter.currentIndex() + 1}.csv", "CSV (*.csv)"
+        if form == "txwages":
+            name, kind = f"tx-wages-2026-Q{self.quarter.currentIndex() + 1}.csv", "CSV (*.csv)"
+        path, _ = QFileDialog.getSaveFileName(self, "Save tax form", name, kind)
         if path:
             self.save_to(path)

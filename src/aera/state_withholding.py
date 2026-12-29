@@ -17,18 +17,26 @@ https://www.michigan.gov/taxes/-/media/Project/Websites/taxes/Forms/SUW/TY2026/4
 LA: R-1306 (1/26): 3.09% after the standard deduction chosen in block A of Form L-4 (0 none, 1 $12,875,
 2 $25,750). https://dam.ldr.la.gov/taxforms/1306-1-26.pdf
 GA: 2026 Employer's Withholding Tax Guide, percentage method: 4.99% after the standard deduction and
-$5,000 per dependent. Only pay dates from May 11, 2026; earlier dates used 5.19% and are refused.
+$5,000 per dependent, from May 11, 2026. Earlier 2026 pay dates use 5.19 percent, $12,000 or $24,000 and
+$4,000 per dependent (2025 employer's tax guide, updated June 2025).
 https://dor.georgia.gov/document/document/2026-employers-tax-guide-updated-september-2026/download
-UT: Publication 14 (revised April 2026), schedules effective June 1, 2026, whole dollars. Earlier pay
-dates are refused. https://files.tax.utah.gov/tax/forms/pubs/pub-14.pdf
+UT: Publication 14 (revised April 2026), schedules effective June 1, 2026, whole dollars; earlier 2026
+pay dates use the April 2025 revision (4.5 percent, https://files.tax.utah.gov/tax/forms/2025/pub-14.pdf). https://files.tax.utah.gov/tax/forms/pubs/pub-14.pdf
 
 DE: Division of Revenue, Employer's page (Withholding, section 24), annualized-wage method and the tax
 computation table "effective January 1, 2025 (no changes from January 1, 2014)": standard deduction $3,250
 ($6,500 married filing jointly), $110 credit per exemption. Delaware has published no change for 2026; read
 2026-12-24. https://revenue.delaware.gov/employers/
 
-Local taxes (Kentucky occupational, Pennsylvania earned income, Michigan city) and employee-paid
-unemployment contributions are not figured.
+MA: Circular M effective January 1, 2026, pages 12-13, regular pay only (no supplemental wages).
+https://www.mass.gov/doc/massachusetts-circular-m-income-tax-withholding-tables-at-50-effective-january-1-2026/download
+NM: FYI-104 (2026) percentage tables for weekly, biweekly, semimonthly and monthly pay.
+The MA, NM and Indiana figures came from the implementation manual in docs/reference and were checked on
+2026-12-29 against Circular M, the USDA National Finance Center's New Mexico bulletin (NFC-26-1776874663) and
+Indiana Departmental Notice #1. The manual's semimonthly single New Mexico table had one wrong amount.
+
+Local taxes (Kentucky occupational, Pennsylvania earned income, Michigan city) are not looked up here; a pay run
+takes the locality's name and rate from the employer, see aera.payroll_v1.
 """
 from datetime import date
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
@@ -38,7 +46,7 @@ from aera import state_withholding_tables as tables
 
 SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "ME", "MI",
              "MD", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
-             "WI", "WV", "DE")
+             "WI", "WV", "DE", "MA", "NM")
 
 
 def _rows(text):
@@ -104,10 +112,17 @@ _MO_RATES = tuple(Decimal(r) for r in ("0", "0.02", "0.025", "0.03", "0.035", "0
 _MO_TOP = Decimal("0.047")
 _LA_RATE, _LA_DEDUCTIONS = Decimal("0.0309"), (Decimal("0"), Decimal("12875"), Decimal("25750"))
 _GA_RATE, _GA_FROM, _GA_DEPENDENT = Decimal("0.0499"), date(2026, 5, 11), Decimal("5000")
+# Before HB 463 took effect (2025 employer's guide, June 2025): rate, deduction single, joint, per dependent.
+_GA_OLD_FROM = date(2025, 7, 1)
+_GA_OLD = (Decimal("0.0519"), Decimal("12000"), Decimal("24000"), Decimal("4000"))
 _UT_RATE, _UT_PHASEOUT, _UT_FROM = Decimal("0.0445"), Decimal("0.013"), date(2026, 6, 1)
 # pay periods a year -> (single base, single threshold, married base, married threshold)
 _UT = {52: (9, 180, 19, 360), 26: (19, 360, 37, 719), 24: (20, 390, 40, 779), 12: (40, 779, 81, 1558),
        4: (121, 2337, 243, 4674), 2: (243, 4674, 485, 9348), 1: (485, 9348, 970, 18696)}
+# Publication 14 revised April 2025, in force until the 2026 revision: 4.5 percent.
+_UT_OLD_RATE, _UT_OLD_FROM = Decimal("0.045"), date(2025, 6, 1)
+_UT_OLD = {52: (9, 175, 17, 350), 26: (17, 350, 35, 701), 24: (19, 379, 38, 759), 12: (38, 759, 75, 1518),
+           4: (113, 2277, 225, 4553), 2: (225, 4554, 450, 9107), 1: (450, 9107, 900, 18213)}
 _AZ_PERCENTS = tuple(Decimal(p) for p in ("0", "0.5", "1.0", "1.5", "2.0", "2.5", "3.0", "3.5"))
 _KY_RATE, _KY_DEDUCTION = Decimal("0.035"), Decimal("3360")
 _PA_RATE = Decimal("0.0307")
@@ -125,6 +140,176 @@ _NC_RATE = Decimal("0.0409")
 
 class StateWithholdingError(ValueError):
     pass
+
+
+# 2027 pay dates: only states whose 2027 document was read on 2026-12-29. Every other state with a wage income
+# tax is refused for 2027.
+# NY: NYS-50-T-NYS (1/27). CA: 2027 Method B. CO: DR 1098 (11/17/26), now graduated. SC: WH-1603F (Rev. 10/28/26).
+# IL: IL-700-T effective January 1, 2027. AZ: Form A-4 2027 (same percentages).
+# IN: Departmental Notice #1 (R48 / 01-27), 2.90%. NC: NC-30 for 2027, 3.59%. MN: 2027 booklet, computer formula.
+# IA: withholding formula effective 1/1/2027. MO: 2027 formula. NE: 2027 Circular EN. OR: 150-206-436 (Rev. 12-28-26).
+# RI: 2027 withholding tables booklet. MA: Circular M draft of December 11, 2026 (not final).
+SUPPORTED_2027 = ("AZ", "CA", "CO", "IA", "IL", "IN", "MA", "MN", "MO", "NC", "NE", "NY", "OR", "RI", "SC")
+# Figured on the same rules as 2026 because those are the state's rules for 2027: CT says so (TPG-211, Rev.
+# 12/26); DE, KS, PA, UT and WI had no 2027 edition on 2026-12-29 and their publications name no end date.
+SAME_IN_2027 = ("CT", "DE", "KS", "PA", "UT", "WI")
+_NE_2027 = (_rows("3530 0 .0226, 6910 76.39 .0322, 22450 576.78 .0369, 32540 949.10 .0381, 41310 1283.24 .0393, "
+                  "77590 2709.04 .0403"),
+            _rows("8430 0 .0226, 13390 112.10 .0322, 33360 755.13 .0369, 51890 1438.89 .0381, "
+                  "64370 1914.38 .0393, 85370 2739.68 .0403"))
+_RI_2027 = _rows("0 0 .0375, 84700 3176.25 .0475, 192550 8299.13 .0599, 1000000 56665.39 .0699")
+# Oregon's formulas: (over, tax on that amount, rate), before the allowance credit.
+_OR_LOW = (_rows("0 272 .0475, 4700 495 .0675, 11750 971 .0875"), _rows("0 272 .0475, 9400 719 .0675, 23500 1671 .0875"))
+_MN_2027 = (_rows("4800 0 .0535, 39190 1839.87 .068, 117780 7183.99 .0785, 214540 14779.65 .0985"),
+            _rows("15100 0 .0535, 65380 2689.98 .068, 214850 12853.94 .0785, 363990 24561.43 .0985"))
+_NY_2027 = (_rows("0 0 .0380, 8500 323 .0430, 11700 461 .0505, 13900 572 .0530, 80650 4109 .0580, 96800 5046 .0694, 107650 5799 .0744, 157650 9517 .0630, 215400 13155 .1187, 265400 19091 .0735"),
+            _rows("0 0 .0380, 8500 323 .0430, 11700 461 .0505, 13900 572 .0530, 80650 4109 .0580, 96800 5046 .0647, 107650 5748 .0697, 157650 9231 .0792, 211550 13497 .0630, 323200 20531 .1414, 373200 27599 .0735, 1077550 79369 .0765"))
+_CA_2027 = {
+    "single": _rows("0 0 .011, 11456 126.02 .022, 27157 471.44 .044, 42861 1162.42 .066, 59498 2260.46 .088, "
+                    "75197 3641.97 .1023, 384109 35243.67 .1133, 460927 43947.15 .1243, 768213 82142.80 .1353, "
+                    "1000000 113503.58 .1463"),
+    "married": _rows("0 0 .011, 22912 252.03 .022, 54314 942.87 .044, 85722 2324.82 .066, 118996 4520.90 .088, "
+                     "150394 7283.92 .1023, 768218 70487.32 .1133, 921854 87894.28 .1243, "
+                     "1000000 97607.83 .1353, 1536426 170186.27 .1463"),
+    "head": _rows("0 0 .011, 22927 252.20 .022, 54316 942.76 .044, 70018 1633.65 .066, 86654 2731.63 .088, "
+                  "102356 4113.41 .1023, 522385 47082.38 .1133, 626864 58919.85 .1243, "
+                  "1000000 105300.65 .1353, 1034000 109900.85 .1463"),
+}
+_CO_2027 = _rows("0 0 .037, 25000 925 .042, 100000 4075 .044, 500000 21675 .074, 750000 40175 .079, "
+                 "1000000 59925 .084")
+
+
+def _bracket(rows, amount):
+    for over, base, rate in reversed(rows):
+        if amount > over:
+            return base + (amount - over) * rate
+    return Decimal("0")
+
+
+def _tax_2027(state, wages, periods, answers, filing_status, federal):
+    """Tax before the employee's extra amount, for one 2027 payment."""
+    married, annual, cent = filing_status == "mfj", wages * periods, Decimal("0.01")
+    if state == "AZ":
+        percent = _number(answers, "percent", "2.0")
+        if percent not in _AZ_PERCENTS:
+            raise StateWithholdingError("the Arizona percentage must be 0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0 or 3.5")
+        return wages * percent / 100
+    if state == "IL":
+        exempt = _whole(answers, "line1") * 3025 + _whole(answers, "line2") * _IL_LINE2
+        return max(Decimal("0"), wages - (exempt / periods).quantize(cent, ROUND_HALF_UP)) * _IL_RATE
+    if state == "IN":
+        return _indiana(wages, periods, answers, Decimal("0.029"))
+    if state == "NC":
+        exempt = Decimal("19125") if filing_status == "hoh" else Decimal("12750")
+        net = wages - ((exempt + _whole(answers, "allowances") * 2500) / periods).quantize(cent, ROUND_HALF_UP)
+        return (max(Decimal("0"), net) * Decimal(".0359")).quantize(Decimal("1"), ROUND_HALF_UP)
+    if state == "MN":
+        return _bracket(_MN_2027[married], annual - _whole(answers, "allowances") * 5500) / periods
+    if state == "IA":
+        column = 26800 if married and _number(answers, "spouse_no_income", "0") else (
+            20125 if filing_status == "hoh" else 13400)
+        per_period = max(Decimal("0"), wages - (Decimal(column) / periods).quantize(cent, ROUND_HALF_UP))
+        return max(Decimal("0"), per_period * Decimal(".038") - _number(answers, "allowance_amount", "0") / periods)
+    if state == "MA":
+        if periods not in tables.MA_PERIODS:
+            raise StateWithholdingError("Massachusetts has no formula here for that pay frequency")
+        if "fica_now" not in answers or "fica_used" not in answers:
+            raise StateWithholdingError("Massachusetts needs this pay's FICA and the deduction already used this year")
+        blind = _whole(answers, "blind")
+        if blind > 1:
+            raise StateWithholdingError("the Massachusetts blindness credit is 0 or 1")
+        deduction = min(_number(answers, "fica_now", "0"),
+                        max(Decimal("0"), 2000 - _number(answers, "fica_used", "0")))
+        return tables.massachusetts(wages, int(periods), _whole(answers, "exemptions"), deduction,
+                                    filing_status == "hoh", bool(blind), surtax_over=1143700)
+    if state == "MO":
+        status = str(answers.get("status", "")).strip().lower()
+        if not status:
+            if married:
+                raise StateWithholdingError("the MO W-4 status (spouse_works or spouse_not_working) is required")
+            status = "hoh" if filing_status == "hoh" else "single"
+        deductions = {"single": 16600, "spouse_works": 16600, "mfs": 16600, "spouse_not_working": 33200, "hoh": 24925}
+        if status not in deductions:
+            raise StateWithholdingError("the MO status must be one of " + ", ".join(deductions))
+        rest = max(Decimal("0"), annual - deductions[status])
+        year_tax = Decimal("0")
+        for rate in _MO_RATES:
+            year_tax += min(rest, Decimal("1392")) * rate
+            rest = max(Decimal("0"), rest - 1392)
+        return ((year_tax + rest * _MO_TOP) / periods).quantize(Decimal("1"), ROUND_HALF_UP)
+    if state == "NE":
+        def nebraska(count):
+            return _bracket(_NE_2027[married], annual - count * 2510) / periods
+
+        tax = nebraska(_whole(answers, "allowances"))
+        if tax < wages * Decimal("0.015"):
+            tax = max(tax, nebraska(2 if married else 1) / 2)
+        return tax
+    if state == "OR":
+        return _oregon_2027(annual, _whole(answers, "allowances"), married, federal, periods)
+    if state == "RI":
+        exempt = 0 if annual > 300350 else _whole(answers, "exemptions") * 1000
+        return _bracket(_RI_2027, annual - exempt) / periods
+    if state == "NY":
+        net = max(Decimal("0"), annual - (7950 if married else 7400) - _whole(answers, "exemptions") * 1000)
+        if net >= _NY_TOP[married]:
+            raise StateWithholdingError("New York's top income method is not included")
+        return _bracket(_NY_2027[married], net) / periods
+    if state == "CO":
+        allowance = _number(answers, "allowance", {"mfj": "11000", "hoh": "8500"}.get(filing_status, "5500"))
+        return _bracket(_CO_2027, max(Decimal("0"), annual - allowance)) / periods
+    if state == "SC":
+        count = _whole(answers, "allowances")
+        deduction = min(annual / 10, Decimal("3750")) if count else Decimal("0")
+        net = max(Decimal("0"), annual - count * 2250 - deduction)
+        year_tax = net * Decimal(".0521") - Decimal("611.80") if net >= 19000 else net * Decimal(".0199")
+        return year_tax / periods
+    count = _whole(answers, "allowances")  # California
+    head = filing_status == "hoh"
+    larger = head or (married and count >= 2)
+    if annual <= (39056 if larger else 19528):
+        return Decimal("0")
+    taxable = max(Decimal("0"), annual - _whole(answers, "estimated") * 1000 - (11800 if larger else 5900))
+    table = _CA_2027["head" if head else "married" if married else "single"]
+    year_tax = _bracket(table, taxable).quantize(cent, ROUND_HALF_UP) - count * Decimal("173.80")
+    return max(Decimal("0"), year_tax) / periods
+
+
+def _oregon_2027(income, count, married, federal, periods):
+    if federal is None:
+        raise StateWithholdingError("Oregon needs the federal income tax withheld")
+    wide = married or count >= 3
+    if income > (200000 if married else 100000):
+        count = 0
+    low, step = (250000, 10000) if married else (125000, 5000)
+    limit = Decimal("9000")
+    if income >= low:
+        limit = max(Decimal("0"), Decimal("7200") - 1800 * ((income - low) // step))
+    base = max(Decimal("0"), income - min(Decimal(federal) * periods, limit) - (6000 if wide else 3000))
+    if income < 50000:
+        annual = _bracket(_OR_LOW[wide], base) if base > 0 else Decimal("272")
+    elif wide:
+        annual = (21218 + (base - 250000) * Decimal(".099") if base >= 250000
+                  else 1399 + (base - 23500) * Decimal(".0875"))
+    else:
+        annual = (10608 + (base - 125000) * Decimal(".099") if base >= 125000
+                  else 699 + (base - 11750) * Decimal(".0875"))
+    return (max(Decimal("0"), annual - count * 272) / periods).quantize(Decimal("1"), ROUND_HALF_UP)
+
+
+def _indiana(wages, periods, answers, state_rate):
+    """State and county tax on pay after the exemptions, Departmental Notice #1."""
+    cent = Decimal("0.01")
+    if not str(answers.get("local_rate", "")).strip():
+        raise StateWithholdingError("Indiana needs the employee's county income tax rate, for example 2.02")
+    rate = _number(answers, "local_rate", "0")
+    if rate > Decimal("3.75"):
+        raise StateWithholdingError("Indiana county rates are at most 3.75 percent")
+    exempt = sum(((_whole(answers, key) * amount / periods).quantize(cent, ROUND_HALF_UP)
+                  for key, amount in (("exemptions", 1000), ("dependents", 1500), ("first_time_dependents", 1500),
+                                      ("adopted", 3000))), Decimal("0"))
+    base = max(Decimal("0"), wages - exempt)
+    return (base * state_rate).quantize(cent, ROUND_HALF_UP) + (base * rate / 100).quantize(cent, ROUND_HALF_UP)
 
 
 def _whole(answers, key):
@@ -145,7 +330,8 @@ def _number(answers, key, default):
 
 
 def withholding(state, wages, pay_periods, answers, filing_status="single", pay_date=None, federal=None):
-    """Tax for one payment. answers is the employee's state certificate, as a dictionary:
+    """Tax for one payment. filing_status may be single, married or mfj, mfs, head_of_household or hoh.
+    MA {"exemptions", "blind", "fica_now", "fica_used"}; NM needs nothing. answers is the employee's state certificate, as a dictionary:
     IL {"line1", "line2"} allowances; AZ {"percent"}; MI {"exemptions"}; any state may add
     {"additional": extra amount}. LA {"block_a": 0, 1 or 2}; GA {"dependents"}. IL and LA require one;
     GA and UT also use the filing status and need the pay date.
@@ -158,21 +344,32 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     ID {"child_allowance"} (yearly dollars). OR also needs federal."""
     if state not in SUPPORTED:
         raise StateWithholdingError(f"state income tax withholding for {state} is not implemented")
+    year = int(str(pay_date)[:4]) if pay_date else YEAR
+    if year not in (YEAR, 2027):
+        raise StateWithholdingError(f"the {year} withholding rules for {state} are not included")
+    if year == 2027 and state not in SUPPORTED_2027 + SAME_IN_2027 and not (answers or {}).get("use_2026_rules"):
+        raise StateWithholdingError(f"the 2027 withholding rules for {state} are not included; to withhold on the "
+                                    "2026 figures instead, answer yes under Use 2026 state rules")
     if state == "IL" and answers is None:
         raise StateWithholdingError("the IL withholding certificate answers are required")
     if state == "LA" and (answers or {}).get("block_a") is None:
         raise StateWithholdingError("the block A entry of the LA Form L-4 (0, 1 or 2) is required")
     answers = answers or {}
+    filing_status = {"married": "mfj", "head_of_household": "hoh"}.get(filing_status, filing_status)
     if pay_periods <= 0:
         raise StateWithholdingError("pay periods must be more than zero")
     extra, wages, periods = _number(answers, "additional", "0"), Decimal(wages), Decimal(pay_periods)
     cent = Decimal("0.01")
 
+    if year == 2027 and state in SUPPORTED_2027:
+        tax = _tax_2027(state, wages, periods, answers, filing_status, federal)
+        return (tax + extra).quantize(cent, ROUND_HALF_UP)
+
     def taxable(exempt):
         return max(Decimal("0"), wages - exempt.quantize(cent, ROUND_HALF_UP))
 
     if state in ("GA", "UT"):
-        start = _GA_FROM if state == "GA" else _UT_FROM
+        start = _GA_OLD_FROM if state == "GA" else _UT_OLD_FROM
         if pay_date is None or pay_date < start:
             raise StateWithholdingError(f"{state} is only figured for pay dates from {start.isoformat()}; "
                                         "the earlier 2026 rules are not included")
@@ -193,15 +390,7 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     elif state == "HI":
         tax = tables.hawaii(wages * periods, _whole(answers, "allowances"), married) / periods
     elif state == "IN":
-        if not str(answers.get("local_rate", "")).strip():
-            raise StateWithholdingError("Indiana needs the employee's county income tax rate, for example 2.02")
-        rate = _number(answers, "local_rate", "0")
-        if rate > Decimal("3.75"):
-            raise StateWithholdingError("Indiana county rates are at most 3.75 percent")
-        base = taxable(sum(((_whole(answers, key) * amount / periods).quantize(cent, ROUND_HALF_UP)
-                            for key, amount in (("exemptions", 1000), ("dependents", 1500), ("adopted", 3000))),
-                           Decimal("0")))
-        tax = (base * _IN_RATE).quantize(cent, ROUND_HALF_UP) + (base * rate / 100).quantize(cent, ROUND_HALF_UP)
+        tax = _indiana(wages, periods, answers, _IN_RATE)
     elif state == "NC":
         exempt = Decimal("19125") if filing_status == "hoh" else Decimal("12750")
         tax = whole(taxable((exempt + _whole(answers, "allowances") * 2500) / periods) * _NC_RATE)
@@ -395,14 +584,16 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
             raise StateWithholdingError("block A must be 0, 1 or 2")
         tax = taxable(_LA_DEDUCTIONS[block] / periods) * _LA_RATE
     elif state == "GA":
-        deduction = Decimal("30000") if filing_status == "mfj" else Decimal("15000")
-        base = taxable(deduction / periods)
-        dependents = (_whole(answers, "dependents") * _GA_DEPENDENT / periods).quantize(cent, ROUND_HALF_UP)
-        tax = max(Decimal("0"), base - dependents) * _GA_RATE
+        rate, single, joint, each = ((_GA_RATE, Decimal("15000"), Decimal("30000"), _GA_DEPENDENT)
+                                     if pay_date >= _GA_FROM else _GA_OLD)
+        base = taxable((joint if filing_status == "mfj" else single) / periods)
+        dependents = (_whole(answers, "dependents") * each / periods).quantize(cent, ROUND_HALF_UP)
+        tax = max(Decimal("0"), base - dependents) * rate
     elif state == "UT":
         if pay_periods not in _UT:
             raise StateWithholdingError("Utah has no schedule here for that pay frequency")
-        single_base, single_over, married_base, married_over = _UT[pay_periods]
+        schedules, rate = (_UT, _UT_RATE) if pay_date >= _UT_FROM else (_UT_OLD, _UT_OLD_RATE)
+        single_base, single_over, married_base, married_over = schedules[pay_periods]
         allowance, over = ((married_base, married_over) if filing_status == "mfj"
                            else (single_base, single_over))
 
@@ -410,7 +601,7 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
             return value.quantize(Decimal("1"), ROUND_HALF_UP)
 
         reduced = max(Decimal("0"), allowance - dollars(max(Decimal("0"), wages - over) * _UT_PHASEOUT))
-        tax = max(Decimal("0"), dollars(wages * _UT_RATE) - reduced)
+        tax = max(Decimal("0"), dollars(wages * rate) - reduced)
     elif state == "IL":
         exempt = _whole(answers, "line1") * _IL_LINE1 + _whole(answers, "line2") * _IL_LINE2
         tax = taxable(exempt / periods) * _IL_RATE
@@ -423,9 +614,28 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     elif state == "DE":
         income = max(Decimal("0"), wages * periods - (6500 if filing_status == "mfj" else 3250))
         tax = max(Decimal("0"), bracket(_DE_TABLE, income) - 110 * _whole(answers, "exemptions")) / periods
-    else:  # AZ
+    elif state == "NM":
+        frequency = {52: 1, 26: 2, 24: 3, 12: 4}.get(pay_periods)
+        if frequency is None:
+            raise StateWithholdingError("New Mexico is only figured for weekly, biweekly, semimonthly or monthly pay")
+        tax = tables.new_mexico(wages, frequency, filing_status)
+    elif state == "MA":
+        if pay_periods not in tables.MA_PERIODS:
+            raise StateWithholdingError("Massachusetts has no formula here for that pay frequency")
+        if "fica_now" not in answers or "fica_used" not in answers:
+            raise StateWithholdingError("Massachusetts needs this pay's FICA and the deduction already used this year")
+        blind = _whole(answers, "blind")
+        if blind > 1:
+            raise StateWithholdingError("the Massachusetts blindness credit is 0 or 1")
+        deduction = min(_number(answers, "fica_now", "0"),
+                        max(Decimal("0"), 2000 - _number(answers, "fica_used", "0")))
+        tax = tables.massachusetts(wages, pay_periods, _whole(answers, "exemptions"), deduction,
+                                   filing_status == "hoh", bool(blind))
+    elif state == "AZ":
         percent = _number(answers, "percent", "2.0")
         if percent not in _AZ_PERCENTS:
             raise StateWithholdingError("the Arizona percentage must be 0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0 or 3.5")
         tax = wages * percent / 100
+    else:
+        raise StateWithholdingError(f"no withholding rule is written for {state}")
     return (tax + extra).quantize(cent, ROUND_HALF_UP)

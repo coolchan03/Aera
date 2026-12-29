@@ -560,6 +560,31 @@ class CompanyStore:
             return {"draft_id": row["draft_id"], "revision": row["revision"],
                     "payload": json.loads(payload), "updated_at": row["updated_at"]}
 
+    def reopen_period(self, closed_through, *, actor, reason, expected_generation):
+        """Move the period lock back to an earlier date, or remove it (None). The reason is kept in the audit."""
+        _actor(actor)
+        _revision(expected_generation)
+        if closed_through is not None and type(closed_through) is not date:
+            raise ValueError("Give an earlier lock date, or none to remove the lock.")
+        if not str(reason).strip():
+            raise ValueError("A reason is required.")
+        with self._write() as connection:
+            before = self._snapshot(connection)
+            if before.generation != expected_generation:
+                raise RevisionConflict("Company changed; reload before reopening.")
+            if before.closed_through is None or (closed_through is not None and closed_through >= before.closed_through):
+                raise ValueError("Give a date before the current lock, or none to remove it.")
+            generation = before.generation + 1
+            connection.execute("UPDATE company_state SET generation=?,closed_through=? WHERE singleton=1",
+                               (generation, closed_through.isoformat() if closed_through else None))
+            connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
+                               "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
+                               ("period.reopened", actor, _now(), generation, before.payload_hash,
+                                before.payload_hash,
+                                _json({"was": before.closed_through.isoformat(), "reason": str(reason).strip(),
+                                       "closed_through": closed_through.isoformat() if closed_through else None})))
+            return generation
+
     def close_period(self, closed_through, *, actor, expected_generation):
         _actor(actor)
         _revision(expected_generation)

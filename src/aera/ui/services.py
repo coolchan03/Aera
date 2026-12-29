@@ -145,6 +145,15 @@ def _hsa_months(row):
     return int(text)
 
 
+def _straight_time_hours(pay_periods):
+    """Hours in one pay period at 40 a week. Overtime is by the workweek, so for longer periods the hours over 40
+    in a week go in "Extra overtime hours"; only hours beyond the whole period's standard are split off here."""
+    from decimal import Decimal
+    if pay_periods <= 0:
+        return Decimal("40")
+    return (Decimal(40 * 52) / pay_periods).quantize(Decimal("0.01"))
+
+
 def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
     """Figure and save a draft pay run from text rows; save=False only figures it. Refusals raise PayrollV1Error
     and nothing is saved."""
@@ -163,8 +172,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
         paid_on = date.fromisoformat(pay_date.strip())
     except ValueError:
         raise p.PayrollV1Error("the pay date must be YYYY-MM-DD") from None
-    if paid_on.year != 2026:
-        raise p.PayrollV1Error("only 2026 pay dates can be figured; the 2027 tax tables are not included")
+    if paid_on.year not in (2026, 2027):
+        raise p.PayrollV1Error("only 2026 and 2027 pay dates can be figured")
 
     def number(row, key, default="0"):
         try:
@@ -174,6 +183,25 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
         if not value.is_finite() or value < 0:
             raise p.PayrollV1Error(f"{row.get('name') or 'employee'}: {key} cannot be negative")
         return value
+
+    deferred = {}
+    from aera.ui.worksheet_logic import runs_with_openings
+    for old in runs_with_openings(workspace):
+        if old.status == "approved" and old.year == paid_on.year and old.pay_date < paid_on:
+            for result in old.results:
+                before = max(deferred.get(result.employee_id, Decimal("0")), result.prior_deferrals or Decimal("0"))
+                deferred[result.employee_id] = before + result.retirement + result.roth
+    from aera.ui.worksheet_logic import rate_on
+
+    def assigned(row, column, state, tax):
+        if row.get(column, "").strip():
+            return number(row, column)
+        if row.get("suta_status", "").strip():
+            return None
+        try:
+            return rate_on(workspace, state, tax, paid_on)
+        except ValueError as error:
+            raise p.PayrollV1Error(f"saved employer rates: {error}") from None
 
     employees = []
     for row in rows:
@@ -220,9 +248,12 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             if row.get("county_rate", "").strip():
                 allowances["local_rate"] = row["county_rate"].strip()
         elif state == "IN":
-            allowances = counts(exemptions="state_exemptions", dependents="in_dependents", adopted="in_adopted")
+            allowances = counts(exemptions="state_exemptions", dependents="in_dependents",
+                                first_time_dependents="in_first_time", adopted="in_adopted")
             if row.get("county_rate", "").strip():
                 allowances["local_rate"] = row["county_rate"].strip()
+        elif state == "MA":
+            allowances = counts(exemptions="state_exemptions", blind="va_age_blind") or None
         elif state == "ME":
             allowances = counts(allowances="state_allow") or None
         elif state == "MS":
@@ -239,6 +270,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             allowances = counts(allowances="state_allow", estimated="ca_estimated") or None
         elif state == "ID" and row.get("id_child", "").strip():
             allowances = {"child_allowance": str(number(row, "id_child"))}
+        if row.get("use_2026_state_rules", "").strip().lower() == "yes":
+            allowances = dict(allowances or {}, use_2026_rules=1)
         if row.get("state_extra", "").strip():
             allowances = dict(allowances or {}, additional=str(number(row, "state_extra")))
         salaried = bool(row.get("salary", "").strip())
@@ -248,7 +281,7 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             row.get("filing_status", "").strip().lower(), int(number(row, "pay_periods")),
             None if salaried else number(row, "regular_hours"), number(row, "overtime_hours"),
             None if salaried else number(row, "hourly_rate"),
-            number(row, "salary") if salaried else None, Decimal("40"), Decimal("1.5"),
+            number(row, "salary") if salaried else None, _straight_time_hours(number(row, "pay_periods")), Decimal("1.5"),
             p.W4Inputs(row.get("step2", "").strip().lower() == "yes", number(row, "step3"),
                        number(row, "step4a"), number(row, "step4b"), number(row, "step4c")),
             prior_ss=prior, prior_medicare=prior, prior_futa=prior, state_allowances=allowances,
@@ -262,8 +295,20 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
                 row.get("hsa_coverage", "").strip().lower(), row.get("hsa_coverage", "").strip().lower()),
             hsa_catch_up=row.get("hsa_55_or_older", "").strip().lower() == "yes", prior_hsa=number(row, "prior_hsa"),
             hsa_months=_hsa_months(row), hsa_outside=number(row, "hsa_outside"),
-            suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
-            suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
+            suta_rate=assigned(row, "suta_rate", state, "unemployment"), prior_suta=prior,
+            suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None,
+            training_rate=assigned(row, "training_rate", state, "training"),
+            employer_size=int(number(row, "employer_size")) if row.get("employer_size", "").strip() else None,
+            program_exempt=tuple(c for c in row.get("program_exempt", "").upper().replace(",", " ").split()),
+            mn_small_rate=row.get("mn_small_rate", "").strip().lower() == "yes",
+            prior_deferrals=max(number(row, "prior_deferrals"),
+                                deferred.get(row["employee_id"].strip(), Decimal("0"))),
+            deferral_catch_up=row.get("catch_up", "").strip(), suta_status=row.get("suta_status", "").strip(),
+            bonus=number(row, "bonus"), period_start=row.get("period_start", "").strip(),
+            period_end=row.get("period_end", "").strip(), local_name=row.get("local_name", "").strip(),
+            local_rate=number(row, "local_rate") if row.get("local_rate", "").strip() else None,
+            local_exemption=number(row, "local_exemption"), tips_paid=number(row, "tips_paid"),
+            tips_kept=number(row, "tips_kept"), tip_code=row.get("tip_code", "").strip()))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())
@@ -280,6 +325,17 @@ def approve_pay_run(workspace, run_id, approver):
     if workspace is None:
         raise PayrollV1Error("no company is open")
     return approve_saved_pay_run(CompanyStore(workspace.path), run_id, approver)
+
+
+def void_pay_run(workspace, run_id, reason, void_on, actor):
+    """Void a saved pay run; a posted one gets a reversing entry. Raises PayrollV1Error for a refusal."""
+    _permit(workspace, "payroll")
+    from aera.payroll_posting import void_saved_pay_run
+    from aera.payroll_v1 import PayrollV1Error
+    if workspace is None:
+        raise PayrollV1Error("no company is open")
+    return void_saved_pay_run(workspace.service, workspace.path, run_id, reason=reason, void_on=void_on,
+                              actor=actor)
 
 
 def post_pay_run_to_ledger(workspace, run_id, actor, accounts=None):
@@ -626,6 +682,18 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
+    if kind == "federal_deposits":
+        return federal_deposits_report(workspace, start, end)
+    if kind == "state_programs":
+        return state_programs_report(workspace, start, end)
+    if kind == "bank_duplicates":
+        return bank_duplicates_report(workspace, start, end)
+    if kind == "backup_withholding":
+        return backup_withholding_report(workspace, start, end)
+    if kind == "sales_tax_figures":
+        return sales_tax_report(workspace, start, end)
+    if kind == "state_wage_detail":
+        return state_wage_detail_report(workspace, start, end)
     store = CompanyStore(workspace.path)
     postings = tagged_postings(workspace)
     fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
@@ -729,6 +797,73 @@ def record_payment(workspace, doc_id, amount, posted_on):
     return party_book.record_payment(_records_store(workspace), doc_id, amount, posted_on)
 
 
+def liability_accounts(workspace):
+    """(account id, name) of the liability accounts that can hold tax withheld."""
+    from aera.ui import entry_service
+    return [(identity, name) for identity, name, kind in entry_service.accounts(workspace)
+            if str(kind).upper() == "LIABILITY"]
+
+
+def pay_bill_with_backup_withholding(workspace, doc_id, amount, posted_on, account_id):
+    """Pay a vendor bill with 24% backup withholding. amount is the gross amount of the bill being settled.
+    Returns (net payment id, withheld payment id)."""
+    _permit(workspace, "records")
+    from decimal import Decimal, InvalidOperation
+    from aera import backup_withholding, party_book
+    from aera.company_records import load_state
+    store = _records_store(workspace)
+    if account_id not in {a for a, _name in liability_accounts(workspace)}:
+        raise party_book.RecordError("Choose a liability account to hold the tax withheld.")
+    book = load_state(store).get("receivables")
+    doc = next((d for d in (book.to_dict()["documents"] if book else []) if d["id"] == doc_id), None)
+    if doc is None or doc["kind"] != "AP":
+        raise party_book.RecordError("Backup withholding applies to a vendor bill.")
+    try:
+        gross = Decimal(str(amount).strip())
+        withheld = backup_withholding.withheld_on(gross)
+    except InvalidOperation:
+        raise party_book.RecordError(f"{amount!r} is not an amount.") from None
+    if not gross.is_finite() or gross <= 0 or gross > book.balance(doc_id):
+        raise party_book.RecordError("Give an amount more than zero and no more than the bill's open balance.")
+    net_id = party_book.record_payment(store, doc_id, str(gross - withheld), posted_on)
+    held_id = party_book.record_payment(store, doc_id, str(withheld), posted_on,
+                                        payment_id=backup_withholding.PREFIX + net_id)
+    backup_withholding.save(store, (held_id, doc_id, doc["party"], f"{gross:.2f}", f"{withheld:.2f}",
+                                    str(posted_on).strip(), account_id))
+    return net_id, held_id
+
+
+def backup_withholding_report(workspace, start, end):
+    """Tax withheld from vendors, by vendor, with the Form 945 line 2 total."""
+    from decimal import Decimal
+    from aera import backup_withholding
+    from aera.ui import report_view
+    names = {p["id"]: p["name"] for p in list_parties(workspace)}
+    by_vendor = {}
+    for _pid, _bill, vendor, gross, withheld, day, _account in backup_withholding.rows(CompanyStore(workspace.path)):
+        if start <= day <= end:
+            total = by_vendor.setdefault(vendor, [Decimal("0"), Decimal("0")])
+            total[0] += Decimal(gross)
+            total[1] += Decimal(withheld)
+    out = [["Vendor", "Paid before withholding", "Withheld (1099-NEC box 4)"]]
+    out += [[names.get(v, v), f"{g:.2f}", f"{w:.2f}"] for v, (g, w) in sorted(by_vendor.items())]
+    out.append(["Form 945 line 2 (backup withholding)", "", f"{sum((w for _g, w in by_vendor.values()), Decimal('0')):.2f}"])
+    return report_view.ReportResult("backup_withholding", "Backup Withholding (Form 945 figures)", tuple(out))
+
+
+def bank_duplicates_report(workspace, start, end):
+    """Imported bank lines that look alike, for the user to check."""
+    from aera import bank_review
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    book = load_state(CompanyStore(workspace.path)).get("bank_lines")
+    rows = [["Date", "Amount", "Description", "Bank ID", "Status"]]
+    for group in (bank_review.possible_duplicates(book) if book else []):
+        if start <= group[0].date <= end:
+            rows += [[x.date, f"{x.amount:.2f}", x.description, x.provider_id, x.status] for x in group]
+    return report_view.ReportResult("bank_duplicates", "Possible Duplicate Bank Lines", tuple(rows))
+
+
 def record_deposit(workspace, party_id, gross, merchant_fee, posted_on):
     _permit(workspace, "records")
     from aera import party_book
@@ -794,6 +929,31 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
     return identity
 
 
+def return_items(workspace, doc_id, lines, posted_on):
+    """Stock returned on a posted invoice or bill. lines: "line=quantity, ..." such as "2=1"."""
+    from aera import arap_posting, party_book, stock_returns
+    _post_refusal_guard(workspace)
+    _permit(workspace, "records")
+    _permit(workspace, "post")
+    quantities = {}
+    try:
+        for part in str(lines).replace(";", ",").split(","):
+            if part.strip():
+                number, quantity = part.split("=")
+                quantities[int(number)] = Decimal(quantity.strip())
+    except (ValueError, ArithmeticError):
+        raise party_book.RecordError("Enter the returned lines as line=quantity, such as 2=1. "
+                                     "Nothing was posted.") from None
+    store = CompanyStore(workspace.path)
+    try:
+        return_id = stock_returns.next_return_id(store, doc_id)
+        stock_returns.post_return(workspace.service, workspace.path, doc_id, return_id, quantities, posted_on,
+                                  actor=POST_ACTOR)
+    except (ValueError, PermissionError) as error:
+        raise party_book.RecordError(str(error)) from None
+    return return_id
+
+
 def document_account_choices(workspace):
     """[(role, label, chosen account name, [account names])] for the accounts invoices and bills post to."""
     from aera import arap_posting as ap
@@ -849,13 +1009,133 @@ def unemployment_by_quarter(workspace, start, end):
             row = totals.setdefault(key, [set(), Decimal("0"), Decimal("0"), False])
             row[0].add(r.employee_id)
             row[1] += r.fica_wages + (r.hsa if r.state == "CA" else 0)
-            row[2] += r.suta_employer
+            row[2] += r.suta_employer + r.training_employer
             row[3] |= not r.suta_figured
     rows = [["State", "Quarter", "Employees", "Wages paid", "Contributions", "Note"]]
     rows += [[state, quarter, str(len(people)), f"{wages:.2f}", f"{paid:.2f}",
               "some pay has no rate entered" if missing else ""]
              for (state, quarter), (people, wages, paid, missing) in sorted(totals.items())]
     return report_view.ReportResult("unemployment", "State Unemployment by Quarter", tuple(rows))
+
+
+def federal_deposits_report(workspace, start, end):
+    """Form 941 and FUTA deposit dates for approved pay runs; 941 rows are those paid start..end."""
+    from aera import payroll_deposits
+    from aera.payroll_run_store import load_pay_runs
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    runs = load_pay_runs(CompanyStore(workspace.path))
+    rows = [["Tax", "Paid or quarter", "Amount", "Monthly depositor due", "Semiweekly depositor due", "Note"]]
+    for day, amount, monthly, semiweekly, urgent in payroll_deposits.form941_deposits(runs):
+        if start <= day.isoformat() <= end:
+            rows.append(["Form 941", day.isoformat(), f"{amount:.2f}", monthly.isoformat(), semiweekly.isoformat(),
+                         f"$100,000 rule: due {urgent.isoformat()}" if urgent else ""])
+    year = int(start[:4]) if start[:4] in ("2026", "2027") else 2026
+    for quarter, amount, due, carried in payroll_deposits.futa_deposits(runs, year):
+        text = due.isoformat() if due else ""
+        rows.append(["FUTA", f"{year} Q{quarter}", f"{amount:.2f}", text, text,
+                     "" if due else f"{carried:.2f} carried forward ($500 or less)"])
+    return report_view.ReportResult("federal_deposits", "Federal Payroll Deposits", tuple(rows))
+
+
+def state_programs_report(workspace, start, end):
+    """State disability, paid leave and employee unemployment amounts from approved pay runs, by quarter."""
+    from decimal import Decimal
+    from aera.payroll_run_store import load_pay_runs
+    from aera.state_programs import LABELS
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    totals = {}
+    for run in load_pay_runs(CompanyStore(workspace.path)):
+        day = run.pay_date.isoformat()
+        if run.status != "approved" or not start <= day <= end:
+            continue
+        for result in run.results:
+            for code, worker, employer in result.programs:
+                row = totals.setdefault((f"{day[:4]} Q{(run.pay_date.month + 2) // 3}", code),
+                                        [Decimal("0"), Decimal("0"), False])
+                row[0] += worker
+                row[1] += employer or Decimal("0")
+                row[2] |= employer is None
+    rows = [["Quarter", "Program", "Withheld from employees", "Employer share", "Note"]]
+    rows += [[quarter, LABELS[code], f"{worker:.2f}", f"{employer:.2f}",
+              "employer share not figured: enter the headcount" if unresolved else ""]
+             for (quarter, code), (worker, employer, unresolved) in sorted(totals.items())]
+    return report_view.ReportResult("state_programs", "State Payroll Programs by Quarter", tuple(rows))
+
+
+def state_wage_detail_report(workspace, start, end):
+    """Per employee, state and quarter: wages, unemployment taxable wages and tax withheld, from approved pay
+    runs. A source list for filling any state's quarterly return; it is not a state's own form or upload file."""
+    from decimal import Decimal
+    from aera import state_unemployment
+    from aera.payroll_run_store import load_pay_runs
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    totals = {}
+    for run in sorted(load_pay_runs(CompanyStore(workspace.path)), key=lambda r: (r.pay_date, r.run_id)):
+        day = run.pay_date.isoformat()
+        if run.status != "approved" or not start <= day <= end:
+            continue
+        for r in run.results:
+            wages = r.fica_wages if r.suta_wages is None else r.suta_wages
+            try:
+                if r.suta_wage_base is None and run.pay_date.year != state_unemployment.YEAR:
+                    raise state_unemployment.UnemploymentError("the wage base was not recorded")
+                taxable = state_unemployment.contribution(r.state, wages, r.prior_suta or Decimal("0"),
+                                                          Decimal("0"), wage_base=r.suta_wage_base)[0]
+            except state_unemployment.UnemploymentError:
+                taxable = None
+            key = (f"{day[:4]} Q{(run.pay_date.month + 2) // 3}", r.state, r.employee_id)
+            row = totals.setdefault(key, [r.name, Decimal("0"), Decimal("0"), Decimal("0"), set()])
+            row[1] += r.gross
+            row[3] += r.state_income_tax
+            if r.suta_status:
+                row[4].add(r.suta_status)
+            elif taxable is None:
+                row[4].add("unemployment wage base not known")
+            else:
+                row[2] += taxable
+    rows = [["Quarter", "State", "Employee ID", "Name", "Gross wages", "Unemployment taxable wages",
+             "State income tax withheld", "Note"]]
+    rows += [[quarter, state, identity, name, f"{gross:.2f}", f"{taxable:.2f}", f"{tax:.2f}", "; ".join(sorted(notes))]
+             for (quarter, state, identity), (name, gross, taxable, tax, notes) in sorted(totals.items())]
+    return report_view.ReportResult("state_wage_detail", "State Wage Detail by Quarter", tuple(rows))
+
+
+def sales_tax_report(workspace, start, end):
+    """Sales, taxable and untaxed amounts and tax charged by quarter, tax account and rate, from itemized invoices
+    dated start..end. Credit notes and returns are shown beside them, not netted: check them before filing.
+    Jurisdictions are whatever each tax account stands for; this is not a jurisdiction's own return."""
+    from decimal import Decimal
+    from aera import itemized_documents
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    state = load_state(CompanyStore(workspace.path))
+    names = {a["account_id"]: a["name"] for a in (state.get("chart") or {}).get("accounts", [])}
+    book = state.get("receivables")
+    totals = {}
+    for doc in (book.to_dict()["documents"] if book else []):
+        details = doc.get("details") or {}
+        if doc["kind"] != "AR" or not details.get("itemized") or not start <= doc["posted_on"] <= end:
+            continue
+        n = itemized_documents._compute({"kind": "AR", "lines": details["lines"],
+                                         "discount": details.get("discount", "0"),
+                                         "tax_rate": details.get("tax_rate", "0")})
+        month = int(doc["posted_on"][5:7])
+        account = details.get("tax_account", "") if n["tax"] else ""
+        key = (f"{doc['posted_on'][:4]} Q{(month + 2) // 3}", names.get(account, account),
+               str(n["tax_rate"]) if n["tax"] else "0")
+        row = totals.setdefault(key, [Decimal("0")] * 5)
+        taxed = n["taxable"] if n["tax"] else Decimal("0")
+        sales = sum((line["net_amount"] for line in n["lines"]), Decimal("0"))
+        for index, value in enumerate((sales, taxed, sales - taxed, n["tax"],
+                                       sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0")))):
+            row[index] += value
+    rows = [["Quarter", "Tax account", "Rate %", "Sales", "Taxable", "Not taxed", "Tax charged",
+             "Credits on these invoices"]]
+    rows += [[*key, *(f"{v:.2f}" for v in values)] for key, values in sorted(totals.items())]
+    return report_view.ReportResult("sales_tax_figures", "Sales Tax Source Figures", tuple(rows))
 
 
 def report_entries(workspace, rows):
@@ -1575,6 +1855,20 @@ def loan_schedule(workspace, loan_id):
              "posted": book_links.already_posted(workspace, f"loan:{loan_id}:{r.period}")} for r in loan.schedule()]
 
 
+def _second_person(workspace, loan_id, number):
+    """Refuse a loan payment that needs another person's approval and does not have it."""
+    from aera import security
+    saved = load_state_of(workspace).get("loan_approvals") or {}
+    setting = saved.get("setting") or []
+    if not setting or str(setting[0][0]).strip().lower() != "yes":
+        return
+    who = security.permit(workspace.path, "post")
+    approvers = {r[2] for r in saved.get("approvals", []) if str(r[0]) == loan_id and str(r[1]) == str(number)}
+    if not who or not approvers - {who}:
+        raise ValueError(f"Payment {number} of loan {loan_id} needs approval from a second person first "
+                         "(Loan payment approval).")
+
+
 def post_loan_payment(workspace, loan_id, number, *, loan_account, interest_account, paid_from, posted_on,
                       fees="0", fee_account=None, escrow="0", escrow_account=None, _key_suffix=""):
     """Record one scheduled payment, split between the loan and its interest, plus any fees (an expense)
@@ -1585,6 +1879,7 @@ def post_loan_payment(workspace, loan_id, number, *, loan_account, interest_acco
     row = next((r for r in loan.schedule() if r.period == number), None)
     if row is None:
         raise ValueError("That payment is not in the loan's schedule.")
+    _second_person(workspace, loan_id, number)
     fees, escrow = Decimal(fees), Decimal(escrow)
     if not fees.is_finite() or not escrow.is_finite() or fees < 0 or escrow < 0:
         raise ValueError("Fees and escrow must be zero or more.")

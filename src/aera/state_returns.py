@@ -1,4 +1,4 @@
-"""Quarterly unemployment return worksheets for Texas and Mississippi, built from approved pay runs.
+"""Quarterly unemployment return worksheets for Texas, Mississippi and Delaware, built from approved pay runs.
 
 These are worksheets, not e-file formats and not official forms. They show only items verified from the
 sources below on 2026-12-25. The employer contribution rate is supplied by the user; nothing here guesses
@@ -27,6 +27,12 @@ Mississippi (MDES):
 - MDES due dates: last day of the month after the quarter, next business day if it falls on a weekend.
   Legal holidays are not checked here.
 
+Delaware (Division of Unemployment Insurance):
+- Form UC-8 lines 2-10, with the UC-8A wage detail. Line numbers, the April 30 / July 31 / October 31 /
+  January 31 deadlines and the $14,500 base were taken from the implementation manual in docs/reference, which
+  cites the 2026 form; the form was not re-read here. Line 1 (workers on the 12th of each month) is not worked
+  out: pay runs do not record service periods. Credits, interest and penalty are entered by the user.
+
 Wages are the pay runs' state-unemployment wages (gross less pre-tax cafeteria and HSA amounts, with the
 same rules aera.payroll_v1 uses for SUTA). The taxable wage base is applied per employee for the calendar
 year using approved earlier quarters in the same state. The return's UI contribution is compared with
@@ -43,7 +49,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from io import BytesIO
 from xml.sax.saxutils import escape
 
-from aera import state_unemployment
+from aera import state_unemployment, payroll_v1
 
 RETRIEVED = "2026-12-25"
 SUPPORTED_YEAR = state_unemployment.YEAR
@@ -78,6 +84,13 @@ SOURCES = {
         ("Mississippi Code 71-5-353 (Workforce Investment and Training contribution rate)",
          "https://law.justia.com/codes/mississippi/title-71/chapter-5/article-7/section-71-5-353"),
     ),
+    "DE": (
+        ("Delaware DOL, 2026 Forms UC-8 and UC-8A", "https://laborfiles.delaware.gov/main/dui/forms/2026_UC8_8A.pdf"),
+        ("Delaware DOL, UI Employer Handbook (deadlines)",
+         "https://laborfiles.delaware.gov/main/dui/handbook/UI%20Employer%20Handbook.pdf"),
+        ("Delaware DOL, Employer Services (2026 rates and wage base)",
+         "https://labor.delaware.gov/divisions/unemployment-insurance/employer-services/"),
+    ),
 }
 
 _FORMS = {
@@ -96,7 +109,15 @@ _FORMS = {
         "short": "MDES-UI-2-UI-3",
         "basis": "gross wages paid",
     },
+    "DE": {
+        "name": "Delaware",
+        "agency": "Delaware Division of Unemployment Insurance",
+        "form": "Form UC-8, Quarterly Tax Report, and Form UC-8A, Quarterly Payroll Report",
+        "short": "DE-UC-8",
+        "basis": "gross wages paid",
+    },
 }
+SUPPORTED_STATES = "Texas (TX), Mississippi (MS) or Delaware (DE)"
 
 
 class StateReturnError(ValueError):
@@ -141,6 +162,11 @@ class ReturnResult:
     reconciled: bool
     warnings: tuple
     sources: tuple
+    payroll_training: Decimal = Decimal("0.00")
+    workers_on_12th: tuple = ()  # per month of the quarter, only when every run paid in it records its pay period
+    credit: Decimal = Decimal("0.00")  # Delaware UC-8 lines 6, 8 and 9
+    interest: Decimal = Decimal("0.00")
+    penalty: Decimal = Decimal("0.00")
 
     @property
     def period_label(self):
@@ -189,6 +215,17 @@ def _rate(value, label, *, required=True):
     return rate
 
 
+def _amount(value, label):
+    text = str(value if value is not None else "").strip() or "0"
+    try:
+        amount = Decimal(text)
+    except InvalidOperation:
+        raise StateReturnError(f"The {label} must be a dollar amount.") from None
+    if not amount.is_finite() or amount < 0 or amount != amount.quantize(CENT):
+        raise StateReturnError(f"The {label} must be zero or more, in dollars and cents.")
+    return amount.quantize(CENT)
+
+
 def _due_date(year, quarter):
     """Last day of the month after the quarter; a Saturday or Sunday moves to Monday.
     Agency holidays are not in the table and are not checked."""
@@ -222,15 +259,17 @@ def _period(year, quarter):
 
 def _configuration(state):
     if not isinstance(state, str):
-        raise StateReturnError("Choose Texas (TX) or Mississippi (MS).")
+        raise StateReturnError(f"Choose {SUPPORTED_STATES}.")
     code = state.strip().upper()
     if code not in _FORMS:
-        raise StateReturnError("State unemployment return worksheets are built only for Texas (TX) and Mississippi (MS).")
+        raise StateReturnError(f"State unemployment return worksheets are built only for {SUPPORTED_STATES}.")
     return code, _FORMS[code]
 
 
-def build_return(runs, state, year, quarter, rate_percent, training_rate_percent=None):
-    """Build a TX or MS unemployment return worksheet from pay runs. Raises StateReturnError and builds nothing
+def build_return(runs, state, year, quarter, rate_percent, training_rate_percent=None, *, credit=None,
+                 interest=None, penalty=None, zero_wages=False):
+    """Build a TX, MS or DE unemployment return worksheet from pay runs. zero_wages confirms a report for a
+    quarter with no covered wages. credit, interest and penalty are Delaware UC-8 lines 6, 8 and 9. Raises StateReturnError and builds nothing
     when the state, period, rate or approved pay-run data is missing or unsupported."""
     code, form = _configuration(state)
     if isinstance(year, bool) or not isinstance(year, int):
@@ -248,16 +287,20 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
             raise StateReturnError("Mississippi needs the training contribution rate. Enter 0 if no training "
                                    "contribution rate applies to this employer.")
     elif training_rate_percent is not None:
-        raise StateReturnError("Texas Form C-3 has one employer tax rate; do not give a training contribution rate "
-                               "for Texas.")
+        raise StateReturnError(f"{form['name']} has one employer tax rate; do not give a training contribution rate "
+                               f"for {form['name']}.")
+    credit, interest, penalty = (_amount(v, label) for v, label in
+                                 ((credit, "credit"), (interest, "interest"), (penalty, "penalty")))
+    if code != "DE" and (credit or interest or penalty):
+        raise StateReturnError("Credit, interest and penalty are entered for Delaware only.")
 
     start, end = _period(year, quarter)
     base = state_unemployment.info(code)[0]
-    current, prior, names = {}, {}, {}
-    payroll_suta = Decimal("0.00")
+    current, names, seen, taxed, before_quarter = {}, {}, {}, {}, {}
+    payroll_suta = payroll_training = Decimal("0.00")
     unpriced = 0
     selected = 0
-    for run in runs or ():
+    for run in sorted(runs or (), key=lambda r: (getattr(r, "pay_date", date.min), getattr(r, "run_id", ""))):
         if getattr(run, "status", "") != "approved":
             continue
         paid_on = getattr(run, "pay_date", None)
@@ -266,29 +309,39 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
         for result in run.results:
             if result.state != code:
                 continue
-            wages = Decimal(result.fica_wages)
+            # Runs saved before the unemployment wages were recorded fall back to the FICA wages.
+            wages = Decimal(result.fica_wages if result.suta_wages is None else result.suta_wages)
             if wages < 0:
                 raise StateReturnError(f"{result.employee_id}: negative unemployment wages in pay run {run.run_id}.")
-            if paid_on < start:
-                prior[result.employee_id] = prior.get(result.employee_id, Decimal("0")) + wages
-            elif paid_on <= end:
+            if paid_on > end:
+                continue
+            # The recorded prior wages carry an opening balance from before this company file.
+            earlier = max(seen.get(result.employee_id, Decimal("0")), result.prior_suta or Decimal("0"))
+            seen[result.employee_id] = earlier + wages
+            if paid_on >= start:
                 selected += 1
+                taxable, _ = state_unemployment.contribution(code, wages, earlier, rate,
+                                                             wage_base=result.suta_wage_base)
+                before_quarter.setdefault(result.employee_id, earlier)
                 current[result.employee_id] = current.get(result.employee_id, Decimal("0")) + wages
+                taxed[result.employee_id] = taxed.get(result.employee_id, Decimal("0")) + taxable
                 names[result.employee_id] = result.name
                 payroll_suta += Decimal(result.suta_employer)
+                payroll_training += Decimal(result.training_employer)
                 if not result.suta_figured:
                     unpriced += 1
-    if not selected:
+    if not selected and not zero_wages:
         raise StateReturnError(f"No approved {form['name']} pay runs were paid in {MONTHS[quarter]} {year}. "
-                               "Approve the pay runs first; nothing is built.")
+                               "Approve the pay runs first, or confirm a report with no covered wages; "
+                               "nothing is built.")
+    if selected and zero_wages:
+        raise StateReturnError(f"Approved {form['name']} pay runs were paid in this quarter, so it is not a report "
+                               "with no covered wages.")
 
-    employees = []
-    for employee_id in sorted(current, key=lambda eid: (names.get(eid, "").lower(), eid)):
-        wages = current[employee_id]
-        before = prior.get(employee_id, Decimal("0"))
-        taxable, _ = state_unemployment.contribution(code, wages, before, rate)
-        employees.append(EmployeeReturn(employee_id, names[employee_id], wages, before, taxable, wages - taxable))
-    employees = tuple(employees)
+    employees = tuple(
+        EmployeeReturn(employee_id, names[employee_id], current[employee_id], before_quarter[employee_id],
+                       taxed[employee_id], current[employee_id] - taxed[employee_id])
+        for employee_id in sorted(current, key=lambda eid: (names.get(eid, "").lower(), eid)))
     total_wages = sum((e.wages for e in employees), Decimal("0"))
     total_taxable = sum((e.taxable_wages for e in employees), Decimal("0"))
     total_excess = sum((e.excess_wages for e in employees), Decimal("0"))
@@ -303,8 +356,24 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
         total_due = ui_contribution + training_contribution
     else:
         total_due = ui_contribution
+    payroll_training = _cents(payroll_training)
+    if code == "DE":
+        if credit > ui_contribution:
+            raise StateReturnError("The credit is larger than the tax due. Settle the unused credit with the agency.")
+        total_due = ui_contribution - credit + interest + penalty
     reconciled = difference == 0 and unpriced == 0
+    covered = [(r, run.pay_date) for run in runs or () if run.status == "approved" and run.pay_date.year == year
+               for r in run.results if r.state == code]
+    counts = ()
+    if all(r.period for r, paid_on in covered if start <= paid_on <= end):
+        counts = tuple(payroll_v1.workers_on_12th([r for r, _ in covered], year, start.month + n) for n in range(3))
     warnings = []
+    excluded = sum(1 for run in runs if run.status == "approved" and run.pay_date.year == year
+                   and (run.pay_date.month - 1) // 3 + 1 == quarter
+                   for r in run.results if r.state == code and r.suta_status)
+    if excluded:
+        warnings.append(f"{excluded} result(s) are marked exempt or reimbursing for unemployment. Remove those "
+                        "wages from this worksheet by hand before filing.")
     if rate == 0:
         warnings.append("The employer UI rate is 0.00%. Confirm that rate with the agency before filing.")
     if unpriced:
@@ -313,6 +382,10 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
     if difference != 0:
         warnings.append(f"The return UI contribution ({money(ui_contribution)}) differs from payroll SUTA accrued "
                         f"({money(payroll_suta)}) by {signed_money(difference)}. Reconcile before filing.")
+    if code == "MS" and training_contribution != payroll_training:
+        warnings.append(f"The training contribution ({money(training_contribution)}) differs from the amount accrued "
+                        f"in approved pay runs ({money(payroll_training)}). Enter the training rate on the pay runs "
+                        "or post the difference before filing.")
     return ReturnResult(
         state=code, state_name=form["name"], agency=form["agency"], form=form["form"], form_short=form["short"],
         year=year, quarter=quarter, period_start=start, period_end=end, due_date=_due_date(year, quarter),
@@ -320,7 +393,9 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
         total_wages=total_wages, total_excess_wages=total_excess, total_taxable_wages=total_taxable,
         ui_contribution=ui_contribution, training_contribution=training_contribution, total_due=total_due,
         payroll_suta=payroll_suta, payroll_difference=difference, unpriced_results=unpriced,
-        reconciled=reconciled, warnings=tuple(warnings), sources=SOURCES[code])
+        reconciled=reconciled, warnings=tuple(warnings), sources=SOURCES[code], payroll_training=payroll_training,
+        workers_on_12th=counts,
+        credit=credit, interest=interest, penalty=penalty)
 
 
 def worksheet_lines(result):
@@ -343,6 +418,25 @@ def worksheet_lines(result):
             ("Difference (Item 15 minus payroll SUTA)", signed_money(result.payroll_difference)),
             ("Reconciled with payroll SUTA", "Yes" if result.reconciled else "No"),
         ]
+    elif result.state == "DE":
+        rows += [
+            ("Line 1 - Workers on the 12th of each month",
+             ", ".join(map(str, result.workers_on_12th)) if result.workers_on_12th
+             else "Enter from payroll periods (not every pay run records one)"),
+            ("Line 2 - Total covered wages (UC-8A)", money(result.total_wages)),
+            (f"Line 3 - Wages over the {base} annual base", money(result.total_excess_wages)),
+            ("Line 4 - Taxable wages (line 2 minus line 3)", money(result.total_taxable_wages)),
+            ("Assigned rate (employer-supplied)", rate_text(result.rate_percent)),
+            ("Line 5 - Tax (line 4 x rate)", money(result.ui_contribution)),
+            ("Line 6 - Approved credit", money(result.credit)),
+            ("Line 7 - Line 5 minus line 6", money(result.ui_contribution - result.credit)),
+            ("Line 8 - Interest", money(result.interest)),
+            ("Line 9 - Penalty", money(result.penalty)),
+            ("Line 10 - Total due (lines 7 + 8 + 9)", money(result.total_due)),
+            ("Payroll SUTA accrued in approved pay runs", money(result.payroll_suta)),
+            ("Difference (line 5 minus payroll SUTA)", signed_money(result.payroll_difference)),
+            ("Reconciled with payroll SUTA", "Yes" if result.reconciled else "No"),
+        ]
     else:
         rows += [
             ("Item 5 - Total gross wages paid this quarter", money(result.total_wages)),
@@ -356,6 +450,7 @@ def worksheet_lines(result):
              money(result.training_contribution)),
             ("Item 10 - Total contributions due (Items 8 plus 9)", money(result.total_due)),
             ("Payroll SUTA accrued in approved pay runs", money(result.payroll_suta)),
+            ("Training contributions accrued in approved pay runs", money(result.payroll_training)),
             ("Difference (Item 8 minus payroll SUTA)", signed_money(result.payroll_difference)),
             ("Reconciled with payroll UI contributions", "Yes" if result.reconciled else "No"),
         ]
@@ -413,7 +508,8 @@ def pdf_bytes(result, company_name=""):
         ("FONTSIZE", (0, 0), (-1, -1), 8.5),
     ]))
     story += [table, Spacer(1, 10)]
-    story.append(Paragraph("Employee detail (Form UI-3 wage report / Form C-4 wages list)", styles["Heading3"]))
+    detail_title = {"TX": "Form C-4 wages list", "MS": "Form UI-3 wage report", "DE": "Form UC-8A"}[result.state]
+    story.append(Paragraph(f"Employee detail ({detail_title})", styles["Heading3"]))
     rows = [list(employee_headers(result))] + [list(employee_row(e)) for e in result.employees]
     rows += [["", "Total", f"{result.total_wages:,.2f}", "", f"{result.total_taxable_wages:,.2f}",
               f"{result.total_excess_wages:,.2f}"]]
@@ -427,14 +523,13 @@ def pdf_bytes(result, company_name=""):
     ]))
     story += [detail, Spacer(1, 10)]
     notes = [
-        "Employee Social Security numbers are not stored in Aera. Enter them in the agency's filing system "
-        "on Form UI-3 or Form C-4.",
+        "Employee Social Security numbers are not stored in Aera. Enter them in the agency's filing system.",
         "Wages come from approved pay runs only. The taxable wage base is applied per employee for the calendar "
         "year using approved earlier quarters in the same state.",
         "The employer contribution rate is supplied by the user. The agency's assigned rate, late-filing interest "
         "or penalties, and any agency holiday adjustment are not guessed here.",
-        "This worksheet is not an e-file format. Texas requires electronic filing. Check the agency's current form "
-        "and instructions before filing.",
+        "This worksheet is not an e-file format. Check the agency's current form, filing channel and "
+        "instructions before filing.",
     ]
     for note in notes:
         story.append(Paragraph(escape(note), styles["Normal"]))

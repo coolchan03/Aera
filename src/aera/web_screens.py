@@ -126,14 +126,29 @@ def _convert(sheet, data, values):
                   if p["kind"] == wanted and p["name"].lower() == row[2].lower()), None)
     if party is None:
         raise ValueError(f"There is no {wanted} called {row[2]!r}. Add them first.")
-    if row[4] == "converted":
-        raise ValueError("That order is already converted.")
-    sheet.compute(data)
-    services.create_document(sheet.workspace, "AR" if wanted == "customer" else "AP", party["id"],
-                             str(order.total), _today())
-    row[4] = "converted"
+    kind = "AR" if wanted == "customer" else "AP"
+    take = sheet.take_lines(data, number)
+    if take:
+        sheet.compute(data)
+        sheet.convert_lines(data, number, row, party["id"], kind, take)
+    else:
+        amount, done, status = sheet.next_part(row)
+        sheet.compute(data)
+        services.create_document(sheet.workspace, kind, party["id"], str(amount), _today())
+        row[:] = (list(row) + ["", ""])[:7]
+        row[4], row[5], row[6] = status, f"{done:.2f}", ""
     update_group(CompanyStore(sheet.workspace.path), "orders", dict, lambda _c: (data, data))
     return Result(message="Converted. See Documents.")
+
+
+def _reopen(sheet, data, values):
+    through = sheet.reopen(data, str(values.get("reason", "")))
+    return Result(message=f"Now locked through {through.isoformat()}." if through else "The lock was removed.")
+
+
+def _lock(sheet, data, values):
+    through = sheet.lock(data)
+    return Result(message=f"Locked through {through.isoformat()}.")
 
 
 def _reimburse(sheet, data, values):
@@ -504,7 +519,9 @@ class TaxForms(Screen):
         results = _table("results", "Form lines", ("Line", "Value"), lines)
         if action == "preview":
             return Result(results=results)
-        return Result(results=results, file=_file(f"{form}-2026.pdf", make()),
+        stem = {"txwages": "tx-wages", "dewages": "de-leave-wages"}.get(form)
+        name = f"{stem}-2026-Q{int(values.get('quarter') or 1)}.csv" if stem else f"{form}-2026.pdf"
+        return Result(results=results, file=_file(name, make()),
                       message="The file contains taxpayer numbers; store it safely.")
 
 
@@ -1153,11 +1170,16 @@ class StateReturns(Screen):
 
     def fields(self, ws):
         return [_field("state", "State and form", "Texas - TWC Form C-3",
-                       ["Texas - TWC Form C-3", "Mississippi - MDES Form UI-2/UI-3"]),
+                       ["Texas - TWC Form C-3", "Mississippi - MDES Form UI-2/UI-3",
+                        "Delaware - Form UC-8/UC-8A"]),
                 _field("quarter", "Quarter", "1", ["1", "2", "3", "4"]),
                 _field("year", "Tax year", _today()[:4]),
                 _field("rate", "Employer UI contribution rate %"),
-                _field("training", "Mississippi training rate % (enter 0 if none)")]
+                _field("training", "Mississippi training rate % (enter 0 if none)"),
+                _field("credit", "Delaware approved credit (line 6)"),
+                _field("interest", "Delaware interest (line 8)"),
+                _field("penalty", "Delaware penalty (line 9)"),
+                _field("zero", "Report with no covered wages", "No", ["No", "Yes"])]
 
     def tables(self, ws):
         return [_table("employees", "Employee wages in this return",
@@ -1172,15 +1194,19 @@ class StateReturns(Screen):
         from aera.payroll_run_store import load_pay_runs
         if action not in ("preview", "pdf"):
             return super().run(ws, action, values, tables, user)
-        state = "MS" if str(values.get("state", "")).strip().lower().startswith("miss") else "TX"
+        chosen = str(values.get("state", "")).strip().lower()
+        state = {"mis": "MS", "del": "DE"}.get(chosen[:3], "TX")
         try:
             year = int(str(values.get("year", "")).strip())
             quarter = int(str(values.get("quarter", "")).strip())
         except ValueError:
             raise ValueError("Tax year and quarter must be whole numbers.") from None
         training = str(values.get("training", "") or "").strip() if state == "MS" else None
-        result = state_returns.build_return(load_pay_runs(CompanyStore(ws.path)), state, year, quarter,
-                                            str(values.get("rate", "") or ""), training if state == "MS" else None)
+        result = state_returns.build_return(wl.runs_with_openings(ws), state, year, quarter,
+                                            str(values.get("rate", "") or ""), training,
+                                            zero_wages=values.get("zero") == "Yes",
+                                            **{k: values.get(k) if state == "DE" else None
+                                               for k in ("credit", "interest", "penalty")})
         lines = list(state_returns.worksheet_lines(result))
         employees = [state_returns.employee_row(e) for e in result.employees]
         check = ("Reconciles with payroll SUTA." if result.reconciled else
@@ -1656,6 +1682,14 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("forecasts", wl.ForecastsSheet), SheetScreen("workpapers", wl.WorkpapersSheet),
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
+    SheetScreen("employerrates", wl.EmployerRatesSheet, view="payroll", save="payroll"),
+    SheetScreen("openingpayroll", wl.OpeningPayrollSheet, view="payroll", save="payroll"),
+    SheetScreen("loanapproval", wl.LoanApprovalSheet, save="post"),
+    SheetScreen("payoffquote", wl.PayoffSheet), SheetScreen("exchange", wl.ExchangeSheet),
+    SheetScreen("periodlock", wl.PeriodLockSheet, extra=[_extra(
+        "lock", "Lock this period", "post", _lock, [], True),
+        _extra("reopen", "Reopen (administrator)", "users", _reopen, [_field("reason", "Why reopen")], True)]),
+    SheetScreen("dewithholding", wl.DelawareDepositsSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
     ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(),
     CheckLayout())}

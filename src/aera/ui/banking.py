@@ -649,6 +649,7 @@ class BankingPage(QWidget):
                                ("Edit line...", self._on_edit_line),
                                ("Categorise...", self._on_categorise),
                                ("Match to entry...", self._on_match), ("Post line", self._on_post),
+                               ("Deposit net of fee...", self._on_net_of_fee),
                                ("Reconcile...", self._on_reconcile), ("Loan payment...", self._on_loan_payment),
                                ("Statement page...", self._on_statement_page), ("Imports...", self._on_imports)):
             button = QPushButton(label)
@@ -954,6 +955,13 @@ class BankingPage(QWidget):
                 if not ok:
                     raise BankFileError("Import cancelled. Nothing was imported.")
                 mapping = {"year": str(year)}
+                balances, ok = QInputDialog.getText(
+                    self, "PDF statement", "Opening and closing balance, such as 1000.00 1225.00 "
+                    "(leave blank to skip the check):")
+                if not ok:
+                    raise BankFileError("Import cancelled. Nothing was imported.")
+                if balances.split():
+                    mapping.update(zip(("opening", "closing"), [*balances.split(), ""][:2]))
             if fmt == "csv":
                 mapping = bank_file_import.saved_mapping(self._store(), account)
                 if mapping is None:
@@ -1152,6 +1160,30 @@ class BankingPage(QWidget):
             self.do_post(self.selected_provider_id())
         except BankReviewError as error:
             self._show(str(error))
+
+    def _on_net_of_fee(self):
+        try:
+            provider_id = self.selected_provider_id()
+            gross, ok = QInputDialog.getText(self, "Deposit net of fee", "Gross receipts in this deposit:")
+            if not ok:
+                return
+            choices = entry_service.accounts(self.workspace)
+            labels = [f"{name} ({acct_id})" for acct_id, name, _t in choices]
+            picked = []
+            for question in ("Credit (undeposited funds):", "Merchant fee expense:"):
+                label, ok = QInputDialog.getItem(self, "Deposit net of fee", question, labels, 0, False)
+                if not ok:
+                    return
+                picked.append(choices[labels.index(label)][0])
+        except BankReviewError as error:
+            self._show(str(error))
+            return
+        self.do_net_of_fee(provider_id, gross, *picked)
+
+    def do_net_of_fee(self, provider_id, gross, clearing_account, fee_account):
+        self._attempt(lambda: bank_review.post_net_of_fee(
+            self._store(), self.workspace.service, provider_id, gross=gross, clearing_account=clearing_account,
+            fee_account=fee_account, actor=ACTOR), done="Posted the deposit with its fee and matched the line.")
 
     def do_post(self, provider_id):
         ws = self.workspace

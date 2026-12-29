@@ -349,7 +349,7 @@ function saveFile(name,b64){
  const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
  const url=URL.createObjectURL(new Blob([bytes]));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 }
-const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:itemized','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','s:statereturns','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
+const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:itemized','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:employerrates','s:openingpayroll','s:dewithholding','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','s:statereturns','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:payoffquote','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:periodlock','s:exchange','s:loanapproval','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
 const TOOLBAR=/*TOOLBAR*/[];
 const ICONS=/*ICONS*/{};
 const CHEVRON='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
@@ -494,7 +494,7 @@ async function show(panel){
    const glAccts=await api('GET','/api/reports/accounts?path='+p);
    let glopts='<option value="">(choose for general ledger)</option>';for(const a of glAccts){glopts+='<option value="'+esc(a.account_id)+'">'+esc(a.name)+'</option>';}
    let exp='';for(const fmt of ['csv','html','xlsx','pdf']){exp+=' <button onclick="exportReport('+hq(fmt)+')">Export '+esc(fmt.toUpperCase())+'</button>';}
-   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="cash_flow">Cash flow</option><option value="by_customer">Sales by customer</option><option value="by_vendor">Purchases by vendor</option><option value="unemployment">State unemployment by quarter</option><option value="by_job">Profit and loss by job</option><option value="by_project">Profit and loss by project</option><option value="by_class">Profit and loss by class</option><option value="by_fund">Profit and loss by fund</option></select></div><div><label>Columns</label><select id="r-columns"><option value="total">Total only</option><option value="year">Years</option><option value="quarter">Quarters</option><option value="month">Months</option></select></div><div><label>Start</label><input id="r-start" type="date" value="2026-01-01"></div><div><label>End</label><input id="r-end" type="date" value="2026-12-31"></div><div><label>Account (general ledger)</label><select id="r-account">'+glopts+'</select></div></div><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
+   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="cash_flow">Cash flow</option><option value="by_customer">Sales by customer</option><option value="by_vendor">Purchases by vendor</option><option value="unemployment">State unemployment by quarter</option><option value="federal_deposits">Federal payroll deposits</option><option value="state_programs">State payroll programs by quarter</option><option value="state_wage_detail">State wage detail by quarter</option><option value="bank_duplicates">Possible duplicate bank lines</option><option value="sales_tax_figures">Sales tax source figures</option><option value="backup_withholding">Backup withholding (Form 945)</option><option value="by_job">Profit and loss by job</option><option value="by_project">Profit and loss by project</option><option value="by_class">Profit and loss by class</option><option value="by_fund">Profit and loss by fund</option></select></div><div><label>Columns</label><select id="r-columns"><option value="total">Total only</option><option value="year">Years</option><option value="quarter">Quarters</option><option value="month">Months</option></select></div><div><label>Start</label><input id="r-start" type="date" value="2026-01-01"></div><div><label>End</label><input id="r-end" type="date" value="2026-12-31"></div><div><label>Account (general ledger)</label><select id="r-account">'+glopts+'</select></div></div><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
   }else if(panel==='assets'){
    const d=await api('GET','/api/assets?path='+p);
    state.assets=d;
@@ -520,7 +520,7 @@ async function show(panel){
    const bankId=book&&book.bank_account_id||'';const cats=chosen=>'<option value="">Choose a category</option>'+accts.choices.filter(c=>c.id!==bankId).map(c=>'<option value="'+esc(c.id)+'"'+(c.id===chosen?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
    let lines='';
    for(const l of shownLines){const waiting=open.includes(l);const out=String(l.amount).startsWith('-');
-    lines+='<tr><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(out?String(l.amount).slice(1):'')+'</td><td>'+esc(out?'':l.amount)+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button>':'')+'</td></tr>';}
+    lines+='<tr><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(out?String(l.amount).slice(1):'')+'</td><td>'+esc(out?'':l.amount)+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button>'+(out?'':' <button onclick="netLine('+hq(l.provider_id)+')">Net of fee</button>')+'':'')+'</td></tr>';}
    const ready=open.filter(l=>l.status==='categorised').length;const banks=accts.choices.filter(c=>['BANK','CASH','CREDIT','ASSET'].includes(c.type));
    const bankOpts=banks.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===bankId?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
    const watch=st.watch&&(st.watch.problem||st.watch.reconciled_changes)?'<p class="warning">'+esc(st.watch.problem||st.watch.reconciled_changes+' reconciled transaction(s) changed since the last reconciliation.')+'</p>':'';
@@ -558,7 +558,7 @@ async function show(panel){
    const parties=await api('GET','/api/parties?active=1&path='+p);
    let popts='';for(const x of parties){popts+='<option value="'+esc(x.id)+'">'+esc(x.name)+' ('+esc(x.kind)+')</option>';}
    main.innerHTML='<div class="panel"><h2>Invoices and bills</h2><table><tr><th>Id</th><th>Kind</th><th>Party</th><th>Total</th><th>Balance</th><th>Date</th><th>Status</th><th>Ledger</th><th></th></tr>'+rows+'</table><p id="doc-msg" class="error"></p></div>'+
-    '<div class="panel"><h2>New document</h2><div class="row"><div><label>Kind</label><select id="doc-kind"><option value="AR">AR invoice</option><option value="AP">AP bill</option></select></div><div><label>Party</label><select id="doc-party">'+popts+'</select></div><div><label>Amount</label><input id="doc-amt" inputmode="decimal"></div><div><label>Date</label><input id="doc-date" type="date"></div></div><p><button class="primary" onclick="createDoc()">Save document</button></p></div>'+'<div class="panel"><h2>Payment, deposit and deposit correction</h2><div class="row"><div><label>Document id</label><input id="pm-doc"></div><div><label>Payment amount</label><input id="pm-amt" inputmode="decimal"></div><div><label>Payment id (to post)</label><input id="pm-id"></div><div><label>Date</label><input id="pm-date" type="date"></div></div><p><button onclick="recordPayment()">Record payment</button> <button onclick="postPayment()">Post payment</button></p><div class="row"><div><label>Party id (deposit)</label><input id="dp-party"></div><div><label>Gross</label><input id="dp-gross" inputmode="decimal"></div><div><label>Merchant fee</label><input id="dp-fee" inputmode="decimal" value="0"></div><div><label>Date</label><input id="dp-date" type="date"></div><div><label>Deposit id</label><input id="dp-id"></div></div><p><button onclick="recordDeposit()">Record deposit</button> <button onclick="postDeposit()">Post deposit</button> <button onclick="previewCorrection()">Preview deposit correction</button> <button onclick="correctDeposit()">Correct deposit to gross</button></p><p class="note">Deposit correction needs a reason and the native engine; it reverses a needs-review net deposit and records it again on the gross basis.</p><p id="pm-msg" class="error"></p><div id="dp-plan" class="data"></div></div>';
+    '<div class="panel"><h2>New document</h2><div class="row"><div><label>Kind</label><select id="doc-kind"><option value="AR">AR invoice</option><option value="AP">AP bill</option></select></div><div><label>Party</label><select id="doc-party">'+popts+'</select></div><div><label>Amount</label><input id="doc-amt" inputmode="decimal"></div><div><label>Date</label><input id="doc-date" type="date"></div></div><p><button class="primary" onclick="createDoc()">Save document</button></p></div>'+'<div class="panel"><h2>Payment, deposit and deposit correction</h2><div class="row"><div><label>Document id</label><input id="pm-doc"></div><div><label>Payment amount</label><input id="pm-amt" inputmode="decimal"></div><div><label>Payment id (to post)</label><input id="pm-id"></div><div><label>Date</label><input id="pm-date" type="date"></div></div><p><button onclick="recordPayment()">Record payment</button> <button onclick="postPayment()">Post payment</button></p><div class="row"><div><label>Returned line=quantity</label><input id="pm-ret" placeholder="1=2"></div><div><label>Liability account for tax withheld</label><input id="pm-bw"></div></div><p><button onclick="returnItems()">Return items (uses document id and date)</button> <button onclick="payBackup()">Pay bill with 24% backup withholding</button></p><div class="row"><div><label>Party id (deposit)</label><input id="dp-party"></div><div><label>Gross</label><input id="dp-gross" inputmode="decimal"></div><div><label>Merchant fee</label><input id="dp-fee" inputmode="decimal" value="0"></div><div><label>Date</label><input id="dp-date" type="date"></div><div><label>Deposit id</label><input id="dp-id"></div></div><p><button onclick="recordDeposit()">Record deposit</button> <button onclick="postDeposit()">Post deposit</button> <button onclick="previewCorrection()">Preview deposit correction</button> <button onclick="correctDeposit()">Correct deposit to gross</button></p><p class="note">Deposit correction needs a reason and the native engine; it reverses a needs-review net deposit and records it again on the gross basis.</p><p id="pm-msg" class="error"></p><div id="dp-plan" class="data"></div></div>';
   }else if(panel==='budgets'){
    const d=await api('GET','/api/budgets?path='+p);
    let rows='';for(const b of d){rows+='<tr><td>'+esc(b.name)+'</td><td>'+esc(b.version)+'</td><td>'+esc(b.created_by)+'</td><td>'+esc(b.reason)+'</td><td>'+esc(b.lines)+'</td><td><button onclick="showVariance('+hq(b.name)+','+hq(b.version)+')">Variance</button></td></tr>';}
@@ -690,7 +690,7 @@ async function importBank(){
    const got=await ask('Match the columns','Which column holds each value?',[{name:'date',label:'Date',options:head,value:guess('date')},{name:'amount',label:'Amount',options:head,value:guess('amount')},{name:'payee',label:'Description',options:head,value:guess('payee','description','name')}],'Continue');if(!got)return;
    body.mapping={name:'bank-file',fields:{date:got.date,amount:got.amount,payee:got.payee}};
   }
-  if(/[.]pdf$/i.test(f.name)){const got=await ask('PDF statement','Aera reads each line that starts with a date and ends with an amount. Scanned pages are read with text recognition, so check every line.',[{name:'year',label:'Year of the statement',value:String(new Date().getFullYear())}],'Continue');if(!got)return;body.mapping={year:got.year};}
+  if(/[.]pdf$/i.test(f.name)){const got=await ask('PDF statement','Aera reads each line that starts with a date and ends with an amount. Scanned pages are read with text recognition, so check every line.',[{name:'year',label:'Year of the statement',value:String(new Date().getFullYear())},{name:'opening',label:'Opening balance (optional check)',value:''},{name:'closing',label:'Closing balance (optional check)',value:''}],'Continue');if(!got)return;body.mapping={year:got.year,opening:got.opening,closing:got.closing};}
   const advice=await api('POST','/api/banking/advice',body);const warn=advice.reversed&&!advice.remembered;
   const got=await ask('Import '+f.name,warn?'Warning: this credit card file lists charges as positive amounts, so purchases would look like payments. Reversing the signs is recommended.':'Money in should be positive and money out negative.',[{name:'reverse',label:'Reverse all signs (positive becomes negative, negative becomes positive)',type:'checkbox',value:advice.remembered===null?advice.reversed:advice.remembered}],'Import');if(!got)return;
   const d=await api('POST','/api/banking/import',{...body,reverse:got.reverse});
@@ -717,6 +717,13 @@ async function addAll(){
 async function flipSigns(){
  if(!await ask('Reverse the signs?','Money in becomes money out, and the other way round, for every line still to review. Later imports into this account are reversed the same way.',[],'Reverse signs'))return;
  try{const d=await api('POST','/api/banking/reverse',{path:state.path});await show('banking');toast('Reversed '+d.reversed+' transaction(s).');}catch(e){$('bk-lmsg').textContent=e.message;}
+}
+async function netLine(id){
+ try{
+  const list=((state.accounts||{}).choices||[]).map(c=>[c.id,c.name]);
+  const got=await ask('Deposit net of fee','The bank gets this line, the fee goes to the expense account and the clearing account is credited the full amount.',[{name:'gross',label:'Gross receipts in this deposit'},{name:'clearing',label:'Clearing account (undeposited funds)',options:list},{name:'fee',label:'Merchant fee expense',options:list}],'Post');if(!got)return;
+  await api('POST','/api/banking/net-of-fee',{path:state.path,provider_id:id,gross:got.gross,clearing:got.clearing,fee:got.fee});show('banking');
+ }catch(e){$('bk-lmsg').textContent=e.message;}
 }
 async function matchLine(id){
  try{
@@ -912,6 +919,12 @@ async function editPosting(commandId,description,postedOn){
  const got=await ask('Edit transaction','',[{name:'desc',label:'Description',value:description},{name:'day',label:'Date',type:'date',value:postedOn},{name:'reason',label:'Reason for this change'}],'Save change'); if(!got){return;}
  const desc=got.desc,day=got.day,reason=got.reason;
  try{await api('POST','/api/postings/edit',{path:state.path,command_id:commandId,description:desc,posted_on:day,reason:reason,was:{description,posted_on:postedOn}}); show('journal');}catch(e){toast(e.message);}
+}
+async function returnItems(){
+ try{await api('POST','/api/documents/return',{path:state.path,doc_id:$('pm-doc').value,lines:$('pm-ret').value,posted_on:$('pm-date').value}); show('documents');}catch(e){$('pm-msg').textContent=e.message;}
+}
+async function payBackup(){
+ try{await api('POST','/api/documents/backup-payment',{path:state.path,doc_id:$('pm-doc').value,amount:$('pm-amt').value,posted_on:$('pm-date').value,account:$('pm-bw').value}); show('documents');}catch(e){$('pm-msg').textContent=e.message;}
 }
 async function recordPayment(){
  try{await api('POST','/api/documents/payment',{path:state.path,doc_id:$('pm-doc').value,amount:$('pm-amt').value,posted_on:$('pm-date').value}); show('documents');}catch(e){$('pm-msg').textContent=e.message;}
@@ -1684,6 +1697,18 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             payment = services.record_payment(ws, body.get("doc_id", ""), body.get("amount", ""),
                                               body.get("posted_on", ""))
             return _json(self, 201, {"payment_id": payment})
+        if route == "/api/documents/return":
+            self._require(session, "post")
+            self._write_guard(ws)
+            return _json(self, 201, {"return_id": services.return_items(
+                ws, body.get("doc_id", ""), body.get("lines", ""), body.get("posted_on", ""))})
+        if route == "/api/documents/backup-payment":
+            self._require(session, "records")
+            wanted = str(body.get("account", "")).strip()
+            account = next((i for i, n in services.liability_accounts(ws) if wanted in (i, n)), "")
+            net_id, held_id = services.pay_bill_with_backup_withholding(
+                ws, body.get("doc_id", ""), body.get("amount", ""), body.get("posted_on", ""), account)
+            return _json(self, 201, {"payment_id": net_id, "withheld_id": held_id})
         if route == "/api/documents/deposit":
             self._require(session, "records")
             deposit = services.record_deposit(ws, body.get("party_id", ""), body.get("gross", ""),
@@ -1895,6 +1920,14 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/banking/categorise":
             self._require(session, "records")
             services.bank_categorise(ws, body.get("provider_id", ""), body.get("account_id", ""))
+            return _json(self, 200, {"ok": True})
+        if route == "/api/banking/net-of-fee":
+            self._require(session, "post")
+            self._write_guard(ws)
+            from aera import bank_review
+            bank_review.post_net_of_fee(CompanyStore(ws.path), ws.service, body.get("provider_id", ""),
+                                        gross=body.get("gross", ""), clearing_account=body.get("clearing", ""),
+                                        fee_account=body.get("fee", ""), actor=session["username"])
             return _json(self, 200, {"ok": True})
         if route == "/api/banking/match":
             self._require(session, "records")

@@ -82,9 +82,14 @@ class StatusBasedStateTests(unittest.TestCase):
     def test_georgia_percentage_method_example_and_effective_date(self):
         self.assertEqual(withholding("GA", D("2000"), 24, {"dependents": 1}, "mfj", date(2026, 6, 1)), D("27.03"))
         self.assertEqual(withholding("GA", D("2000"), 24, None, "single", date(2026, 6, 1)), D("68.61"))
-        for day in (date(2026, 5, 8), None):
+        for day in (date(2025, 6, 30), None):
             with self.assertRaises(StateWithholdingError):
                 withholding("GA", D("2000"), 24, None, "single", day)
+
+    def test_georgia_and_utah_before_the_2026_changes(self):
+        # Georgia: (2000 - 500) x 5.19%. Utah weekly single: 18 - (9 - 3).
+        self.assertEqual(withholding("GA", D("2000"), 24, None, "single", date(2026, 5, 8)), D("77.85"))
+        self.assertEqual(withholding("UT", D("400"), 52, None, "single", date(2026, 5, 29)), D("12"))
 
     def test_utah_schedule_examples_and_effective_date(self):
         day = date(2026, 7, 1)
@@ -94,4 +99,4 @@ class StatusBasedStateTests(unittest.TestCase):
             with self.subTest(wages=wages):
                 self.assertEqual(withholding("UT", D(wages), periods, None, status, day), D(tax))
         with self.assertRaises(StateWithholdingError):
-            withholding("UT", D("400"), 52, None, "single", date(2026, 5, 29))
+            withholding("UT", D("400"), 52, None, "single", date(2025, 5, 29))

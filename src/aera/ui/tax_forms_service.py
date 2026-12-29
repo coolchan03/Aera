@@ -10,22 +10,26 @@ from aera.storage import CompanyStore
 
 FORMS = {"941": "Form 941 (quarterly)", "940": "Form 940 (annual FUTA)", "944": "Form 944 (annual)",
          "w2": "Form W-2 (one employee)", "w3": "Form W-3 (worksheet)",
-         "nec": "Form 1099-NEC (one vendor)", "1096": "Form 1096 (worksheet)",
+         "945": "Form 945 (backup withholding)", "nec": "Form 1099-NEC (one vendor)", "1096": "Form 1096 (worksheet)",
          "w2c": "Form W-2c (correct one employee)", "w3c": "Form W-3c (worksheet for the W-2c forms)",
          "941x": "Form 941-X (correct a filed quarter)",
+         "txwages": "Texas wage report upload file (TxUS CSV)",
+         "dewages": "Delaware paid leave wage upload file (CSV)",
          "w4": "Form W-4 (blank, for an employee)",
          "w9": "Form W-9 (blank, for a vendor)"}
 FIELDS = {
     "employer": ("name", "ein", "trade_name", "address", "city", "state", "zip", "state_id", "contact",
                  "phone", "email"),
-    "employees": ("ssn", "first", "last", "address", "city", "state", "zip", "reported_wages",
+    "employees": ("ssn", "first", "last", "address", "city", "state", "zip", "middle", "de_hours", "de_weeks", "reported_wages",
                   "reported_federal_tax", "reported_ss_wages", "reported_ss_tax", "reported_medicare_wages",
-                  "reported_medicare_tax"),
+                  "reported_medicare_tax", "reported_ss_tips"),
     "filed_941": ("line_2", "line_3", "line_5a", "line_5c", "line_5d", "line_7", "date_errors_found",
-                  "explanation"),
-    "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip", "corrected"),
+                  "explanation", "employees_on_12th"),
+    "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip", "corrected", "cash_tips", "ttoc",
+               "overtime", "golden_parachute", "federal_withheld", "state_withheld", "state_number", "state_income",
+               "direct_sales"),
 }
-_REPORTED = dict(zip("123456", FIELDS["employees"][-6:]))
+_REPORTED = dict(zip("1234567", FIELDS["employees"][-7:]))
 
 
 def _store(workspace):
@@ -59,8 +63,8 @@ def save_details(workspace, group, key, values):
 
 def _runs(workspace):
     _store(workspace)
-    from aera.payroll_run_store import load_pay_runs
-    return load_pay_runs(CompanyStore(workspace.path))
+    from aera.ui.worksheet_logic import runs_with_openings
+    return runs_with_openings(workspace)
 
 
 def vendor_payments(workspace):
@@ -91,7 +95,13 @@ def subjects(workspace):
 def _payees(workspace):
     saved = profile(workspace)["payees"]
     flagged = {k for k, v in saved.items() if v.get("reports_1099", "").lower() in ("yes", "y", "true")}
-    return saved, tax_forms.nec_totals(vendor_payments(workspace), flagged)
+    from aera import backup_withholding
+    recorded = backup_withholding.totals(CompanyStore(workspace.path), tax_forms.YEAR)
+    for vendor, total in recorded.items():
+        if vendor in saved and not saved[vendor].get("federal_withheld", "").strip():
+            saved[vendor] = dict(saved[vendor], federal_withheld=f"{total:.2f}")
+    withheld = {k for k in flagged if saved[k].get("federal_withheld", "").strip() not in ("", "0", "0.00")}
+    return saved, tax_forms.nec_totals(vendor_payments(workspace), flagged, withheld=withheld)
 
 
 def default_subject(workspace, form, current):
@@ -120,7 +130,11 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
     if form in ("941", "944", "940", "w2", "w3"):
         runs = _runs(workspace)
         if form == "941":
-            values = tax_forms.form_941(runs, quarter, deposits=paid_in)
+            typed = info["filed_941"].get(str(quarter), {}).get("employees_on_12th", "")
+            if typed and not typed.isdigit():
+                raise tax_forms.TaxFormError("Employees on the 12th must be a whole number.")
+            values = tax_forms.form_941(runs, quarter, deposits=paid_in,
+                                        employees_on_12th=int(typed) if typed else None)
             make = lambda: tax_forms.pdf_941(values, employer, quarter)
         elif form == "944":
             values = tax_forms.form_944(runs, deposits=paid_in)
@@ -136,6 +150,29 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
                 raise tax_forms.TaxFormError("Choose an employee under Details first.")
             values = tax_forms.form_w2(runs, key)
             make = lambda: tax_forms.pdf_w2(values, employer, info["employees"].get(key, {}))
+    elif form == "txwages":
+        from aera import state_returns, txus
+        try:
+            content = txus.wage_file(_runs(workspace), quarter, employer, info["employees"])
+        except (txus.TxusError, state_returns.StateReturnError) as error:
+            raise tax_forms.TaxFormError(str(error)) from None
+        rows = content.decode().splitlines()
+        values = {"employees": len(rows) - 3, "file": "Upload this CSV in the Texas Unemployment System (TxUS)."}
+        make = lambda: content
+    elif form == "dewages":
+        from aera import dewages
+        try:
+            content = dewages.wage_file(_runs(workspace), quarter, employer, info["employees"])
+        except dewages.DeWagesError as error:
+            raise tax_forms.TaxFormError(str(error)) from None
+        values = {"employees": len(content.decode().splitlines()) - 1,
+                  "file": "Upload this CSV in Delaware LaborFirst. It is the paid leave report, not the UC-8."}
+        make = lambda: content
+    elif form == "945":
+        from aera import backup_withholding
+        withheld = backup_withholding.totals(CompanyStore(workspace.path), tax_forms.YEAR)
+        values = tax_forms.form_945(withheld, paid_in)
+        make = lambda: tax_forms.pdf_945(values, employer)
     elif form == "w2c":
         if group != "employees":
             raise tax_forms.TaxFormError("Choose an employee under Details first.")
@@ -181,10 +218,18 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
                 raise tax_forms.TaxFormError(
                     "Under Details choose a vendor marked for 1099 and paid $2,000 or more in 2026.")
             values = {"1a": totals[key]}
+            values.update({k.replace("_", " "): payees[key][k]
+                           for k in (*tax_forms.NEC_MONEY_BOXES, "ttoc", "state_number") if payees[key].get(k)})
             corrected = payees[key].get("corrected", "").lower() in ("yes", "y", "true")
             make = lambda: tax_forms.pdf_1099nec(totals[key], employer, payees[key], corrected=corrected)
     else:
         raise tax_forms.TaxFormError(f"Unknown form {form!r}.")
     lines = [(name, ", ".join(value) if isinstance(value, tuple) else str(value))
              for name, value in values.items()]
+    if form == "w3":
+        lines += [(f"difference from the 941s: {name}", str(amount))
+                  for name, amount in tax_forms.w3_941_differences(runs).items()]
+    if form == "941":
+        lines += [(f"Schedule B {day.isoformat()}", str(amount))
+                  for day, amount in tax_forms.schedule_b(runs, quarter).items()]
     return lines, make

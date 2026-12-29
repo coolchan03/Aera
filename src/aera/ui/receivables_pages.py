@@ -451,6 +451,17 @@ class DocumentsPage(QWidget):
             button = QPushButton(text)
             button.clicked.connect(lambda _c=False, a=action: a())
             pay_form.addRow(button)
+        self.return_lines = QLineEdit()
+        self.return_lines.setPlaceholderText("line=quantity, such as 2=1")
+        return_button = QPushButton("Return items on this invoice or bill")
+        return_button.clicked.connect(self.record_return)
+        pay_form.addRow("Returned", self.return_lines)
+        pay_form.addRow(return_button)
+        self.backup_account = QComboBox()
+        backup_button = QPushButton("Pay bill with 24% backup withholding")
+        backup_button.clicked.connect(self.record_backup_payment)
+        pay_form.addRow("Withheld tax account", self.backup_account)
+        pay_form.addRow(backup_button)
         self.pay_notice = QLabel()
         self.pay_notice.setWordWrap(True)
         pay_form.addRow(self.pay_notice)
@@ -555,6 +566,11 @@ class DocumentsPage(QWidget):
         if ws is None:
             self.table.setRowCount(0)
             return
+        chosen = self.backup_account.currentData()
+        self.backup_account.clear()
+        for account_id, name in services.liability_accounts(ws):
+            self.backup_account.addItem(name, account_id)
+        self.backup_account.setCurrentIndex(max(0, self.backup_account.findData(chosen)))
         names = _party_names(ws)
         rows = services.list_documents(ws)
         extras = itemized_documents.list_extras(CompanyStore(ws.path))
@@ -632,6 +648,20 @@ class DocumentsPage(QWidget):
         if doc_id is not None:
             self._adjust(lambda: services.credit_document(self._workspace(), doc_id, self.pay_amount.text(),
                                                           self.pay_date.text()))
+
+    def record_backup_payment(self):
+        doc_id = self._selected_doc()
+        if doc_id is not None:
+            self._adjust(lambda: services.pay_bill_with_backup_withholding(
+                self._workspace(), doc_id, self.pay_amount.text(), self.pay_date.text(),
+                self.backup_account.currentData()))
+
+    def record_return(self):
+        """Stock returned on the selected invoice or bill, dated by the payment date box."""
+        doc_id = self._selected_doc()
+        if doc_id is not None:
+            self._adjust(lambda: services.return_items(self._workspace(), doc_id, self.return_lines.text(),
+                                                       self.pay_date.text()))
 
     def record_refund(self):
         doc_id = self._selected_doc()

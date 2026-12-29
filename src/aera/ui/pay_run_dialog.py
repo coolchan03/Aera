@@ -15,18 +15,30 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("al_exemption", "AL A-4 exemption"), ("co_allowance", "CO DR 0004 line 2"), ("mo_status", "MO W-4 status"),
            ("ks_personal", "KS K-4 personal (0-2)"), ("state_allow", "Allowances (CA HI ME MN NC NE OK OR SC VT)"),
            ("ca_estimated", "CA estimated deductions"), ("id_child", "ID child credit allowance ($/year)"),
-           ("state_code", "CT code or NJ rate letter"), ("state_amount", "IA allowances or MS exemption ($/year)"),
-           ("second_income", "IA, MS, MT: spouse also earns (1 yes, 0 no)"), ("one_earner", "WV one job only (1 yes)"), ("county_rate", "IN or MD county rate %"), ("in_dependents", "IN WH-4 lines 6 and 7"), ("in_adopted", "IN WH-4 line 8"), ("va_age_blind", "VA age/blind"),
+           ("state_code", "CT code or NJ rate letter"), ("use_2026_state_rules", "Use 2026 state rules (yes)"), ("state_amount", "IA allowances or MS exemption ($/year)"),
+           ("second_income", "IA, MS, MT: spouse also earns (1 yes, 0 no)"), ("one_earner", "WV one job only (1 yes)"), ("county_rate", "IN or MD county rate %"), ("in_dependents", "IN WH-4 line 6"), ("in_first_time", "IN WH-4 line 7"), ("in_adopted", "IN WH-4 line 8"), ("va_age_blind", "VA age/blind, MA blind"),
            ("state_extra", "Extra state tax per pay"), ("prior_wages", "Wages already paid this year"),
            ("pretax", "Pre-tax health and cafeteria plan"), ("retirement", "Retirement contribution"), ("retirement_plan", "Plan (401k, 403b, simple)"),
            ("hsa", "HSA through cafeteria plan"),
            ("employer_match", "Employer match"), ("posttax", "After-tax deductions"),
-           ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"))
+           ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"),
+           ("training_rate", "Second employer rate % (MS, CA, RI, NJ)"), ("employer_size", "Headcount for paid leave"),
+           ("program_exempt", "Exempt state program codes"), ("mn_small_rate", "MN small-employer rate (yes)"),
+           ("catch_up", "Retirement catch-up: 50, or 60 for ages 60-63"),
+           ("prior_deferrals", "Retirement deferred before Aera"),
+           ("suta_status", "Unemployment exempt: reason / reimbursing: reason"),
+           ("bonus", "Bonus taxed at flat 22% federal"),
+           ("period_start", "Pay period first day"), ("period_end", "Pay period last day"),
+          ("local_name", "Local tax: city or district"), ("local_rate", "Local tax rate %"),
+          ("local_exemption", "Local exempt amount each pay"),
+          ("tips_paid", "Tips paid with this check"), ("tips_kept", "Cash tips the employee kept"),
+          ("tip_code", "Tipped occupation code"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
-        "and hours. DC, DE, MA and NM income tax cannot be figured and is refused; states without a "
+        "and hours. Put hours over 40 in any week in the extra overtime column. DC income tax cannot be figured and is refused; states without a "
         "wage income tax need nothing. Local income taxes are not figured, except the Indiana and Maryland county rate you enter. Wages already paid this year matter for the wage bases. "
-        "Enter your assigned state unemployment rate to have that tax figured. Employee-paid state unemployment "
-        "or disability contributions (for example AK, NJ, PA) are not figured. "
+        "Enter your assigned state unemployment rate to have that tax figured. State disability, paid leave and "
+        "employee unemployment contributions are deducted; give your headcount so the employer share can be "
+        "figured. Hawaii and New York disability take the most the employer may deduct; enter the program code HI-TDI or NY-DBL as exempt if the employer pays it all. "
         "A 401(k), 403(b) or SIMPLE contribution lowers income tax but not Social Security or Medicare; Roth "
         "contributions go under "
         "after-tax deductions.")

@@ -113,7 +113,7 @@ def posting_accounts(store):
     """Every role's account id. Raises PayrollAccountError naming each unset role; posting is then refused."""
     refuse_demo_mapping(store)
     mapping = partial_accounts(store)
-    missing = [role for role in PAYROLL_ROLES if role.key not in mapping]
+    missing = [role for role in PAYROLL_ROLES if role.required and role.key not in mapping]
     if missing:
         raise PayrollAccountError("missing journal accounts: " + ", ".join(r.label for r in missing)
                                   + ". Set them up before posting.")

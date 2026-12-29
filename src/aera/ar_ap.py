@@ -151,9 +151,20 @@ class ReceivablesBook:
         return [f["deposit_id"] for f in self._fees
                 if "gross" in f and f.get("basis") != GROSS_BASIS and f["fee"] > 0]
 
+    def balance_as_of(self, doc_id, as_of):
+        """Balance leaving out payments dated after as_of, and refunds of those payments.
+
+        Credit notes and undated payments carry no date, so they are always counted."""
+        inv = self._doc(doc_id).invoice
+        later = {p.payment_id for p in inv.payments
+                 if self._pay_dates.get((doc_id, p.payment_id), "") > as_of}
+        return (inv.balance + sum((p.amount for p in inv.payments if p.payment_id in later), Decimal("0"))
+                - sum((r.amount for r in inv.refunds if r.payment_id in later), Decimal("0")))
+
     def summary(self, kind, as_of, buckets=(30, 60, 90)):
-        items = [{"id": d_id, "party": d.party, "balance": d.invoice.balance, "date": d.posted_on}
-                 for d_id, d in self._docs.items() if d.kind == kind and d.invoice.balance != 0]
+        items = [{"id": d_id, "party": d.party, "balance": self.balance_as_of(d_id, as_of), "date": d.posted_on}
+                 for d_id, d in self._docs.items() if d.kind == kind]
+        items = [i for i in items if i["balance"] != 0]
         parties = sorted({i["party"] for i in items})
         out = {}
         for party in parties:

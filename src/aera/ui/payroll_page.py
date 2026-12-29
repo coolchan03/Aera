@@ -2,6 +2,7 @@
 Post to ledger for an approved run. Figures and decisions come from aera.ui.services; this widget only
 lays out the table, the actions and the notice.
 """
+from datetime import date
 from pathlib import Path
 
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit, QMessageBox, QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QPushButton,
@@ -112,6 +113,9 @@ class PayrollPage(QWidget):
         actions.addWidget(self.new_button)
         actions.addWidget(self.approve_button)
         actions.addWidget(self.post_button)
+        self.void_button = QPushButton("Void run")
+        self.void_button.clicked.connect(self.void_selected)
+        actions.addWidget(self.void_button)
         for text, action in (("Reverse selected...", self.reverse_selected), ("Direct deposit...", self.direct_deposit),
                              ("Pay what is owed...", self.pay_owed)):
             button = QPushButton(text)
@@ -320,6 +324,7 @@ class PayrollPage(QWidget):
         self.approve_button.setEnabled(run is not None and run.status == "draft")
         self.post_button.setEnabled(run is not None and run.status == "approved"
                                     and run.journal_status != POSTED)
+        self.void_button.setEnabled(run is not None and run.status != "void")
 
     def approve_selected(self):
         run = self._selected_run()
@@ -334,6 +339,27 @@ class PayrollPage(QWidget):
             self.notice.setText(f"Not approved: {error}")
         else:
             self.notice.setText(f"Pay run {run.run_id} approved by {approver.strip()}.")
+        self.refresh()
+
+    def void_selected(self):
+        run = self._selected_run()
+        if run is None:
+            return
+        reason, ok = QInputDialog.getText(self, "Void pay run", f"Why void {run.run_id}?")
+        if not ok:
+            return
+        on, ok = QInputDialog.getText(self, "Void pay run", "Void date (YYYY-MM-DD):", text=date.today().isoformat())
+        if not ok:
+            return
+        try:
+            services.void_pay_run(self.window.workspace, run.run_id, reason, on, "desktop user")
+        except (PayrollV1Error, ValueError, PermissionError) as error:
+            self.notice.setText(f"Not voided: {error}. The run is unchanged.")
+        except NativeEngineError as error:
+            self.notice.setText(f"Not voided: the native engine failed ({error}). The run is unchanged.")
+        else:
+            self.notice.setText(f"Pay run {run.run_id} is void. If a tax return or deposit already included it, "
+                                "correct that separately.")
         self.refresh()
 
     def post_selected(self):
