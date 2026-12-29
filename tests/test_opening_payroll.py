@@ -155,3 +155,30 @@ class ExchangeSheetTests(unittest.TestCase):
             ["I1", "receivable", "EUR", "100", "1.10", "1.15", "bank"],
             ["B1", "payable", "EUR", "100", "1.10", "1.15", "bank"]]})
         self.assertEqual([r[3] for r in rows], ["5.00", "-5.00", "0.00"])
+
+
+class Form945Tests(unittest.TestCase):
+    def test_the_screen_service_builds_it(self):
+        from unittest import mock
+        from aera.ui import tax_forms_service as svc
+
+        class Workspace:
+            path = "unused"
+
+        employer = {"ein": "12-3456789", "name": "Synthetic", "address": "1 Test St", "city": "Austin",
+                    "state": "TX", "zip": "78701"}
+        with mock.patch.object(svc, "profile", lambda _w: {"employer": employer}), \
+                mock.patch("aera.backup_withholding.totals", lambda _s, _y: {"V1": D("24.00")}), \
+                mock.patch.object(svc, "CompanyStore", lambda p: p):
+            _lines, make = svc.build(Workspace(), "945")
+        self.assertTrue(make().startswith(b"%PDF"))
+
+    def test_backup_withholding_fills_the_form(self):
+        from aera import tax_forms
+        values = tax_forms.form_945({"V1": D("240.00")}, D("100"))
+        self.assertEqual((values["3"], values["5"]), (D("240.00"), D("140.00")))
+        employer = {"ein": "12-3456789", "name": "Synthetic", "address": "1 Test St", "city": "Austin",
+                    "state": "TX", "zip": "78701"}
+        self.assertTrue(tax_forms.pdf_945(values, employer).startswith(b"%PDF"))
+        with self.assertRaisesRegex(tax_forms.TaxFormError, "No backup withholding"):
+            tax_forms.form_945({})

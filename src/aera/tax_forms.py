@@ -407,7 +407,7 @@ def pdf_w2(form, employer, employee):
 
 
 _W2C_BOXES = {"1": ("f2_11", "f2_12"), "2": ("f2_13", "f2_14"), "3": ("f2_15", "f2_16"),
-              "4": ("f2_17", "f2_18"), "5": ("f2_19", "f2_20"), "6": ("f2_21", "f2_22")}
+              "4": ("f2_17", "f2_18"), "5": ("f2_19", "f2_20"), "6": ("f2_21", "f2_22"), "7": ("f2_23", "f2_24")}
 
 
 def w2c_changes(form, previous):
@@ -443,6 +443,21 @@ def pdf_w2c(form, employer, employee, previous):
     if not changes:
         raise TaxFormError("Enter what was previously reported; none of the boxes differs.")
     return _fill("fw2c", (3, 4, 6), text)
+
+
+def form_945(withheld, deposits=ZERO):
+    """Form 945 figures from the backup withholding recorded for the year (lines 2 to 6a)."""
+    total, paid = _cents(sum(withheld.values(), ZERO)), _cents(deposits)
+    if not total:
+        raise TaxFormError(f"No backup withholding is recorded for {YEAR}.")
+    return {"2": total, "3": total, "4": paid, "5": max(ZERO, total - paid), "6a": max(ZERO, paid - total)}
+
+
+def pdf_945(values, employer):
+    text = _header("f1_", employer)
+    text.update(_split("f1_", {15: values["2"], 17: values["3"], 19: values["4"], 21: values["5"],
+                               23: values["6a"]}))
+    return _fill("f945", (0,), text)
 
 
 def pdf_w4(employer, employee):
@@ -571,7 +586,7 @@ def pdf_w3c(form, employer):
             "f1_04": form["count"], "f1_05": employer["ein"], "f1_07": employer.get("state_id", ""),
             "f1_50": employer.get("contact", ""), "f1_51": employer.get("phone", ""),
             "f1_53": employer.get("email", "")}
-    for number, box in enumerate("123456"):
+    for number, box in enumerate("1234567"):
         if f"{box} reported" in form:
             text[f"f1_{11 + 2 * number}"] = f"{form[f'{box} reported']:.2f}"
             text[f"f1_{12 + 2 * number}"] = f"{form[f'{box} corrected']:.2f}"

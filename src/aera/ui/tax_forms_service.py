@@ -10,7 +10,7 @@ from aera.storage import CompanyStore
 
 FORMS = {"941": "Form 941 (quarterly)", "940": "Form 940 (annual FUTA)", "944": "Form 944 (annual)",
          "w2": "Form W-2 (one employee)", "w3": "Form W-3 (worksheet)",
-         "nec": "Form 1099-NEC (one vendor)", "1096": "Form 1096 (worksheet)",
+         "945": "Form 945 (backup withholding)", "nec": "Form 1099-NEC (one vendor)", "1096": "Form 1096 (worksheet)",
          "w2c": "Form W-2c (correct one employee)", "w3c": "Form W-3c (worksheet for the W-2c forms)",
          "941x": "Form 941-X (correct a filed quarter)",
          "txwages": "Texas wage report upload file (TxUS CSV)",
@@ -21,14 +21,14 @@ FIELDS = {
                  "phone", "email"),
     "employees": ("ssn", "first", "last", "address", "city", "state", "zip", "reported_wages",
                   "reported_federal_tax", "reported_ss_wages", "reported_ss_tax", "reported_medicare_wages",
-                  "reported_medicare_tax"),
+                  "reported_medicare_tax", "reported_ss_tips"),
     "filed_941": ("line_2", "line_3", "line_5a", "line_5c", "line_5d", "line_7", "date_errors_found",
                   "explanation", "employees_on_12th"),
     "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip", "corrected", "cash_tips", "ttoc",
                "overtime", "golden_parachute", "federal_withheld", "state_withheld", "state_number", "state_income",
                "direct_sales"),
 }
-_REPORTED = dict(zip("123456", FIELDS["employees"][-6:]))
+_REPORTED = dict(zip("1234567", FIELDS["employees"][-7:]))
 
 
 def _store(workspace):
@@ -158,6 +158,11 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
         rows = content.decode().splitlines()
         values = {"employees": len(rows) - 3, "file": "Upload this CSV in the Texas Unemployment System (TxUS)."}
         make = lambda: content
+    elif form == "945":
+        from aera import backup_withholding
+        withheld = backup_withholding.totals(CompanyStore(workspace.path), tax_forms.YEAR)
+        values = tax_forms.form_945(withheld, paid_in)
+        make = lambda: tax_forms.pdf_945(values, employer)
     elif form == "w2c":
         if group != "employees":
             raise tax_forms.TaxFormError("Choose an employee under Details first.")
