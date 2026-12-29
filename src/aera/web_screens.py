@@ -1668,6 +1668,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
     SheetScreen("employerrates", wl.EmployerRatesSheet, view="payroll", save="payroll"),
     SheetScreen("openingpayroll", wl.OpeningPayrollSheet, view="payroll", save="payroll"),
+    SheetScreen("payoffquote", wl.PayoffSheet),
     SheetScreen("dewithholding", wl.DelawareDepositsSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
     ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(),

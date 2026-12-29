@@ -90,3 +90,17 @@ class PartialOrderTests(unittest.TestCase):
         row[6] = "70"
         with self.assertRaisesRegex(ValueError, "still open"):
             sheet.next_part(row)
+
+
+class PayoffTests(unittest.TestCase):
+    def test_balance_plus_daily_interest(self):
+        from aera import loans
+        loan = loans.LoanRecord("L1", "Synthetic", D("1200"), D("0.12"), 12, 12, "2026-02-01", start_date="2026-01-01")
+        principal, interest, total, per_diem, since = loans.payoff_quote(loan, 0, "2026-01-31", day_basis=360)
+        self.assertEqual((principal, interest, total, per_diem, since),
+                         (D("1200.00"), D("12.00"), D("1212.00"), D("0.40"), "2026-01-01"))
+        later = loans.payoff_quote(loan, 1, "2026-02-01", day_basis=365)
+        self.assertEqual(later[1], D("0.00"))
+        self.assertLess(later[0], D("1200"))
+        with self.assertRaisesRegex(loans.LoanError, "day basis"):
+            loans.payoff_quote(loan, 0, "2026-01-31")

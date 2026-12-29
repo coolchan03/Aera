@@ -83,7 +83,8 @@ with at the end). Work proceeds top to bottom.
 - [x] G7 Sales tax source figures by quarter, account and rate (not a jurisdiction form)
 
 ## H. Accounting depth (§9)
-- [ ] H1 Loan order of application, payoff quote, optional two-person approval
+- [x] H1a Loan payoff quote (order of application already existed: interest, fees, escrow, principal)
+- [ ] H1b Optional two-person approval
 - [ ] H2 Closing preview and lock
 - [x] H3 Taxora re-export makes no second adjustment: existing import is idempotent by command id
 - [ ] H4 Foreign currency

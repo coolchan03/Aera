@@ -445,6 +445,30 @@ class LoanRecord:
                    int(data.get("day_basis", 0)), data.get("start_date", ""))
 
 
+def payoff_quote(loan, payments_made, on, *, day_basis=0, fees=Decimal("0")):
+    """(principal, interest, total, per diem, interest from) to pay a loan off on a date: the schedule balance
+    after the payments made, plus simple daily interest since the last of those due dates. The day basis and
+    fees come from the lender; none is assumed."""
+    rows = loan.schedule()
+    if not isinstance(payments_made, int) or not 0 <= payments_made < len(rows):
+        raise LoanError(f"payments made must be from 0 to {len(rows) - 1}")
+    basis = day_basis or loan.day_basis
+    if basis not in (360, 365):
+        raise LoanError("enter the day basis in the loan documents, 360 or 365")
+    since = loan.due(payments_made) if payments_made else loan.start_date
+    if not since:
+        raise LoanError("the loan needs its first payment date, and its start date before the first payment")
+    days = (date.fromisoformat(on) - date.fromisoformat(since)).days
+    if days < 0:
+        raise LoanError(f"the payoff date cannot be before {since}")
+    principal = rows[payments_made - 1].closing_balance if payments_made else Decimal(loan.principal).quantize(CENT)
+    rate = loan.rate_for(payments_made + 1)
+    interest = simple_interest_for_days(principal, rate, days, basis)
+    per_diem = simple_interest_for_days(principal, rate, 1, basis)
+    fees = _finite_money(fees, "fees")
+    return principal, interest, principal + interest + fees, per_diem, since
+
+
 def list_loans(store):
     from aera.company_records import load_state
     rows = load_state(store).get("loans") or []

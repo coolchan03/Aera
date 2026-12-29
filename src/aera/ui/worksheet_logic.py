@@ -444,6 +444,29 @@ class OpeningPayrollSheet(Sheet):
                 for run in opening_payroll.opening_runs(data["balances"])]
 
 
+class PayoffSheet(Sheet):
+    group, title = "payoff_quotes", "Loan payoff quote"
+    hint = ("An estimate to check against the lender's payoff letter. Payments made is how many scheduled "
+            "payments are paid. Day basis is 360 or 365, from the loan documents. Fees are any the lender adds.")
+    tables = (("quotes", "Quote", ("Loan ID", "Payments made", "Payoff date", "Day basis", "Fees")),)
+    result_headers = ("Loan", "Principal", "Interest", "Total to pay off", "Per day after", "Interest from")
+
+    def compute(self, data):
+        from aera import loans
+        saved = {x.loan_id: x for x in loans.list_loans(CompanyStore(self.workspace.path))}
+        out = []
+        for row in data["quotes"]:
+            identity, made, on, basis, fees = (str(v).strip() for v in (list(row) + [""] * 5)[:5])
+            if identity not in saved:
+                raise ValueError(f"There is no loan with the ID {identity!r}.")
+            principal, interest, total, per_diem, since = loans.payoff_quote(
+                saved[identity], _whole(made or "0", identity), _day(on).isoformat(),
+                day_basis=_whole(basis, identity) if basis else 0,
+                fees=_money(fees, identity) if fees else Decimal("0"))
+            out.append((identity, f"{principal:.2f}", f"{interest:.2f}", f"{total:.2f}", f"{per_diem:.2f}", since))
+        return out
+
+
 class DelawareDepositsSheet(Sheet):
     group, title = "delaware_withholding", "Delaware withholding schedule"
     hint = ("Enter the Delaware tax withheld from July 1, 2024 to June 30, 2025; leave the table empty if there is "
