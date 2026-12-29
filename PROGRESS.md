@@ -925,3 +925,7 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
   Chromium. Status of every planned item is in docs/WORK_PLAN.md.
 - Fifth pass: void a pay run; dated employer rates; Form 940 line 9; statement balance check; sales tax source
   figures; Delaware UC-8 lines checked against the 2026 form. Full Linux run: 2277 passed, 85 skipped, none failed.
+- Sixth pass (2026-12-29): fixed hourly overtime splitting at 40 hours on pay periods longer than a week; fixed a
+  New Mexico semimonthly table amount (10.18 to 18.10, also wrong in docs/reference); employer HSA in CA and PA;
+  flat-rate bonus; NJ and RI employer charges; pay periods and worker counts; W-2 box 12 TT and box 14.
+  Full Linux run: 2286 passed, 85 skipped, none failed. 2027 pay dates are still refused.

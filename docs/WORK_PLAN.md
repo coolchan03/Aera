@@ -96,3 +96,7 @@ with at the end). Work proceeds top to bottom.
 - [B] I7 Signed installers: needs a code-signing certificate and release keystore
 - [B] I8 Outside security review: needs an outside reviewer
 - [B] I9 Live SimpleFIN, bank NACHA acceptance, Taxora round trip: needs a SimpleFIN token, a bank test channel and Taxora
+
+## Due before the first 2027 payroll
+
+- [ ] 2027 tax tables: federal (IRS has published Publication 15 and 15-T for 2027), every state, program rates, limits and forms. Until then 2027 pay dates are refused.
