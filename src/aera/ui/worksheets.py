@@ -164,6 +164,7 @@ class OrdersPage(WorksheetPage):
                           if p["kind"] == wanted and p["name"].lower() == row[2].lower()), None)
             if party is None:
                 raise ValueError(f"There is no {wanted} called {row[2]!r}. Add them first.")
+            amount, done, status = self.logic(workspace).next_part(row)
             if not self.save():
                 return
             if wanted == "customer":
@@ -171,11 +172,12 @@ class OrdersPage(WorksheetPage):
             else:
                 documents.convert_po_to_bill(order, order.document_id, True)
             services.create_document(workspace, "AR" if wanted == "customer" else "AP", party["id"],
-                                     str(order.total), date.today().isoformat())
+                                     str(amount), date.today().isoformat())
         except (ValueError, PermissionError) as error:
             self.notice.setText(str(error))
             return
-        table.item(index, 4).setText("converted")
+        for column, value in ((4, status), (5, f"{done:.2f}"), (6, "")):
+            table.item(index, column).setText(value)
         self.save()
         self.notice.setText("Converted. See Invoices and bills.")
 

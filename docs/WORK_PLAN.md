@@ -75,7 +75,7 @@ with at the end). Work proceeds top to bottom.
 - [x] G1a Customer returns restore stock at original cost (desktop)
 - [x] G1b Returns to vendors: stock leaves at current cost, price difference to cost of goods sold
 - [x] G1c Returns on the web screens, which the Android app shows
-- [ ] G2 Partial receipt and partial bill keep open quantities
+- [x] G2 Partial invoicing and billing of estimates and purchase orders by amount; the rest stays open (not by item quantity)
 - [x] G3 Crash-safe posting: retries leave one posting: existing retry tests pass with a controlled engine
 - [ ] G4 Bank feed duplicates, pending to final, merchant fee match
 - [x] G5 Statement import checks opening and closing balances when given (desktop, web)

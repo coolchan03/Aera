@@ -76,3 +76,17 @@ class TexasWageFileTests(unittest.TestCase):
         self.assertEqual(rows[3], ["3", "1", "200000"])
         with self.assertRaisesRegex(txus.TxusError, "Social Security"):
             txus.wage_file([run], 2, employer, {})
+
+
+class PartialOrderTests(unittest.TestCase):
+    def test_part_of_an_order_stays_open(self):
+        from aera.ui.worksheet_logic import OrdersSheet
+        sheet = OrdersSheet(None)
+        row = ["PO-1", "purchase order", "Vendor", "100.00", "", "", "40"]
+        self.assertEqual(sheet.next_part(row), (D("40"), D("40"), "part converted"))
+        row[4:7] = ["part converted", "40.00", ""]
+        self.assertEqual(sheet.next_part(row), (D("60.00"), D("100.00"), "converted"))
+        self.assertEqual(sheet.compute({"orders": [row]})[0][2], "60.00")
+        row[6] = "70"
+        with self.assertRaisesRegex(ValueError, "still open"):
+            sheet.next_part(row)

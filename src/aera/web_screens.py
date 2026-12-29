@@ -126,12 +126,12 @@ def _convert(sheet, data, values):
                   if p["kind"] == wanted and p["name"].lower() == row[2].lower()), None)
     if party is None:
         raise ValueError(f"There is no {wanted} called {row[2]!r}. Add them first.")
-    if row[4] == "converted":
-        raise ValueError("That order is already converted.")
+    amount, done, status = sheet.next_part(row)
     sheet.compute(data)
     services.create_document(sheet.workspace, "AR" if wanted == "customer" else "AP", party["id"],
-                             str(order.total), _today())
-    row[4] = "converted"
+                             str(amount), _today())
+    row[:] = (list(row) + ["", ""])[:7]
+    row[4], row[5], row[6] = status, f"{done:.2f}", ""
     update_group(CompanyStore(sheet.workspace.path), "orders", dict, lambda _c: (data, data))
     return Result(message="Converted. See Documents.")
 

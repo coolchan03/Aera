@@ -52,26 +52,45 @@ class Sheet:
 class OrdersSheet(Sheet):
     group, title = "orders", "Estimates and purchase orders"
     hint = ("Kind is estimate or purchase order. Neither posts anything. Select one row and Convert to make "
-            "it an invoice (estimate) or a bill (purchase order) dated today.")
-    tables = (("orders", "Order", ("Number", "Kind", "Customer or vendor", "Total", "Status")),)
+            "it an invoice (estimate) or a bill (purchase order) dated today. To invoice or bill only part, type "
+            "the amount under Convert now; the rest stays open.")
+    tables = (("orders", "Order", ("Number", "Kind", "Customer or vendor", "Total", "Status", "Converted so far",
+                                   "Convert now")),)
     result_headers = ("Kind", "Open", "Open total")
 
+    def next_part(self, row):
+        """(amount to convert now, converted total afterwards, status afterwards) for one order row."""
+        order = self._order(row)
+        done, asked = (str(v).strip() for v in (list(row) + ["", ""])[5:7])
+        done = _money(done, order.document_id) if done else Decimal("0")
+        left = order.total - done
+        if row[4] == "converted" or left <= 0:
+            raise ValueError("That order is already converted.")
+        amount = _money(asked, order.document_id) if asked else left
+        if not 0 < amount <= left:
+            raise ValueError(f"{order.document_id}: convert more than zero and no more than the {left:.2f} still open.")
+        return amount, done + amount, "converted" if amount == left else "part converted"
+
     def _order(self, row):
-        number, kind, _party, total, status = row
+        number, kind, _party, total, status = list(row)[:5]
         if not number or kind not in ("estimate", "purchase order"):
             raise ValueError("Every order needs a number, and a kind of estimate or purchase order.")
         cls = documents.Estimate if kind == "estimate" else documents.PurchaseOrder
         return cls(number, _party, _money(total, number), status or "draft")
 
     def compute(self, data):
-        orders = [(row[1], self._order(row)) for row in data["orders"]]
-        numbers = [o.document_id for _k, o in orders]
+        orders = []
+        for row in data["orders"]:
+            order, done = self._order(row), str((list(row) + [""])[5]).strip()
+            done = _money(done, order.document_id) if done else Decimal("0")
+            orders.append((row[1], order, order.total - done))
+        numbers = [o.document_id for _k, o, _left in orders]
         if len(numbers) != len(set(numbers)):
             raise ValueError("Two orders have the same number.")
         out = []
         for kind in ("estimate", "purchase order"):
-            open_ones = [o.total for k, o in orders if k == kind and o.status != "converted"]
-            if any(k == kind for k, _o in orders):
+            open_ones = [left for k, o, left in orders if k == kind and o.status != "converted"]
+            if any(k == kind for k, _o, _left in orders):
                 out.append((kind, len(open_ones), f"{sum(open_ones, Decimal('0')):.2f}"))
         return out
 
