@@ -46,7 +46,7 @@ from aera import state_withholding_tables as tables
 
 SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "ME", "MI",
              "MD", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
-             "WI", "WV", "DE", "MA", "NM")
+             "WI", "WV", "DE", "MA", "NM", "DC")
 
 
 def _rows(text):
@@ -152,7 +152,11 @@ class StateWithholdingError(ValueError):
 SUPPORTED_2027 = ("AZ", "CA", "CO", "IA", "IL", "IN", "MA", "MN", "MO", "NC", "NE", "NY", "OR", "RI", "SC")
 # Figured on the same rules as 2026 because those are the state's rules for 2027: CT says so (TPG-211, Rev.
 # 12/26); DE, KS, PA, UT and WI had no 2027 edition on 2026-12-29 and their publications name no end date.
-SAME_IN_2027 = ("CT", "DE", "KS", "PA", "UT", "WI")
+SAME_IN_2027 = ("CT", "DC", "DE", "KS", "PA", "UT", "WI")
+# DC: USDA National Finance Center bulletin TAXES-22-28 (the formula it uses for federal payroll, effective 2022,
+# no later bulletin found on 2026-12-29). $4,300 comes off annual wages for each D-4 allowance.
+_DC = _rows("0 0 .04, 10000 400 .06, 40000 2200 .065, 60000 3500 .085, 250000 19650 .0925, 500000 42775 .0975, "
+            "1000000 91525 .1075")
 _NE_2027 = (_rows("3530 0 .0226, 6910 76.39 .0322, 22450 576.78 .0369, 32540 949.10 .0381, 41310 1283.24 .0393, "
                   "77590 2709.04 .0403"),
             _rows("8430 0 .0226, 13390 112.10 .0322, 33360 755.13 .0369, 51890 1438.89 .0381, "
@@ -361,6 +365,11 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     extra, wages, periods = _number(answers, "additional", "0"), Decimal(wages), Decimal(pay_periods)
     cent = Decimal("0.01")
 
+    if state == "DC":
+        annual = Decimal(wages) * Decimal(pay_periods)
+        tax = _bracket(_DC, annual - _whole(answers or {}, "allowances") * 4300) / Decimal(pay_periods)
+        tax = max(Decimal("0"), tax) + _number(answers or {}, "additional", "0")
+        return tax.quantize(Decimal("0.01"), ROUND_HALF_UP)
     if year == 2027 and state in SUPPORTED_2027:
         tax = _tax_2027(state, wages, periods, answers, filing_status, federal)
         return (tax + extra).quantize(cent, ROUND_HALF_UP)

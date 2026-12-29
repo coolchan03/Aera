@@ -175,6 +175,7 @@ class EmployeeResult:
     tips_kept: Decimal | None = None
     tip_code: str | None = None
     opening: bool = False  # totals from before this company file; forms only, never posted or saved as a run
+    hours: Decimal | None = None  # hours worked, kept for tipped hourly employees (Form 8846)
 
     @property
     def programs_employee(self):
@@ -482,7 +483,9 @@ def employee_result(e, year, rules, pay_date=None):
                           suta_wages, wage_base, programs,
                           _q(e.prior_deferrals) if e.retirement or e.roth else None, suta_status or None,
                           _period_text(e), _overtime_premium(e) or None,
-                          local_name, local_wages, local_tax, tips or None, _q(e.tips_kept) or None, tip_code or None)
+                          local_name, local_wages, local_tax, tips or None, _q(e.tips_kept) or None, tip_code or None,
+                          hours=(Decimal(e.regular_hours) + Decimal(e.overtime_hours))
+                          if tips and e.salary is None else None)
 
 
 @dataclass(frozen=True)
@@ -570,7 +573,7 @@ _RESULT_MONEY = ("gross", "pretax", "posttax", "fica_wages", "income_tax", "stat
                  "medicare_employee", "additional_medicare", "ss_employer", "medicare_employer",
                  "futa_employer", "net_pay")
 _RECORDED = ("prior_ss", "prior_medicare", "prior_futa", "prior_suta", "suta_wages", "suta_wage_base",
-             "prior_deferrals", "overtime_premium", "local_wages", "local_tax", "tips", "tips_kept")
+             "prior_deferrals", "overtime_premium", "local_wages", "local_tax", "tips", "tips_kept", "hours")
 
 
 def result_to_dict(result):

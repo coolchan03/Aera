@@ -153,7 +153,7 @@ class WithholdingTests(unittest.TestCase):
                        "fica_now": "0", "fica_used": "0"}
             withholding(state, D("1000"), 26, answers, "single", date(2026, 7, 1), D("50"))
         with self.assertRaises(StateWithholdingError):
-            withholding("DC", D("1000"), 26, {})
+            withholding("ZZ", D("1000"), 26, {})
 
 
 class StateProgramTests(unittest.TestCase):

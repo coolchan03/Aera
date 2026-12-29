@@ -46,7 +46,7 @@ with at the end). Work proceeds top to bottom.
 ## E. State income withholding (§5)
 - [x] E1 Massachusetts, New Mexico, Indiana line 7
 - [x] E2 New Mexico, Massachusetts and Indiana checked; fixed New Mexico semimonthly single (10.18 to 18.10, also wrong in the reference file)
-- [B] E3 District of Columbia: OTR has published no current formula (newest FR-230 is 2018)
+- [x] E3 District of Columbia: USDA National Finance Center formula (OTR's own pages refuse this environment)
 - [x] E4 Georgia before May 11, 2026
 - [x] E5 Utah before June 1, 2026
 - [x] E6 Employer HSA: California (DE 231TP) and Pennsylvania (PIT-06-005, UC Law 4(x)(2)); New Jersey still refused, its treatment unconfirmed
@@ -84,7 +84,7 @@ with at the end). Work proceeds top to bottom.
 
 ## H. Accounting depth (§9)
 - [x] H1a Loan payoff quote (order of application already existed: interest, fees, escrow, principal)
-- [ ] H1b Optional two-person approval
+- [x] H1b Optional two-person approval
 - [x] H2 Closing preview and period lock (desktop and web)
 - [x] H3 Taxora re-export makes no second adjustment: existing import is idempotent by command id
 - [x] H4a Exchange gain or loss worksheet in the home currency (nothing posted)
@@ -109,7 +109,8 @@ with at the end). Work proceeds top to bottom.
 - [ ] No 2027 rules for AL, AR, GA, HI, ID, KY, LA, MD, ME, MI, MS, MT, ND, NJ, NM, OH, OK, VA, VT, WV: refused
   unless "Use 2026 state rules" is yes on the employee. Replace with 2027 figures as each state publishes.
 - [ ] MA: compare with the final Circular M when published.
-- [ ] DC withholding is still refused.
+- [x] DC withholding, on the USDA National Finance Center formula (TAXES-22-28); compare with the District's own tables.
 - [x] 2027 disability and paid leave program rates (sources in aera/state_programs.py).
 - [ ] 2027 unemployment wage base is entered by the user outside AK, CA, FL, NJ, WA and WY.
-- [ ] 2027 tax forms.
+- [B] 2027 tax forms: the IRS 2027 editions are not final; add them when published.
+- [x] Employer tip credit worksheet (Form 8846, food and beverage).

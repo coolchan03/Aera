@@ -266,7 +266,7 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             allowances = counts(exemptions="state_exemptions", one_earner="one_earner") or None
         elif state in ("VA", "WI", "AR", "NY", "RI"):
             allowances = counts(exemptions="state_exemptions", age_blind="va_age_blind") or None
-        elif state in ("CA", "MN", "NC", "SC", "VT", "OR"):
+        elif state in ("CA", "DC", "MN", "NC", "SC", "VT", "OR"):
             allowances = counts(allowances="state_allow", estimated="ca_estimated") or None
         elif state == "ID" and row.get("id_child", "").strip():
             allowances = {"child_allowance": str(number(row, "id_child"))}
@@ -682,6 +682,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
+    if kind == "tip_credit":
+        return tip_credit_report(workspace, start, end)
     if kind == "federal_deposits":
         return federal_deposits_report(workspace, start, end)
     if kind == "state_programs":
@@ -1036,6 +1038,28 @@ def federal_deposits_report(workspace, start, end):
         rows.append(["FUTA", f"{year} Q{quarter}", f"{amount:.2f}", text, text,
                      "" if due else f"{carried:.2f} carried forward ($500 or less)"])
     return report_view.ReportResult("federal_deposits", "Federal Payroll Deposits", tuple(rows))
+
+
+def tip_credit_report(workspace, start, end):
+    """Employer social security and Medicare tax on tips, for Form 8846."""
+    from aera import tax_forms
+    from aera.payroll_run_store import load_pay_runs
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    runs = load_pay_runs(CompanyStore(workspace.path))
+    rows = [["Pay date", "Employee", "Tips", "Creditable tips", "Credit", "Note"]]
+    total = 0
+    for year in (2026, 2027):
+        for day, name, tips, credit, tax in tax_forms.tip_credit(runs, year):
+            if not start <= day.isoformat() <= end:
+                continue
+            if tax is None:
+                rows.append([day.isoformat(), name, f"{tips:.2f}", "", "", "not figured: hours were not recorded"])
+            else:
+                total += tax
+                rows.append([day.isoformat(), name, f"{tips:.2f}", f"{credit:.2f}", f"{tax:.2f}", ""])
+    rows.append(["Total", "", "", "", f"{total:.2f}", "food and beverage tips; claim on Form 8846"])
+    return report_view.ReportResult("tip_credit", "Employer Tip Credit (Form 8846)", tuple(rows))
 
 
 def state_programs_report(workspace, start, end):
