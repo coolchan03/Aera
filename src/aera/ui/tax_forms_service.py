@@ -93,6 +93,11 @@ def subjects(workspace):
 def _payees(workspace):
     saved = profile(workspace)["payees"]
     flagged = {k for k, v in saved.items() if v.get("reports_1099", "").lower() in ("yes", "y", "true")}
+    from aera import backup_withholding
+    recorded = backup_withholding.totals(CompanyStore(workspace.path), tax_forms.YEAR)
+    for vendor, total in recorded.items():
+        if vendor in saved and not saved[vendor].get("federal_withheld", "").strip():
+            saved[vendor] = dict(saved[vendor], federal_withheld=f"{total:.2f}")
     withheld = {k for k in flagged if saved[k].get("federal_withheld", "").strip() not in ("", "0", "0.00")}
     return saved, tax_forms.nec_totals(vendor_payments(workspace), flagged, withheld=withheld)
 

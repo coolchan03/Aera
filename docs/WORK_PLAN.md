@@ -64,7 +64,7 @@ with at the end). Work proceeds top to bottom.
 - [x] F6 W-3 check against the 941s: differences shown with the W-3
 - [x] F7a 1099-NEC boxes 1b-1d, 3, 4-7 from typed amounts
 - [x] F7b 1099-NEC box 2 checkbox
-- [ ] F7c Withholding backup tax on bill payments; Form 945
+- [x] F7c 24% backup withholding on bill payments (desktop), posted to a liability account; Form 945 figures and 1099-NEC box 4 (no Form 945 PDF)
 - [B] F8 SSA EFW2 file: SSA's EFW2 specification refuses this environment (403)
 - [B] F9 IRS IRIS (1099) and MeF (94x) XML: IRS XML schemas need an e-Services account
 - [B] F10 Sending a return and recording acceptance: needs transmitter codes and agency accounts

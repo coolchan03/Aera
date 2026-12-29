@@ -26,3 +26,15 @@ class OpeningPayrollTests(unittest.TestCase):
                              row("2026-06-30", wages="50000", ss="2139.00", medicare="725.00")])
         self.assertEqual(runs[1].results[0].prior_ss, D("150000"))
         self.assertEqual(runs[1].pay_date, date(2026, 6, 30))
+
+
+class SavedScreenTests(unittest.TestCase):
+    """Each worksheet screen's record type must be registered, or saving it fails."""
+
+    def test_every_sheet_group_can_be_stored(self):
+        from aera import records_store
+        from aera.ui import worksheet_logic
+        groups = {cls.group for cls in vars(worksheet_logic).values()
+                  if isinstance(cls, type) and issubclass(cls, worksheet_logic.Sheet) and getattr(cls, "group", None)}
+        self.assertIn("employer_rates", groups)
+        self.assertEqual(groups - set(records_store.GROUP_CODECS), set())

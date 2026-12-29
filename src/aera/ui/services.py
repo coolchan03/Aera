@@ -681,6 +681,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return federal_deposits_report(workspace, start, end)
     if kind == "state_programs":
         return state_programs_report(workspace, start, end)
+    if kind == "backup_withholding":
+        return backup_withholding_report(workspace, start, end)
     if kind == "sales_tax_figures":
         return sales_tax_report(workspace, start, end)
     if kind == "state_wage_detail":
@@ -786,6 +788,60 @@ def record_payment(workspace, doc_id, amount, posted_on):
     _permit(workspace, "records")
     from aera import party_book
     return party_book.record_payment(_records_store(workspace), doc_id, amount, posted_on)
+
+
+def liability_accounts(workspace):
+    """(account id, name) of the liability accounts that can hold tax withheld."""
+    from aera.ui import entry_service
+    return [(identity, name) for identity, name, kind in entry_service.accounts(workspace)
+            if str(kind).upper() == "LIABILITY"]
+
+
+def pay_bill_with_backup_withholding(workspace, doc_id, amount, posted_on, account_id):
+    """Pay a vendor bill with 24% backup withholding. amount is the gross amount of the bill being settled.
+    Returns (net payment id, withheld payment id)."""
+    _permit(workspace, "records")
+    from decimal import Decimal, InvalidOperation
+    from aera import backup_withholding, party_book
+    from aera.company_records import load_state
+    store = _records_store(workspace)
+    if account_id not in {a for a, _name in liability_accounts(workspace)}:
+        raise party_book.RecordError("Choose a liability account to hold the tax withheld.")
+    book = load_state(store).get("receivables")
+    doc = next((d for d in (book.to_dict()["documents"] if book else []) if d["id"] == doc_id), None)
+    if doc is None or doc["kind"] != "AP":
+        raise party_book.RecordError("Backup withholding applies to a vendor bill.")
+    try:
+        gross = Decimal(str(amount).strip())
+        withheld = backup_withholding.withheld_on(gross)
+    except InvalidOperation:
+        raise party_book.RecordError(f"{amount!r} is not an amount.") from None
+    if not gross.is_finite() or gross <= 0 or gross > book.balance(doc_id):
+        raise party_book.RecordError("Give an amount more than zero and no more than the bill's open balance.")
+    net_id = party_book.record_payment(store, doc_id, str(gross - withheld), posted_on)
+    held_id = party_book.record_payment(store, doc_id, str(withheld), posted_on,
+                                        payment_id=backup_withholding.PREFIX + net_id)
+    backup_withholding.save(store, (held_id, doc_id, doc["party"], f"{gross:.2f}", f"{withheld:.2f}",
+                                    str(posted_on).strip(), account_id))
+    return net_id, held_id
+
+
+def backup_withholding_report(workspace, start, end):
+    """Tax withheld from vendors, by vendor, with the Form 945 line 2 total."""
+    from decimal import Decimal
+    from aera import backup_withholding
+    from aera.ui import report_view
+    names = {p["id"]: p["name"] for p in list_parties(workspace)}
+    by_vendor = {}
+    for _pid, _bill, vendor, gross, withheld, day, _account in backup_withholding.rows(CompanyStore(workspace.path)):
+        if start <= day <= end:
+            total = by_vendor.setdefault(vendor, [Decimal("0"), Decimal("0")])
+            total[0] += Decimal(gross)
+            total[1] += Decimal(withheld)
+    out = [["Vendor", "Paid before withholding", "Withheld (1099-NEC box 4)"]]
+    out += [[names.get(v, v), f"{g:.2f}", f"{w:.2f}"] for v, (g, w) in sorted(by_vendor.items())]
+    out.append(["Form 945 line 2 (backup withholding)", "", f"{sum((w for _g, w in by_vendor.values()), Decimal('0')):.2f}"])
+    return report_view.ReportResult("backup_withholding", "Backup Withholding (Form 945 figures)", tuple(out))
 
 
 def record_deposit(workspace, party_id, gross, merchant_fee, posted_on):

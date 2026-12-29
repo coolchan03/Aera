@@ -592,7 +592,10 @@ def post_payment(service, path, doc_id, payment_id, *, actor):
         raise ArapPostingError(f"No payment {payment_id!r} on {doc_id}. Nothing was posted.")
     _, amount, on = match[0]
     label = f"payment {payment_id} on {doc_id}"
+    from aera import backup_withholding
+    withheld_to = backup_withholding.account_for(store, payment_id)
     return _post(service, path, key=f"{doc_id}/{payment_id}", kind="payment", doc_id=doc_id,
                  payment_id=payment_id, label=label, actor=actor,
                  make_command=lambda accounts, company: payment_command(
-                     doc, payment_id, amount, on, accounts, company))
+                     doc, payment_id, amount, on,
+                     dict(accounts, bank=withheld_to) if withheld_to else accounts, company))
