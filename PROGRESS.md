@@ -929,3 +929,9 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
   New Mexico semimonthly table amount (10.18 to 18.10, also wrong in docs/reference); employer HSA in CA and PA;
   flat-rate bonus; NJ and RI employer charges; pay periods and worker counts; W-2 box 12 TT and box 14.
   Full Linux run: 2286 passed, 85 skipped, none failed. 2027 pay dates are still refused.
+- Seventh pass (2026-12-29): opening payroll balances; backup withholding on bills; Delaware withholding frequency;
+  local taxes; tips through pay, 941/944/W-2/W-3 (941, 944 and W-3 tip box positions checked by rendering); Texas
+  TxUS wage file; vendor returns; returns on the web screens; part conversion of estimates and purchase orders;
+  look-alike bank lines and deposit net of merchant fee; loan payoff quote; closing preview and lock; exchange gain
+  or loss worksheet. Fixed: the Employer rates screen added earlier could not save. Full Linux run: 2304 passed,
+  85 skipped, none failed. Native GnuCash tests did not run. 2027 pay dates are still refused.
