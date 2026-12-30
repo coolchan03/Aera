@@ -67,6 +67,17 @@ class OrdersSheet(Sheet):
         mine = [r for r in data.get("lines", []) if str(r[0]).strip() == number]
         if not mine:
             return []
+        for order in data.get("orders", []):  # an amount would be ignored and everything left billed
+            done, asked = (str(v).strip() for v in (list(order) + [""] * 7)[5:7])
+            if str(order[0]).strip() != number:
+                continue
+            if asked:
+                raise ValueError(f"{number} has lines: type quantities under Convert quantity, not an amount under "
+                                 "Convert now.")
+            if done and _money(done, number):
+                raise ValueError(f"{number} was already converted in part by amount, so converting its lines could "
+                                 "bill the same thing twice. Convert the rest by amount (remove its lines), or "
+                                 "reduce the line quantities and clear Converted so far.")
         asked_any = any(str((list(r) + [""] * 8)[7]).strip() for r in mine)
         out = []
         for row in mine:
