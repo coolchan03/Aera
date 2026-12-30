@@ -1649,11 +1649,37 @@ def save_budget_rows(workspace, name, rows, reason=""):
         if (account, period) in lines:
             raise BudgetError(f"{account} {period} is listed twice")
         lines[(account.strip(), period.strip())] = value
+    named = {}
+    for (account, period), value in lines.items():  # actuals are matched by account id
+        identity = _budget_account(workspace, account)
+        if (identity, period) in named:
+            raise BudgetError(f"{account} {period} is listed twice")
+        named[(identity, period)] = value
+    lines = named
 
     def mutate(book):
         return book.save(name, lines, created_by=BUDGET_ACTOR, reason=reason)
 
     return update_group(CompanyStore(workspace.path), "budgets", BudgetBook, mutate)
+
+
+def budget_account_labels(workspace):
+    """{account id: what to show for it in a budget}: the name, or the id when two accounts share a name."""
+    from collections import Counter
+    from aera.ui import entry_service
+    names = entry_service.account_names(workspace)
+    used = Counter(name.lower() for name in names.values())
+    return {identity: name if used[name.lower()] == 1 else identity for identity, name in names.items()}
+
+
+def _budget_account(workspace, text):
+    """The id of the one account with this name; anything else is kept as typed and flagged in the comparison."""
+    from aera.ui import entry_service
+    names = entry_service.account_names(workspace)
+    if text in names:
+        return text
+    found = [identity for identity, name in names.items() if name.lower() == text.lower()]
+    return found[0] if len(found) == 1 else text
 
 
 def period_actuals(workspace):
@@ -1671,11 +1697,26 @@ def period_actuals(workspace):
 
 
 def budget_variance(workspace, name, version=None):
-    """(BudgetVersion, variance rows) for a saved budget; the latest version unless one is named."""
+    """(BudgetVersion, variance rows) for a saved budget; the latest version unless one is named. Actuals are
+    income and expense (and any other budgeted account) in the budget's years; rows carry account names."""
+    from dataclasses import replace
     from aera.budgets import variance_report
     book = budget_book(workspace)
     budget = book.latest(name) if version is None else book.get(name, version)
-    return budget, variance_report(budget, period_actuals(workspace))
+    actuals = period_actuals(workspace)
+    if workspace is not None:
+        types = company_types(workspace)[0]
+        planned = {account for account, _period in budget.lines}
+        years = {period[:4] for _account, period in budget.lines}
+        actuals = {(a, p): v for (a, p), v in actuals.items()
+                   if p[:4] in years and (a in planned or types.get(a) in ("INCOME", "EXPENSE"))}
+        labels = budget_account_labels(workspace)
+        used = {account for account, _period in period_actuals(workspace)}
+        labels.update({a: f"{a} (not an account)" for a in planned if a not in labels and a not in used})
+    else:
+        labels = {}
+    rows = [replace(r, account=labels.get(r.account, r.account)) for r in variance_report(budget, actuals)]
+    return budget, sorted(rows, key=lambda r: (r.account.lower(), r.period))
 
 
 # --- backup and restore (aera.backup; restores always write a new file) ---
