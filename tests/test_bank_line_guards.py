@@ -29,5 +29,16 @@ class Tests(unittest.TestCase):
         self.assertNotIn(line, str(refused.exception))
 
 
+
+class SyncMessageTests(unittest.TestCase):
+    setUp = base.Tests.setUp
+
+    def test_a_failed_connection_says_nothing_was_saved_once(self):
+        bank = next(i for i, _n, t in self.accounts if t == "BANK")
+        with self.assertRaises(bank_review.BankReviewError) as failed:
+            services.bank_sync_simplefin(self.ws, "https://u:p@127.0.0.1:9/x", bank, "2026-01-01", granted_by="A")
+        self.assertEqual(str(failed.exception).count("Nothing was saved"), 1)
+        self.assertNotIn("..", str(failed.exception))
+
 if __name__ == "__main__":
     unittest.main()
