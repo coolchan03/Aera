@@ -458,5 +458,24 @@ class BusinessInfoPage(WorksheetPage):
     tables, result_headers = logic.tables, logic.result_headers
 
 
-PAGES = {"receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+class DiscountPage(SalesReceiptPage):
+    logic = wl.DiscountSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Give the discount...", "give", "Credit this discount and post it?"
+
+
+class ProductsPage(WorksheetPage):
+    logic = wl.ProductsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+
+
+class CreditLimitsPage(WorksheetPage):
+    logic = wl.CreditLimitsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+
+
+PAGES = {"products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}

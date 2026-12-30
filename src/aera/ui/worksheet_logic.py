@@ -1087,3 +1087,56 @@ class OpeningBalancesSheet(Sheet):
         count = sales.opening_balances(self.workspace, *_only_row(data, "start", "Start"), rows)
         update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
         return f"Posted opening balances ({count} lines)."
+
+
+class ProductsSheet(Sheet):
+    group, title = "products", "Products and services"
+    hint = ("What you sell, with its usual price and income account. On a sales receipt, type the name as the "
+            "description and leave price and account empty to use these. Stock items are kept under Inventory.")
+    tables = (("products", "Product or service", ("Name", "Price", "Income account")),)
+    result_headers = ("Name", "Price")
+
+    def compute(self, data):
+        out, seen = [], set()
+        for row in data.get("products", []):
+            name, price = (str(v).strip() for v in (list(row) + [""] * 2)[:2])
+            if not name:
+                continue
+            if name.lower() in seen:
+                raise ValueError(f"{name} is listed twice.")
+            seen.add(name.lower())
+            out.append((name, f"{_money(price, name):.2f}"))
+        return out
+
+
+class CreditLimitsSheet(Sheet):
+    group, title = "creditlimits", "Credit limits and notes"
+    hint = ("The most a customer may owe you, and anything to remember about them. An invoice that would pass "
+            "the limit is refused.")
+    tables = (("limits", "Customer limit", ("Customer", "Limit", "Note")),)
+    result_headers = ("Customer", "Limit", "Note")
+
+    def compute(self, data):
+        out = []
+        for row in data.get("limits", []):
+            name, limit, note = (str(v).strip() for v in (list(row) + [""] * 3)[:3])
+            if name:
+                out.append((name, f"{_money(limit, name):.2f}" if limit else "none", note))
+        return out
+
+
+class DiscountSheet(Sheet):
+    group, title = "discount", "Early-payment discount"
+    hint = ('Give the discount an invoice\'s terms promise (such as "2% 10 Net 30") when it is paid in time. '
+            "It is charged to a discounts expense account; then receive the rest as usual.")
+    tables = (("discount", "Discount", ("Invoice number", "Date paid", "Discounts account")),)
+    result_headers = ("Invoice",)
+
+    def compute(self, data):
+        return []
+
+    def give(self, data):
+        from aera.ui import sales
+        number, amount = sales.take_discount(self.workspace, *_only_row(data, "discount", "Discount"))
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
+        return f"Gave a discount of {amount:.2f} on {number}."

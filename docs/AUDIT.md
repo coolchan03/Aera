@@ -15,16 +15,20 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 3: added find, receive payments across invoices, company information on printed documents,
   opening balances.
 
+- 2026-12-30 pass 4: checked loan, straight-line, MACRS, FIFO/LIFO/average figures against hand-worked values and
+  a backup-and-restore round trip (all matched). Added due dates from terms, early-payment discounts, products and
+  services list, credit limits.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
-1. Early-payment discounts and a managed list of payment terms.
-2. Products and services list for non-stock items.
-3. Company logo on printed documents.
-4. Customer credit limits, customer and vendor notes.
+1. Company logo on printed documents.
+2. The products list fills sales receipts only; the invoice screen does not use it yet.
+3. Early-payment discounts on bills you pay.
+4. Price levels, sales reps, ship-to addresses, packing slips.
 
 ## To audit next
-- Banking import and reconciliation screens on desktop with real rows selected.
-- Attachments, backups and restore, multi-user roles.
-- Inventory costing, fixed assets, loans and leases against worked examples.
+- Bank import and reconciliation screens on desktop with real rows selected.
+- Attachments, multi-user roles, period close.
+- Web server: permissions and error handling per request.
 - AI screen blocks for up to 30 seconds per click when no local model server is running.
 
 ## Cannot be done from here

@@ -11,6 +11,7 @@ from aera import arap_posting, itemized_documents
 from aera.ar_ap import ReceivablesBook
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
+from aera import terms
 from aera.ui import entry_service, services
 
 CENT = Decimal("0.01")
@@ -49,6 +50,9 @@ def receipt_fields(workspace, header, lines):
     for description, account, quantity, price, item in ((list(line) + [""] * 5)[:5] for line in lines):
         if not any((description, account, quantity, price, item)):
             continue
+        known = terms.product(CompanyStore(workspace.path), description or item)
+        if known:  # the products list fills in what was left empty
+            price, account = str(price).strip() or known[0], str(account).strip() or known[1]
         out.append({"description": description or item,
                     "account_id": _account(workspace, account, ("INCOME",), "Income account"),
                     "quantity": quantity or "1", "unit_price": price, "item_id": item.strip(),
@@ -352,3 +356,21 @@ def opening_balances(workspace, day, equity_account, rows):
     entry_service.post_command(workspace, entry_service.new_split_command(workspace, str(date.fromisoformat(
         str(day).strip())), "Opening balances", lines))
     return len(lines)
+
+
+def take_discount(workspace, number, paid_on, expense_account):
+    """Give an earned early-payment discount: a credit on the invoice, charged to a discounts account."""
+    _can_post(workspace)
+    doc, book = _document(workspace, number)
+    day = str(date.fromisoformat(str(paid_on).strip()))
+    if doc["kind"] != "AR":
+        raise ValueError("Only an invoice can take a discount here.")
+    text = (doc.get("details") or {}).get("terms", "")
+    amount = terms.early_discount(text, doc["posted_on"], day, doc["total"])
+    if not 0 < amount <= book.balance(doc["id"]):
+        raise ValueError(f"{doc['id']} has no discount to take on {day} (terms: {text or 'none'}).")
+    if any(Decimal(value) == amount for _identity, value in doc["credits"]):
+        raise ValueError(f"{doc['id']} already has a credit of {amount:.2f}.")
+    account = _account(workspace, expense_account, ("EXPENSE",), "Discounts account")
+    services.write_off_document(workspace, doc["id"], f"{amount:.2f}", day, account)
+    return doc["id"], amount

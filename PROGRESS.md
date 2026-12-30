@@ -965,3 +965,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Audit pass 1 (see docs/AUDIT.md); released as 1.0.0-pre12.
 - Pass 2: copy, memorized transactions, pay bills, write-off, item reports; released as 1.0.0-pre13.
 - Pass 3: find, receive payments, company information, opening balances; released as 1.0.0-pre14.
+- Pass 4: verified loan, depreciation, inventory and restore figures; terms, discounts, products, credit limits; 1.0.0-pre15.
