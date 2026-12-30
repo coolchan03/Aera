@@ -154,3 +154,123 @@ def apply_late_charges(workspace, terms):
         update_group(store, CHARGES, list, lambda rows, r=record: (rows + [r], None))
         made.append(doc_id)
     return made
+
+
+def _document(workspace, number):
+    wanted = str(number).strip().lower()
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    for doc in (book.to_dict()["documents"] if book else []):
+        if doc["id"].lower() == wanted:
+            return doc, book
+    raise ValueError(f"There is no invoice or bill numbered {str(number)!r}.")
+
+
+def write_off(workspace, number, day, expense_account):
+    """Clear what a customer will never pay: a credit on the invoice, charged to a bad debt expense account."""
+    _can_post(workspace)
+    doc, book = _document(workspace, number)
+    if doc["kind"] != "AR":
+        raise ValueError("Only an invoice can be written off.")
+    balance = book.balance(doc["id"])
+    if balance <= 0:
+        raise ValueError(f"{doc['id']} has nothing left to write off.")
+    account = _account(workspace, expense_account, ("EXPENSE",), "Bad debt account")
+    services.write_off_document(workspace, doc["id"], f"{balance:.2f}", str(day).strip(), account)
+    return doc["id"], balance
+
+
+def copy_document(workspace, number, day):
+    """A new invoice or bill with the same customer or vendor and lines as an existing one, posted."""
+    _can_post(workspace)
+    doc, _book = _document(workspace, number)
+    new_day = date.fromisoformat(str(day).strip())
+    details = doc.get("details") or {}
+    store = CompanyStore(workspace.path)
+    if not details.get("itemized"):
+        made = services.create_document(workspace, doc["kind"], doc["party"], doc["total"], str(new_day))
+        made = made["id"] if isinstance(made, dict) else made
+    else:
+        fields = {"kind": doc["kind"], "party_id": doc["party"], "posted_on": str(new_day),
+                  "lines": [{k: line[k] for k in ("description", "quantity", "unit_price", "account_id", "item_id",
+                                                  "taxable") if k in line} for line in details["lines"]],
+                  "discount": details.get("discount", "0"), "tax_rate": details.get("tax_rate", "0"),
+                  "tax_account": details.get("tax_account", ""), "terms": details.get("terms", ""),
+                  "memo": details.get("memo", "")}
+        if details.get("due_date"):  # keep the same number of days to pay
+            gap = date.fromisoformat(details["due_date"]) - date.fromisoformat(doc["posted_on"])
+            fields["due_date"] = str(new_day + gap)
+        made = itemized_documents.approve_document(store, fields)
+    try:
+        services.post_document(workspace, made)
+    except Exception as error:
+        raise ValueError(f"{made} was created but is not in the ledger yet: {error}") from None
+    return made
+
+
+EVERY = {"week": 0, "month": 1, "quarter": 3, "year": 12}
+
+
+def next_date(day, every, anchor):
+    """The following date in a schedule. anchor keeps a month-end schedule on the month end."""
+    if every == "week":
+        return day + timedelta(days=7)
+    month = day.month - 1 + EVERY[every]
+    year, month = day.year + month // 12, month % 12 + 1
+    last = (date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)).day
+    return date(year, month, min(anchor, last))
+
+
+def enter_again(workspace, what, day):
+    """Enter a memorized transaction dated day: an invoice or bill number, or the description of a journal
+    entry (the latest entry with that description is repeated)."""
+    wanted = str(what).strip()
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    if any(d["id"].lower() == wanted.lower() for d in (book.to_dict()["documents"] if book else [])):
+        return copy_document(workspace, wanted, day)
+    found = [p for p in entry_service.saved_postings(workspace)
+             if p.get("description", "").strip().lower() == wanted.lower()]
+    if not found:
+        raise ValueError(f"There is no invoice, bill or journal entry called {wanted!r}.")
+    last = max(found, key=lambda p: (p["posted_on"], p["command_id"]))
+    types = services.read_accounts(workspace)["types"]
+    if any(types.get(a) in ("RECEIVABLE", "PAYABLE") for a, _v in last["splits"]):
+        raise ValueError(f"{wanted!r} touches receivables or payables. Memorize the invoice or bill number instead.")
+    lines = [(account, Decimal(value), "") for account, value in last["splits"]]
+    entry_service.post_command(workspace, entry_service.new_split_command(workspace, str(day), last["description"],
+                                                                          lines))
+    return last["description"]
+
+
+def pay_bills(workspace, chosen, day, pay_from):
+    """Pay several bills from one account. chosen: [(bill number, amount or "" for all that is open)]."""
+    _can_post(workspace)
+    paid_on = str(date.fromisoformat(str(day).strip()))
+    account = _account(workspace, pay_from, ("BANK", "CASH", "CREDIT"), "Pay from")
+    store = CompanyStore(workspace.path)
+    links = arap_posting.read_links(store)
+    ready = []
+    for number, amount in chosen:
+        doc, book = _document(workspace, number)
+        balance = book.balance(doc["id"])
+        value = Decimal(str(amount).replace(",", "").strip()) if str(amount).strip() else balance
+        if doc["kind"] != "AP":
+            raise ValueError(f"{doc['id']} is not a bill.")
+        if doc["id"] not in links:
+            raise ValueError(f"{doc['id']} is not in the ledger yet. Post it first.")
+        if not 0 < value <= balance:
+            raise ValueError(f"{doc['id']}: pay more than zero and no more than the {balance:.2f} open.")
+        ready.append((doc["id"], value))
+    if len({number for number, _v in ready}) != len(ready):
+        raise ValueError("A bill is listed twice.")
+    for number, value in ready:  # everything was checked first, so a mistake pays nothing
+        payment_id = f"PAY-{uuid.uuid4().hex[:8]}"
+        services.record_payment_as(workspace, number, f"{value:.2f}", paid_on, payment_id)
+        arap_posting.set_deposit_account(store, payment_id, account)
+        services.post_payment(workspace, number, payment_id)
+    return ready
+
+
+def open_bills(workspace):
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    return [(d["id"], book.balance(d["id"])) for d in (book.to_dict()["documents"] if book else [])
+            if d["kind"] == "AP" and book.balance(d["id"]) > 0]

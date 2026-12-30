@@ -337,6 +337,13 @@ def set_deposit_account(store, payment_id, account_id):
     update_group(store, DEPOSIT_TO_GROUP, dict, lambda rows: (dict(rows, **{payment_id: account_id}), None))
 
 
+WRITE_OFF_GROUP = "write_off_accounts"  # credit id -> expense account a written-off amount is charged to
+
+
+def set_write_off_account(store, credit_id, account_id):
+    update_group(store, WRITE_OFF_GROUP, dict, lambda rows: (dict(rows, **{credit_id: account_id}), None))
+
+
 def links_from_state(state):
     """key -> Link for every saved native posting of a document or payment."""
     return {row["key"]: Link(**row) for row in state.get(LINK_GROUP, [])}
@@ -550,9 +557,11 @@ def _credit_reversal_splits(store, doc, accounts, amount, adjustment_id=None):
 
 def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, actor):
     """Post a credit note (reverses part of the invoice or bill) or a refund (reverses part of a payment)."""
+    from aera.company_records import load_state
     store = CompanyStore(path)
     doc = _document(store, doc_id)
-    if kind == "credit" and (doc.get("details") or {}).get("itemized"):
+    bad_debt = (load_state(store).get(WRITE_OFF_GROUP) or {}).get(adjustment_id) if kind == "credit" else None
+    if kind == "credit" and not bad_debt and (doc.get("details") or {}).get("itemized"):
         from aera import inventory_posting
         if inventory_posting.linked_lines(doc):
             raise ArapPostingError(
@@ -563,6 +572,9 @@ def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, a
 
     def make(accounts, company):
         receivable = doc["kind"] == "AR"
+        if bad_debt:
+            return _journal(command_id_for(company, f"credit:{doc_id}/{adjustment_id}"), company, on,
+                            f"Write off {doc_id}", bad_debt, accounts["receivable"], amount)
         if kind == "credit" and (doc.get("details") or {}).get("itemized"):
             splits = _credit_reversal_splits(store, doc, accounts, amount, adjustment_id)
             if splits:

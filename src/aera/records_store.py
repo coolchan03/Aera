@@ -128,7 +128,7 @@ GROUP_CODECS = {
     "inventory": (_identity, _identity),
     "bank_rules": (_identity, _identity),
     **{group: (_identity, _identity) for group in
-       ("list_status", "direct_deposit", "document_accounts", "employee_history", "worksheet_posted", "ai_proposals", "ai_settings", "loan_rates", "accruals", "forecasts", "workpapers", "employees_pay", "check_book", "orders", "mileage", "funds", "job_costs", "group_companies", "close_checklist", "tax_depreciation", "leases", "asset_market_values", "loan_split_rules", "loan_statements", "bank_imports", "entry_tags", "check_layout", "salesreceipt", "financecharge", "finance_charges", "receipt_deposit_accounts",
+       ("list_status", "direct_deposit", "document_accounts", "employee_history", "worksheet_posted", "ai_proposals", "ai_settings", "loan_rates", "accruals", "forecasts", "workpapers", "employees_pay", "check_book", "orders", "mileage", "funds", "job_costs", "group_companies", "close_checklist", "tax_depreciation", "leases", "asset_market_values", "loan_split_rules", "loan_statements", "bank_imports", "entry_tags", "check_layout", "salesreceipt", "financecharge", "finance_charges", "receipt_deposit_accounts", "write_off_accounts", "copydoc", "writeoff", "memorized", "paybills",
         "employer_rates", "opening_payroll", "delaware_withholding", "backup_withholding", "payoff_quotes",
         "period_lock", "exchange", "loan_approvals")},
     "attachments": (_identity, _identity),

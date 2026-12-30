@@ -711,7 +711,7 @@ def set_entry_tags(workspace, command_id, **tags):
     return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
 
 
-BOOK_REPORTS = ("printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
+BOOK_REPORTS = ("sales_by_item", "purchases_by_item", "printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
                 "profit_and_loss_vs_last_year", "balance_sheet_vs_last_year", "cash_basis_profit_and_loss")
 
 
@@ -747,6 +747,8 @@ def book_report(workspace, kind, start, end):
         rows, amounts = book_reports.aging(book, kind[:2].upper(), end, names)
     elif kind in ("open_invoices", "open_bills"):
         rows, amounts = book_reports.open_documents(book, "AR" if kind == "open_invoices" else "AP", end, names)
+    elif kind in ("sales_by_item", "purchases_by_item"):
+        rows, amounts = book_reports.by_item(book, "AR" if kind == "sales_by_item" else "AP", start, end)
     elif kind == "customer_statements":
         rows, amounts = book_reports.statements(book, start, end, names, links)
     elif kind == "journal":
@@ -1036,7 +1038,12 @@ def refund_document(workspace, doc_id, payment_id, amount, posted_on):
     return _adjust(workspace, "refund", doc_id, amount, posted_on, payment_id)
 
 
-def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
+def write_off_document(workspace, doc_id, amount, posted_on, expense_account):
+    """A credit on an invoice charged to an expense (bad debt) instead of taken out of sales."""
+    return _adjust(workspace, "credit", doc_id, amount, posted_on, "", expense_account=expense_account)
+
+
+def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id, expense_account=None):
     from aera import arap_posting, party_book
     from aera.company_records import load_state, update_group
     _post_refusal_guard(workspace)
@@ -1052,6 +1059,8 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
     book_type, saved = type(book), book.to_dict()
     identity = party_book.record_adjustment(_records_store(workspace), kind, doc_id, amount, posted_on,
                                             payment_id)
+    if expense_account:
+        arap_posting.set_write_off_account(store, identity, expense_account)
     try:
         arap_posting.post_adjustment(workspace.service, workspace.path, doc_id, identity, kind,
                                      str(amount).strip(), str(posted_on).strip(), actor=POST_ACTOR)

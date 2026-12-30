@@ -1671,6 +1671,26 @@ def _charge(sheet, data, values):
     return Result(message=sheet.charge(data))
 
 
+def _copy_document(sheet, data, values):
+    message = sheet.make(data)
+    return Result(tables={"copy": []}, message=message)
+
+
+def _write_off(sheet, data, values):
+    message = sheet.write(data)
+    return Result(tables={"writeoff": []}, message=message)
+
+
+def _enter_due(sheet, data, values):
+    message = sheet.enter_due(data)
+    return Result(tables={"memorized": data["memorized"]}, message=message)
+
+
+def _pay_bills(sheet, data, values):
+    message = sheet.pay(data)
+    return Result(tables={"payment": [], "bills": []}, message=message)
+
+
 def _extra(name, label, permission, run, fields=(), engine=False):
     return (_action(name, label, permission, engine, tables=True), list(fields), run)
 
@@ -1685,6 +1705,14 @@ SCREENS = {screen.key: screen for screen in (
         "record", "Record sales receipt", "post", _record_receipt, [], True)]),
     SheetScreen("financecharge", wl.FinanceChargeSheet, extra=[_extra(
         "charge", "Charge late customers", "post", _charge, [], True)]),
+    SheetScreen("copydoc", wl.CopyDocumentSheet, extra=[_extra(
+        "make", "Make the copy", "post", _copy_document, [], True)]),
+    SheetScreen("memorized", wl.MemorizedSheet, extra=[_extra(
+        "enter", "Enter what is due", "post", _enter_due, [], True)]),
+    SheetScreen("paybills", wl.PayBillsSheet, extra=[_extra(
+        "pay", "Pay these bills", "post", _pay_bills, [], True)]),
+    SheetScreen("writeoff", wl.WriteOffSheet, extra=[_extra(
+        "write", "Write off", "post", _write_off, [], True)]),
     SheetScreen("funds", wl.FundsSheet),
     SheetScreen("jobs", wl.JobCostsSheet),
     GroupScreen("group", wl.GroupCompaniesSheet), SheetScreen("close", wl.CloseChecklistSheet),

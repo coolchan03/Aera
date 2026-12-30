@@ -393,7 +393,7 @@ class SalesReceiptPage(WorksheetPage):
         except (ValueError, PermissionError, RuntimeError) as error:
             self.notice.setText(str(error))
             return
-        self.window.refresh_receivables()
+        self.window.refresh_receivables()  # reloads the saved rows, which the action has updated
         self.notice.setText(message)
 
 
@@ -404,5 +404,33 @@ class FinanceChargePage(SalesReceiptPage):
     button, action, question = "Charge late customers...", "charge", "Add finance charge invoices and post them?"
 
 
-PAGES = {"salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+class CopyDocumentPage(SalesReceiptPage):
+    logic = wl.CopyDocumentSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Make the copy...", "make", "Create this copy and post it?"
+
+
+class MemorizedPage(SalesReceiptPage):
+    logic = wl.MemorizedSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Enter what is due...", "enter_due", "Create and post everything that is due?"
+
+
+class PayBillsPage(SalesReceiptPage):
+    logic = wl.PayBillsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Pay these bills...", "pay", "Record and post these payments?"
+
+
+class WriteOffPage(SalesReceiptPage):
+    logic = wl.WriteOffSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Write off...", "write", "Write this off and post it?"
+
+
+PAGES = {"copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}

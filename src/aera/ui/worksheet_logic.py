@@ -909,3 +909,112 @@ class FinanceChargeSheet(Sheet):
             return "No invoice is late enough to charge. Nothing was posted."
         return f"Charged and posted: {', '.join(made)}."
 
+
+def _only_row(data, table, title):
+    rows = [r for r in data.get(table, []) if any(str(v).strip() for v in r)]
+    if len(rows) != 1:
+        raise ValueError(f"Fill in exactly one row under {title}.")
+    return rows[0]
+
+
+class CopyDocumentSheet(Sheet):
+    group, title = "copydoc", "Copy an invoice or bill"
+    hint = ("Makes a new invoice or bill with the same customer or vendor and lines, dated as you say, and posts "
+            "it. Give the number of the one to copy, such as INV-0001.")
+    tables = (("copy", "Copy", ("Number to copy", "New date")),)
+    result_headers = ("New number",)
+
+    def compute(self, data):
+        return []
+
+    def make(self, data):
+        from aera.ui import sales
+        made = sales.copy_document(self.workspace, *_only_row(data, "copy", "Copy"))
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
+        return f"Created and posted {made}."
+
+
+class WriteOffSheet(Sheet):
+    group, title = "writeoff", "Write off a bad debt"
+    hint = ("Clears what a customer will never pay on one invoice and charges it to an expense account you keep "
+            "for bad debts. Sales stay as they were.")
+    tables = (("writeoff", "Write-off", ("Invoice number", "Date", "Bad debt expense account")),)
+    result_headers = ("Invoice",)
+
+    def compute(self, data):
+        return []
+
+    def write(self, data):
+        from aera.ui import sales
+        number, amount = sales.write_off(self.workspace, *_only_row(data, "writeoff", "Write-off"))
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
+        return f"Wrote off {amount:.2f} on {number}."
+
+
+class MemorizedSheet(Sheet):
+    group, title = "memorized", "Memorized transactions"
+    hint = ("Things you enter on a schedule. What to repeat is an invoice number, a bill number, or the "
+            "description of a journal entry. Every is week, month, quarter or year. Enter what is due creates "
+            "and posts each one up to today and moves its next date on.")
+    tables = (("memorized", "Memorized", ("Name", "What to repeat", "Every", "Next date", "Day of month")),)
+    result_headers = ("Name", "Next date", "Due now")
+
+    def compute(self, data):
+        from datetime import date
+        from aera.ui import sales
+        out = []
+        for row in data.get("memorized", []):
+            name, what, every, due = (str(v).strip() for v in (list(row) + [""] * 4)[:4])
+            if not what or every.lower() not in sales.EVERY:
+                raise ValueError(f"{name or what}: say what to repeat, and week, month, quarter or year.")
+            out.append((name, due, "yes" if date.fromisoformat(due) <= date.today() else "no"))
+        return out
+
+    def enter_due(self, data, today=None):
+        from datetime import date
+        from aera.ui import sales
+        sales._can_post(self.workspace)
+        self.compute(data)
+        today = today or date.today()
+        rows = [(list(r) + [""] * 5)[:5] for r in data.get("memorized", [])]
+        made = []
+        for row in rows:
+            every, due = str(row[2]).strip().lower(), date.fromisoformat(str(row[3]).strip())
+            anchor = int(str(row[4]).strip() or due.day)
+            for _ in range(60):  # a date typed years back cannot run away
+                if due > today:
+                    break
+                made.append(sales.enter_again(self.workspace, row[1], due))
+                due = sales.next_date(due, every, anchor)
+                row[3], row[4] = due.isoformat(), str(anchor)
+                update_group(CompanyStore(self.workspace.path), self.group, dict,  # saved after each, never twice
+                             lambda _c: ({"memorized": rows}, None))
+        data["memorized"] = rows
+        return f"Entered {len(made)}: {', '.join(made)}." if made else "Nothing is due yet."
+
+
+class PayBillsSheet(Sheet):
+    group, title = "paybills", "Pay bills"
+    hint = ("Load open bills, remove the ones you are not paying, and change an amount to pay part of a bill. "
+            "Then fill in the date and the account you pay from, and Pay these bills.")
+    load_label = "Load open bills"
+    tables = (("payment", "Payment", ("Date", "Pay from account")),
+              ("bills", "Bill to pay", ("Bill number", "Amount")))
+    result_headers = ("Bill", "Amount")
+
+    def compute(self, data):
+        return [(r[0], r[1] or "all that is open") for r in data.get("bills", []) if str(r[0]).strip()]
+
+    def from_books(self, data, answer=""):
+        from aera.ui import sales
+        return {"bills": [[number, f"{balance:.2f}"] for number, balance in sales.open_bills(self.workspace)]}
+
+    def pay(self, data):
+        from aera.ui import sales
+        chosen = [(str(r[0]).strip(), (list(r) + [""])[1]) for r in data.get("bills", []) if str(r[0]).strip()]
+        if not chosen:
+            raise ValueError("List at least one bill to pay.")
+        paid = sales.pay_bills(self.workspace, chosen, *_only_row(data, "payment", "Payment"))
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
+        total = sum(value for _n, value in paid)
+        return f"Paid {len(paid)} bill(s), {total:.2f} in all."
