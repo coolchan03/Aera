@@ -972,3 +972,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 8: audited bank reconciliation; added its report; 1.0.0-pre19.
 - Pass 9: sent bad input to every web address (all refused, no crashes); plain messages; 1.0.0-pre20.
 - Pass 10: permission check of every web address and screen; period close restricted; 1.0.0-pre21.
+- Pass 11: reports tied out against each other; every export tried; 1.0.0-pre22.
