@@ -38,6 +38,8 @@ REPORTS = (
     ("customer_statement", "Statement for One Customer"),
     ("printed_invoice", "Printed Invoice or Bill"),
     ("packing_slip", "Packing Slip"),
+    ("printed_order", "Printed Estimate or Purchase Order"),
+    ("inventory_valuation", "Inventory Valuation"),
     ("reconciliation_report", "Bank Reconciliation"),
     ("journal", "Journal"),
     ("unemployment", "State Unemployment by Quarter"),

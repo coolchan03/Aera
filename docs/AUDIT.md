@@ -60,16 +60,19 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   tax on estimates (rate and tax account on the order).
 
 - 2026-12-30 pass 19: budgets now take account names; comparison limited to income/expense (and budgeted)
-  accounts in the budget's years. Still open: income budgets are entered as negative (debit positive).
+  accounts in the budget's years.
 
-- 2026-12-30 pass 20: voided entries now leave job costs, funds and by-tag reports. Gap: Job costing shows
-  costs only, not the income and profit per job that QuickBooks shows.
+- 2026-12-30 pass 20: voided entries now leave job costs, funds and by-tag reports.
+
+- 2026-12-30 pass 21: added pay sales tax, make deposits, printed estimates and purchase orders, inventory
+  valuation; income budgets are positive; desktop takes a due scheduled backup on open. The earlier "scheduled
+  backups" and "job profit" gaps were already covered except for running the backup (now done).
 
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
 - Configurable register columns.
-- Scheduled rotating backups (rotation exists in code; nothing runs it on a schedule).
+- Scheduled backups run only when the desktop app opens the company (no background scheduler).
 - Encryption by default for company files; passwords are optional.
 - Plaid feeds. Positive pay is a generic list, not any bank's layout.
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).

@@ -980,3 +980,5 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 18: inventory flows checked; sales tax on estimates; 1.0.0-pre27.
 - Pass 19: budget account names and comparison scope; 1.0.0-pre28.
 - Pass 20: reversals carry the original entry's tags; 1.0.0-pre29.
+- Pass 21: pay sales tax, make deposits, printed orders, inventory valuation, income budgets, scheduled
+  backup on open; 1.0.0-pre30.

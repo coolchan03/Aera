@@ -651,6 +651,72 @@ def _document_choices(workspace):
             for d in (book.to_dict()["documents"] if book else [])]
 
 
+ORDER_CHOICE = "order:"
+
+
+def _saved_orders(workspace):
+    from aera.company_records import load_state
+    return load_state(CompanyStore(workspace.path)).get("orders") or {}
+
+
+def printed_order(workspace, choice):
+    """One saved estimate or purchase order, from the report account picker."""
+    from decimal import InvalidOperation
+    from aera import book_reports
+    from aera.ui import report_view, sales
+    number = str(choice or "").removeprefix(ORDER_CHOICE)
+    saved = _saved_orders(workspace)
+    order = next((r for r in saved.get("orders", []) if str(r[0]).strip() == number), None)
+    if not str(choice or "").startswith(ORDER_CHOICE) or order is None:
+        return report_view.ReportResult("printed_order", "Printed estimate or purchase order", (), "unavailable",
+                                        "Choose an estimate or purchase order from the account list. Save it first.")
+    wanted = "customer" if order[1] == "estimate" else "vendor"
+    contact = next((p for p in list_parties(workspace) if p["kind"] == wanted
+                    and p["name"].lower() == str(order[2]).strip().lower()), {})
+    business, letterhead = sales.business_info(workspace)
+    lines = [r for r in saved.get("lines", []) if str(r[0]).strip() == number]
+    try:
+        rows, amounts = book_reports.printed_order(order, lines, letterhead, contact)
+    except (InvalidOperation, ValueError):
+        return report_view.ReportResult("printed_order", "Printed estimate or purchase order", (), "unavailable",
+                                        f"{number} has a quantity, price or total that is not a number.")
+    demo = " [DEMO]" if workspace.demo else ""
+    return report_view.ReportResult("printed_order", f"{business}: {rows[3][0]}{demo}", tuple(map(tuple, rows)),
+                                    amount_columns=amounts, logo=logo_bytes(workspace))
+
+
+def inventory_valuation(workspace, end):
+    """What is on hand at the end date and what it cost, by the company's costing method."""
+    from datetime import date
+    from decimal import Decimal
+    from aera import inventory, inventory_posting
+    from aera.ui import report_view
+    title = f"Inventory Valuation as of {end}" + (" [DEMO]" if workspace.demo else "")
+    store = CompanyStore(workspace.path)
+
+    def nothing(state, reason):
+        return report_view.ReportResult("inventory_valuation", title, (), state, reason)
+
+    try:
+        items, movements = inventory_posting.active_records(store)
+        if not items:
+            return nothing("no data", "No inventory items are saved.")
+        flow = inventory.cost_flow(items, movements, inventory_posting.read_method(store),
+                                   end=date.fromisoformat(end))
+    except ValueError as error:
+        return nothing("unavailable", str(error))
+    rows = [("Item", "Name", "Unit", "On hand", "Average cost", "Value")]
+    total = Decimal("0")
+    for item in flow.items:
+        shown = item.as_dict()["ending"]
+        quantity, value = Decimal(shown["quantity"]), Decimal(shown["value"].replace(",", ""))
+        total += value
+        rows.append((item.item_id, item.name, item.unit, shown["quantity"],
+                     f"{value / quantity:.2f}" if quantity else "", f"{value:.2f}"))
+    rows.append(("Total", "", "", "", "", f"{total:.2f}"))
+    return report_view.ReportResult("inventory_valuation", title, tuple(rows))
+
+
 def printed_invoice(workspace, choice):
     """One invoice or bill to print, from the report account picker."""
     from decimal import Decimal
@@ -772,7 +838,9 @@ def report_accounts(workspace):
     customers = sorted((p["name"], p["id"]) for p in list_parties(workspace) if p["kind"] == "customer")
     return ([(a, names.get(a) or a) for a in accounts]
             + [(f"{CUSTOMER_CHOICE}{identity}", f"Customer: {name}") for name, identity in customers]
-            + _document_choices(workspace))
+            + _document_choices(workspace)
+            + [(f"{ORDER_CHOICE}{row[0]}", f"{str(row[1]).capitalize()} {row[0]} ({row[2]})")
+               for row in _saved_orders(workspace).get("orders", []) if row and str(row[0]).strip()])
 
 
 def tagged_postings(workspace):
@@ -852,7 +920,7 @@ def set_entry_tags(workspace, command_id, **tags):
     return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
 
 
-BOOK_REPORTS = ("reconciliation_report", "packing_slip", "sales_by_item", "purchases_by_item", "printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
+BOOK_REPORTS = ("printed_order", "inventory_valuation", "reconciliation_report", "packing_slip", "sales_by_item", "purchases_by_item", "printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
                 "profit_and_loss_vs_last_year", "balance_sheet_vs_last_year", "cash_basis_profit_and_loss")
 
 
@@ -955,6 +1023,10 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return packing_slip(workspace, account)
     if kind == "printed_invoice":
         return printed_invoice(workspace, account)
+    if kind == "printed_order":
+        return printed_order(workspace, account)
+    if kind == "inventory_valuation":
+        return inventory_valuation(workspace, end)
     if kind == "customer_statement":
         result = customer_statement(workspace, start, end, account)
         return dataclasses.replace(result, logo=logo_bytes(workspace))
@@ -1707,6 +1779,16 @@ def period_actuals(workspace):
     return totals
 
 
+def _income_as_positive(row):
+    """Income is a credit in the books; a budget compares it as money earned, however the budget was typed."""
+    from dataclasses import replace
+    from decimal import ROUND_HALF_UP, Decimal
+    budget, actual = abs(row.budget), -row.actual
+    variance = actual - budget
+    percent = None if not budget else (variance * 100 / budget).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return replace(row, budget=budget, actual=actual, variance=variance, percent=percent)
+
+
 def budget_variance(workspace, name, version=None):
     """(BudgetVersion, variance rows) for a saved budget; the latest version unless one is named. Actuals are
     income and expense (and any other budgeted account) in the budget's years; rows carry account names."""
@@ -1726,7 +1808,10 @@ def budget_variance(workspace, name, version=None):
         labels.update({a: f"{a} (not an account)" for a in planned if a not in labels and a not in used})
     else:
         labels = {}
-    rows = [replace(r, account=labels.get(r.account, r.account)) for r in variance_report(budget, actuals)]
+    rows = variance_report(budget, actuals)
+    if workspace is not None:
+        rows = [_income_as_positive(r) if types.get(r.account) == "INCOME" else r for r in rows]
+    rows = [replace(r, account=labels.get(r.account, r.account)) for r in rows]
     return budget, sorted(rows, key=lambda r: (r.account.lower(), r.period))
 
 

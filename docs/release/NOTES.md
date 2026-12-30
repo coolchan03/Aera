@@ -1,4 +1,4 @@
-Aera 1.0.0-pre29 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre30 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,10 @@ Aera 1.0.0-pre29 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre28**
-- Fixed: voiding an entry that had a job, project, class or fund set on it now removes it from that job or fund.
-  The reversal used to count as unassigned, so the voided cost stayed. Entries voided earlier are corrected too.
+**New since 1.0.0-pre29**
+- Pay sales tax: record what you paid the agency out of the sales tax account.
+- Make deposits: receive money into a holding account, then deposit several items as one bank entry.
+- Printed estimates and purchase orders (under Reports).
+- Inventory Valuation report.
+- Budgets: type income budgets as positive amounts.
+- Desktop: a scheduled backup now runs when you open the company and it is due.
