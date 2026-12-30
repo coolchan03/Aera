@@ -37,7 +37,7 @@ class AttachmentsPage(QWidget):
                                ("Statement pages...", self.open_statement_pages),
                                ("Read receipt...", self.read_receipt_requested)):
             button = QPushButton(label)
-            button.clicked.connect(handler)
+            button.clicked.connect(lambda _checked=False, h=handler: h())
             buttons.addWidget(button)
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)

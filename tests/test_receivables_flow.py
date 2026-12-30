@@ -79,5 +79,5 @@ class ReceivablesFlowTests(unittest.TestCase):
         types, names, _cash = services.company_types(self.ws)
         payable = next(i for i, n in names.items() if n == "Accounts payable")
         ledger = services.run_report(self.ws, "general_ledger", "2026-05-01", "2026-05-01", account=payable)
-        entry = next(iter(services.report_entries(self.ws, ledger.rows).values()))
+        entry = next(iter(services.report_entries(self.ws, ledger.ids).values()))
         self.assertIn(["Accounts payable", "-75.00"], entry["lines"])

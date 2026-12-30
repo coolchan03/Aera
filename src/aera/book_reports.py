@@ -188,3 +188,39 @@ def cash_basis_profit_and_loss(postings, book, links, types, start, end, names):
         rows.append(["Total income" if kind == "INCOME" else "Total expenses", "", _money(subtotal)])
     rows.append(["Net income", "", _money(net)])
     return rows, missing
+
+
+def printed_document(document, payments_total, credits_total, business, contact):
+    """One invoice (or bill) laid out to print or send: who, what was sold, and what is still owed."""
+    details = document.get("details") or {}
+    word = "Invoice" if document["kind"] == "AR" else "Bill"
+    number = details.get("document_number") or document["id"]
+    rows = [["Description", "Quantity", "Unit price", "Amount"]]
+
+    def note(text, amount=""):
+        rows.append([text, "", "", amount])
+
+    note(f"From: {business}" if document["kind"] == "AR" else f"To: {business}")
+    who = [contact.get("name", ""), contact.get("address", ""), contact.get("email", ""), contact.get("phone", "")]
+    note(("Bill to: " if document["kind"] == "AR" else "From: ") + ", ".join(v for v in who if v))
+    note(f"{word} {number}, dated {document['posted_on']}"
+         + (f", due {details['due_date']}" if details.get("due_date") else "")
+         + (f", terms {details['terms']}" if details.get("terms") else ""))
+    total = Decimal(document["total"])
+    if details.get("lines"):
+        for line in details["lines"]:
+            rows.append([line["description"], str(line["quantity"]), _money(line["unit_price"]),
+                         _money(Decimal(str(line["quantity"])) * Decimal(str(line["unit_price"])))])
+        if Decimal(details.get("discount") or "0"):
+            note("Discount", _money(-Decimal(details["discount"])))
+        note("Subtotal", _money(Decimal(details["subtotal"]) - Decimal(details.get("discount") or "0")))
+        note(f"Tax ({details.get('tax_rate', '0')}%)", _money(details.get("tax") or "0"))
+    note("Total", _money(total))
+    if credits_total:
+        note("Credits", _money(-credits_total))
+    if payments_total:
+        note("Payments received" if document["kind"] == "AR" else "Payments made", _money(-payments_total))
+    note("Balance due", _money(total - credits_total - payments_total))
+    if details.get("memo"):
+        note(details["memo"])
+    return rows, 3

@@ -597,6 +597,39 @@ def import_chart(workspace, rows, *, command_id=None):
 
 
 CUSTOMER_CHOICE = "cust:"  # marks a customer in the report account picker
+DOCUMENT_CHOICE = "doc:"  # marks an invoice or bill there
+
+
+def _document_choices(workspace):
+    from aera.company_records import load_state
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    names = {p["id"]: p["name"] for p in list_parties(workspace)}
+    return [(f"{DOCUMENT_CHOICE}{d['id']}",
+             f"{'Invoice' if d['kind'] == 'AR' else 'Bill'} {d['id']} ({names.get(d['party'], d['party'])})")
+            for d in (book.to_dict()["documents"] if book else [])]
+
+
+def printed_invoice(workspace, choice):
+    """One invoice or bill to print, from the report account picker."""
+    from decimal import Decimal
+    from aera import book_reports
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    identity = str(choice or "").removeprefix(DOCUMENT_CHOICE)
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    document = next((d for d in (book.to_dict()["documents"] if book else []) if d["id"] == identity), None)
+    if not str(choice or "").startswith(DOCUMENT_CHOICE) or document is None:
+        return report_view.ReportResult("printed_invoice", "Printed invoice", (), "unavailable",
+                                        "Choose an invoice or bill from the account list.")
+    contact = next((p for p in list_parties(workspace) if p["id"] == document["party"]), {})
+    paid = (sum((Decimal(p[1]) for p in document["payments"]), Decimal("0"))
+            - sum((Decimal(r[2]) for r in document["refunds"]), Decimal("0")))
+    credits = sum((Decimal(a) for _i, a in document["credits"]), Decimal("0"))
+    business = CompanyStore(workspace.path).read().metadata.get("name") or workspace.path.stem
+    rows, amounts = book_reports.printed_document(document, paid, credits, business, contact)
+    demo = " [DEMO]" if workspace.demo else ""
+    return report_view.ReportResult("printed_invoice", f"{business}: {rows[3][0].split(',')[0]}{demo}",
+                                    tuple(map(tuple, rows)), amount_columns=amounts)
 
 
 def report_accounts(workspace):
@@ -608,7 +641,8 @@ def report_accounts(workspace):
     accounts = sorted({account for p in read_postings(CompanyStore(workspace.path)) for account, _ in p["splits"]})
     customers = sorted((p["name"], p["id"]) for p in list_parties(workspace) if p["kind"] == "customer")
     return ([(a, names.get(a) or a) for a in accounts]
-            + [(f"{CUSTOMER_CHOICE}{identity}", f"Customer: {name}") for name, identity in customers])
+            + [(f"{CUSTOMER_CHOICE}{identity}", f"Customer: {name}") for name, identity in customers]
+            + _document_choices(workspace))
 
 
 def tagged_postings(workspace):
@@ -677,7 +711,7 @@ def set_entry_tags(workspace, command_id, **tags):
     return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
 
 
-BOOK_REPORTS = ("customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
+BOOK_REPORTS = ("printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
                 "profit_and_loss_vs_last_year", "balance_sheet_vs_last_year", "cash_basis_profit_and_loss")
 
 
@@ -763,6 +797,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
+    if kind == "printed_invoice":
+        return printed_invoice(workspace, account)
     if kind == "customer_statement":
         return customer_statement(workspace, start, end, account)
     if kind in BOOK_REPORTS:
@@ -1292,9 +1328,9 @@ def sales_tax_report(workspace, start, end):
 
 
 def report_entries(workspace, rows):
-    """command id -> date, description and named lines, for the entries a general ledger lists."""
+    """command id -> date, description and named lines, for the given entry ids (ReportResult.ids)."""
     from aera.postings import read_postings
-    wanted = {row[1] for row in rows[1:]}
+    wanted = set(rows)
     _types, names, _cash = company_types(workspace)
     return {p["command_id"]: {"posted_on": p["posted_on"], "description": p.get("description", ""),
                               "lines": [[names.get(a, a), v] for a, v in p["splits"]]}

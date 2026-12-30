@@ -57,8 +57,9 @@ class ReportFigureTests(unittest.TestCase):
     def test_demo_trial_balance_lists_each_account(self):
         result = self.run_demo("trial_balance")
         rows = [list(r) for r in result.rows]
-        self.assertIn(["DEMO bank (synthetic)", "165.25"], rows)
-        self.assertIn(["DEMO income (synthetic)", "-165.25"], rows)
+        self.assertIn(["DEMO bank (synthetic)", "165.25", ""], rows)
+        self.assertIn(["DEMO income (synthetic)", "", "165.25"], rows)
+        self.assertEqual(rows[-1], ["Total", "165.25", "165.25"])
 
     def test_demo_balance_sheet_ties_assets_to_liabilities_and_equity(self):
         result = self.run_demo("balance_sheet")
@@ -68,7 +69,7 @@ class ReportFigureTests(unittest.TestCase):
 
     def test_demo_general_ledger_runs_for_the_chosen_account(self):
         result = self.run_demo("general_ledger", account=DemoEngine.BANK)
-        self.assertEqual(list(result.rows[-1]), ["", "Closing balance", "", "165.25"])
+        self.assertEqual(list(result.rows[-1]), ["", "Closing balance", "", "", "165.25"])
         self.assertEqual(len(result.rows), 2 + 2 + 1)  # header, opening, two postings, closing
 
     def test_general_ledger_without_account_says_to_choose_one(self):
@@ -94,7 +95,7 @@ class ReportFigureTests(unittest.TestCase):
         result = services.run_report(self.real, "trial_balance", *FULL)
         self.assertEqual(result.state, "ok")
         self.assertNotIn("[DEMO]", result.title)
-        self.assertEqual(len(result.rows), 3)  # header and the two synthetic accounts
+        self.assertEqual(len(result.rows), 4)  # header, the two synthetic accounts and the total
 
     def test_empty_company_says_no_data_and_shows_no_figures(self):
         path = Path(self.folder.name) / "Synthetic Empty.aera"
@@ -207,7 +208,7 @@ class ComparisonColumnScreenTests(unittest.TestCase):
         self.assertFalse(self.page.columns.isEnabled())
         self.page.account.setCurrentIndex(1)
         self.page.run()
-        self.assertEqual(self.headers(), ["Date", "Transaction", "Amount", "Balance"])
+        self.assertEqual(self.headers(), ["Date", "Description", "Other account", "Amount", "Balance"])
 
 
 class CalculatedRowScreenTests(ComparisonColumnScreenTests):

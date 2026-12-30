@@ -114,7 +114,7 @@ class ReportsPage(QWidget):
 
     def _sync_controls(self):
         ledger = self.kind.currentData() == "general_ledger"
-        self.account.setEnabled(ledger or self.kind.currentData() == "customer_statement")
+        self.account.setEnabled(ledger or self.kind.currentData() in ("customer_statement", "printed_invoice"))
         self.columns.setEnabled(not ledger and self.kind.currentData() not in ("by_customer", "by_vendor", "unemployment",
                                                                        "federal_deposits", "tip_credit", "form_figures", *services.BOOK_REPORTS, "state_programs",
                                                                        "state_wage_detail", "sales_tax_figures", "backup_withholding", "bank_duplicates")
@@ -281,12 +281,13 @@ class ReportsPage(QWidget):
 
     def entry_text(self, row):
         """Every line of the entry on one general-ledger row, or "" for a balance row."""
-        item = self.table.item(row, 1)
-        if item is None:
+        ids = self._result.ids
+        identity = ids[row + 1] if 0 <= row + 1 < len(ids) else ""
+        if not identity:
             return ""
         _types, names, _cash = services.company_types(self.window.workspace)
         for posting in entry_service.saved_postings(self.window.workspace):
-            if posting["command_id"] == item.text():
+            if posting["command_id"] == identity:
                 lines = [f"{posting['posted_on']}  {posting.get('description', '')}"]
                 lines += [f"{names.get(account, account)}: {value}" for account, value in posting["splits"]]
                 return "\n".join(lines)

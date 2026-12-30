@@ -1,2 +1,2 @@
 """Aera command boundary; GnuCash is the authoritative accounting engine."""
-__version__ = "1.0.0-pre11"
+__version__ = "1.0.0-pre12"

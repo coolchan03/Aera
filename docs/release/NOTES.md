@@ -1,4 +1,4 @@
-Aera 1.0.0-pre11 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre12 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,9 +13,8 @@ Aera 1.0.0-pre11 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre10**
-- Sales receipts for sales paid on the spot, and late-payment finance charges.
-- Reports: a statement for one customer, customer statements, receivable and payable aging, open invoices, unpaid
-  bills, journal, profit and loss and balance sheet against the year before, cash-basis profit and loss.
-- Total income, total expenses, total liabilities and total equity lines.
-- Mileage accepts two half-year rates; 1099 threshold by year.
+**New since 1.0.0-pre11**
+- Printed invoice or bill (in Reports), ready to save as PDF.
+- Fixed: sales receipts did not charge sales tax. Check any receipt recorded in pre11 with a tax rate.
+- Fixed: general ledger shows descriptions; trial balance has debit and credit columns; accounts sorted.
+- Fixed: four desktop buttons that failed when clicked; duplicate customer names; unclear messages.
