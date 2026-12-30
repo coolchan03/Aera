@@ -36,6 +36,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 10: tried every web address and screen action as an ordinary user. Closing a period and entering
   opening balances now need a manager.
 
+- 2026-12-30 pass 11: reports agree with each other on a mixed set of books; every report exported to CSV,
+  spreadsheet and PDF. Fixed statement and invoice spreadsheet export and formula text in exports.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
 1. Company logo on printed documents.
 2. Price levels, sales reps, separate ship-to addresses.

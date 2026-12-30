@@ -2,6 +2,7 @@
 import csv
 import html
 import io
+import re
 from decimal import Decimal
 
 
@@ -15,9 +16,15 @@ def profit_and_loss_rows(report):
     return rows
 
 
+def _runs_as_formula(value):
+    """Text a spreadsheet would execute, such as a customer named "=HYPERLINK(...)". Numbers are left alone."""
+    return isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r") and not _is_amount(value)
+
+
 def to_csv(rows):
     buffer = io.StringIO()
-    csv.writer(buffer, lineterminator="\n").writerows(rows)
+    csv.writer(buffer, lineterminator="\n").writerows(
+        [["'" + v if _runs_as_formula(v) else v for v in row] for row in rows])
     return buffer.getvalue()
 
 
@@ -53,7 +60,7 @@ def to_xlsx(rows, title, *, amount_columns=1):
         raise ExportDependencyError("openpyxl is required for XLSX export") from error
     workbook = openpyxl.Workbook()
     sheet = workbook.active
-    sheet.title = title[:31]
+    sheet.title = re.sub(r"[\\/*?:\[\]]", " ", title)[:31].strip() or "Report"  # characters Excel refuses
     for index, row in enumerate(rows):
         values = []
         for column, value in enumerate(row):
@@ -62,6 +69,9 @@ def to_xlsx(rows, title, *, amount_columns=1):
             else:
                 values.append(value if value != "" else None)
         sheet.append(values)
+        for cell in sheet[sheet.max_row]:
+            if isinstance(cell.value, str) and cell.value.startswith("="):
+                cell.data_type = "s"  # shown as typed, never calculated
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
