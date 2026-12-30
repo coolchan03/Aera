@@ -581,6 +581,13 @@ def reverse_bank_signs(workspace):
     return bank_review.reverse_signs(_records_store(workspace))
 
 
+def import_parties(workspace, text):
+    """Customers and vendors from CSV or QuickBooks IIF text. Returns (added, already there)."""
+    _permit(workspace, "records")
+    from aera import list_import
+    return list_import.import_parties(_records_store(workspace), text)
+
+
 def import_chart(workspace, rows, *, command_id=None):
     """Import validated chart rows as new native accounts. Refused (nothing written) when no company is
     open, for the demo company, or when no native engine is configured."""

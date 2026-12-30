@@ -583,7 +583,7 @@ async function show(panel){
    const d=(await api('GET','/api/parties?path='+p)).filter(x=>state.showInactiveParties||!x.inactive);
    let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.name)+(x.inactive?' (inactive)':'')+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.email||'')+'</td><td><button onclick="editParty('+hq(x.id)+','+hq(x.kind)+','+hq(x.name)+','+hq(x.email||'')+')">Edit</button> <button onclick="partyHistory('+hq(x.id)+')">History</button> <button onclick="mergeParty('+hq(x.id)+')">Merge</button> <button onclick="toggleParty('+hq(x.id)+','+x.inactive+')">'+(x.inactive?'Make active':'Make inactive')+'</button></td></tr>';}
    main.innerHTML='<div class="panel"><h2>Customers and vendors</h2><p><label><input type="checkbox" '+(state.showInactiveParties?'checked ':'')+'onchange="state.showInactiveParties=this.checked;show(&quot;parties&quot;)"> Show inactive</label></p><table><tr><th>Id</th><th>Name</th><th>Kind</th><th>Email</th><th></th></tr>'+rows+'</table></div>'+
-    '<div class="panel"><h2>Add or edit party</h2><div class="row"><div><label>Party id (edit only)</label><input id="p-id"></div><div><label>Kind</label><select id="p-kind"><option value="customer">customer</option><option value="vendor">vendor</option></select></div><div><label>Name</label><input id="p-name"></div><div><label>Email</label><input id="p-email"></div></div><p><button class="primary" onclick="saveParty()">Save party</button></p><p id="pmsg" class="error"></p></div>'+'<div class="panel"><h2>Party history</h2><div id="p-hist" class="data"></div></div>';
+    '<div class="panel"><h2>Add or edit party</h2><div class="row"><div><label>Party id (edit only)</label><input id="p-id"></div><div><label>Kind</label><select id="p-kind"><option value="customer">customer</option><option value="vendor">vendor</option></select></div><div><label>Name</label><input id="p-name"></div><div><label>Email</label><input id="p-email"></div></div><p><button class="primary" onclick="saveParty()">Save party</button></p><p id="pmsg" class="error"></p></div>'+'<div class="panel"><h2>Import a list (CSV, or a QuickBooks .iif file)</h2><div class="row"><div><label>List file</label><input id="p-file" type="file"></div></div><p><button onclick="importParties()">Import list</button></p><p id="pimsg" class="error"></p></div>'+'<div class="panel"><h2>Party history</h2><div id="p-hist" class="data"></div></div>';
   }else if(panel==='documents'){
    const d=await api('GET','/api/documents?path='+p);
    let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.party_id)+'</td><td>'+esc(x.total)+'</td><td>'+esc(x.balance)+'</td><td>'+esc(x.posted_on)+'</td><td>'+esc(x.status)+'</td><td>'+esc(x.ledger)+'</td><td><button onclick="postDocument('+hq(x.id)+')">Post</button></td></tr>';}
@@ -960,6 +960,13 @@ async function toggleParty(id,active){try{await api('POST','/api/parties/active'
 async function deleteAccount(id){
  if(!await ask('Delete this account?','Account '+id+'. An account with entries is refused.',[],'Delete',true)){return;}
  try{await api('POST','/api/accounts',{path:state.path,action:'delete',account_id:id}); show('accounts');}catch(e){$('acmsg').textContent=e.message;}
+}
+async function importParties(){
+ try{
+  const f=$('p-file').files[0]; if(!f){throw new Error('Choose a CSV or IIF file first.');}
+  const d=await api('POST','/api/parties/import',{path:state.path,text:await f.text()});
+  await show('parties'); toast('Added '+d.added+', already there '+d.skipped+'.');
+ }catch(e){$('pimsg').textContent=e.message;}
 }
 async function importChart(){
  try{
@@ -1770,6 +1777,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "records")
             services.merge_parties(ws, body.get("party_id", ""), body.get("target_id", ""))
             return _json(self, 200, {"ok": True})
+        if route == "/api/parties/import":
+            self._require(session, "records")
+            added, skipped = services.import_parties(ws, str(body.get("text") or ""))
+            return _json(self, 200, {"added": added, "skipped": skipped})
         if route == "/api/parties/active":
             self._require(session, "records")
             services.set_party_active(ws, body.get("party_id", ""), bool(body.get("active")))
