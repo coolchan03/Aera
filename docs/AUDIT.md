@@ -62,6 +62,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 19: budgets now take account names; comparison limited to income/expense (and budgeted)
   accounts in the budget's years. Still open: income budgets are entered as negative (debit positive).
 
+- 2026-12-30 pass 20: voided entries now leave job costs, funds and by-tag reports. Gap: Job costing shows
+  costs only, not the income and profit per job that QuickBooks shows.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -72,7 +75,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Jobs and funds against posted entries.
+- Fixed assets, depreciation and leases against posted entries.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.
