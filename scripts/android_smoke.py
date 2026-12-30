@@ -56,6 +56,13 @@ def find(want, seconds=60):
     (OUT / "logcat.txt").write_text(log)
     keep = ("FATAL", "AndroidRuntime", "com.aera.app", "chromium", "lowmemorykiller", "Force removing")
     print("\n".join([line for line in log.splitlines() if any(word in line for word in keep)][-80:]))
+    # Why the app is gone, if it is: the crash buffer and the system's own record of starts and deaths.
+    crash = adb("logcat", "-b", "crash", "-d")
+    events = [line for line in adb("logcat", "-b", "events", "-d").splitlines()
+              if "com.aera.app" in line and re.search(r"am_|wm_", line)]
+    system = [line for line in adb("logcat", "-b", "system", "-d").splitlines() if "com.aera.app" in line]
+    (OUT / "why.txt").write_text("\n".join([crash, *events, *system]))
+    print("--- crash buffer", crash[-6000:], "--- events", *events[-40:], "--- system", *system[-25:], sep="\n")
     seen = [n.get("text") or n.get("content-desc") for n in nodes()]
     raise SystemExit(f"FAILED: element not found. On screen: {[s for s in seen if s]}")
 
@@ -86,8 +93,13 @@ def field(identity):
     return lambda n: n.get("resource-id", "").endswith(identity) and "EditText" in n.get("class", "")
 
 
+def start():
+    print(adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity"))
+
+
 print(adb("install", "-r", sys.argv[1]))
-adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity")
+adb("logcat", "-G", "16M")  # or the screen dumps push out the start of the log
+start()
 # Python starts on the device, which takes a while on an emulator.
 find(label("Ready."), 240)
 shot("0-first-start")
@@ -95,12 +107,12 @@ tap(find(label("Open the example company")))
 find(label("Cash and bank"), 240)
 shot("0-example")
 adb("shell", "am", "force-stop", "com.aera.app")
-adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity")
+start()
 find(label("Cash and bank"), 240)  # back in the company with nothing tapped
 shot("0-resumed")
 # A fresh install again, to reach the start screen's button for connecting to a computer.
 adb("shell", "pm", "clear", "com.aera.app")
-adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity")
+start()
 find(label("Ready."), 240)
 adb("shell", "input", "swipe", "500", "1800", "500", "500")
 time.sleep(1)
