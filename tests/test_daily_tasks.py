@@ -139,3 +139,30 @@ class TermsTests(unittest.TestCase):
         SalesReceiptSheet(self.ws).record({"sale": [["Cash sales", "2026-03-02", self.name("BANK"), "", ""]],
                                            "lines": [["widget", "", "2", "", ""]]})
         self.assertEqual(self.net("BANK"), D(50))
+
+
+class RoleAndProductTests(unittest.TestCase):
+    setUp = base.Tests.setUp
+
+    def test_only_managers_change_limits_and_company_information(self):
+        from aera import security, web_screens
+        from aera.ui.worksheet_logic import BusinessInfoSheet, CreditLimitsSheet
+        for sheet in (CreditLimitsSheet, BusinessInfoSheet):
+            screen = web_screens.SheetScreen("x", sheet)
+            self.assertEqual(screen.save_permission, "accounts")
+            with self.assertRaises(PermissionError):
+                security.require_permission("user", screen.save_permission)
+
+    def test_invoice_screen_fills_in_a_product(self):
+        from PySide6.QtWidgets import QApplication
+        from aera.ui.document_editor import ACCOUNT, DESCRIPTION, UNIT_PRICE, ItemizedDocumentDialog
+        QApplication.instance() or QApplication([])
+        account = self.name("INCOME")
+        update_group(CompanyStore(self.ws.path), "products", dict,
+                     lambda _c: ({"products": [["Widget", "25.00", account]]}, None))
+        dialog = ItemizedDocumentDialog(self.ws)
+        if not dialog.lines.rowCount():
+            dialog.add_line()
+        dialog.lines.item(0, DESCRIPTION).setText("widget")
+        self.assertEqual((dialog.lines.item(0, UNIT_PRICE).text(), dialog.lines.cellWidget(0, ACCOUNT).currentText()),
+                         ("25.00", account))

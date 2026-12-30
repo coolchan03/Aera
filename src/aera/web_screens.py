@@ -7,6 +7,7 @@ import base64
 from datetime import date
 
 from aera import direct_deposit, inventory_posting
+from aera import terms
 from aera.company_records import load_state, update_group
 from aera.security import require_permission
 from aera.storage import CompanyStore
@@ -60,7 +61,8 @@ class Screen:
 
 class SheetScreen(Screen):
     def __init__(self, key, sheet, view="view", save="records", extra=()):
-        self.key, self.sheet, self.view, self.save_permission, self.extra = key, sheet, view, save, extra
+        self.key, self.sheet, self.view, self.extra = key, sheet, view, extra
+        self.save_permission = getattr(sheet, "permission", save)
         self.title, self.hint = sheet.title, sheet.hint
 
     def tables(self, ws):
@@ -1019,6 +1021,9 @@ class ItemizedDocs(Screen):
             description, quantity, unit_price, account_text, taxable_text, item_id = row
             if not description:
                 raise ValueError(f"Line {number}: enter a description.")
+            known = terms.product(CompanyStore(ws.path), description) if kind == "AR" else None
+            if known:  # the products list fills in what was left empty
+                unit_price, account_text = unit_price or known[0], account_text or known[1]
             matches = sorted({a["account_id"] for a in accounts if a["account_id"] in line_ids
                               and (labels[a["account_id"]] == account_text or a.get("name") == account_text)})
             if len(matches) != 1:

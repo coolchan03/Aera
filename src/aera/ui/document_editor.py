@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFormLayou
                                QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout)
 
+from aera import terms
 from aera import itemized_documents as documents
 from aera.company_records import load_state
 from aera.storage import CompanyStore
@@ -526,8 +527,25 @@ class ItemizedDocumentDialog(QDialog):
             "memo": self.memo.text().strip(),
         }
 
-    def _line_changed(self, _item=None):
+    def _line_changed(self, item=None):
+        if item is not None and item.column() == DESCRIPTION and self.kind_code == "AR":
+            self._fill_product(item.row(), item.text())
         self.update_preview()
+
+    def _fill_product(self, row, name):
+        """A description that names a product fills in its price (when empty) and income account."""
+        known = terms.product(CompanyStore(self.workspace.path), name)
+        if not known:
+            return
+        price_item = self.lines.item(row, UNIT_PRICE)
+        if price_item is not None and not price_item.text().strip():
+            price_item.setText(known[0])
+        combo = self.lines.cellWidget(row, ACCOUNT)
+        if isinstance(combo, QComboBox):
+            for index in range(combo.count()):
+                if combo.itemText(index).lower() == known[1].lower():
+                    combo.setCurrentIndex(index)
+                    break
 
     def _party_changed(self, _index=None):
         self._apply_party_terms()
