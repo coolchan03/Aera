@@ -966,3 +966,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 2: copy, memorized transactions, pay bills, write-off, item reports; released as 1.0.0-pre13.
 - Pass 3: find, receive payments, company information, opening balances; released as 1.0.0-pre14.
 - Pass 4: verified loan, depreciation, inventory and restore figures; terms, discounts, products, credit limits; 1.0.0-pre15.
+- Pass 5: audited closed periods; nothing is saved for a date in one; 1.0.0-pre16.

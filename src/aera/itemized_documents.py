@@ -513,6 +513,8 @@ def approve_document(store, fields, *, draft_id=None, doc_id=None):
         except inventory_posting.InventoryPostingError as error:
             raise ItemizedError(str(error)) from None
 
+    from aera import party_book
+    party_book.refuse_closed(store, normalized["posted_on"])
     if normalized["kind"] == "AR":
         _check_credit_limit(store, book, normalized["party_id"], Decimal(totals["total"]),
                             existing_doc["id"] if existing_doc is not None else None)

@@ -1,4 +1,4 @@
-Aera 1.0.0-pre15 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre16 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,6 @@ Aera 1.0.0-pre15 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre14**
-- Due dates from payment terms such as "Net 30"; early-payment discounts such as "2% 10 Net 30".
-- Products and services list for sales receipts; customer credit limits and notes.
+**New since 1.0.0-pre15**
+- Fixed: actions dated in a closed period could save a payment or invoice that never reached the books. They are
+  now refused and nothing is saved.

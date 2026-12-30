@@ -207,6 +207,9 @@ def copy_document(workspace, number, day):
     try:
         services.post_document(workspace, made)
     except Exception as error:
+        if details.get("itemized"):  # take it back out, so a second try cannot make two
+            itemized_documents.void_document(store, made, "The copy could not be posted")
+            raise ValueError(f"The copy could not be posted, so it was voided: {error}") from None
         raise ValueError(f"{made} was created but is not in the ledger yet: {error}") from None
     return made
 
@@ -268,10 +271,16 @@ def pay_bills(workspace, chosen, day, pay_from, kind="AP"):
     if len({number for number, _v in ready}) != len(ready):
         raise ValueError("A number is listed twice.")
     for number, value in ready:  # everything was checked first, so a mistake pays nothing
+        before = load_state(store)["receivables"]
+        book_type, saved = type(before), before.to_dict()
         payment_id = f"PAY-{uuid.uuid4().hex[:8]}"
         services.record_payment_as(workspace, number, f"{value:.2f}", paid_on, payment_id)
         arap_posting.set_deposit_account(store, payment_id, account)
-        services.post_payment(workspace, number, payment_id)
+        try:
+            services.post_payment(workspace, number, payment_id)
+        except Exception:
+            update_group(store, "receivables", book_type, lambda _c: (book_type.from_dict(saved), None))
+            raise
     return ready
 
 
