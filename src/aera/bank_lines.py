@@ -98,6 +98,11 @@ class BankLineBook:
                 return item
         raise BankLineError(f"no saved bank line with id {provider_id!r}")
 
+    @staticmethod
+    def _name(item):
+        """How a message refers to a line: what the person sees, not its internal id."""
+        return f"The {item.date} line {item.description!r} ({item.amount})"
+
     def unmatched_count(self):
         return sum(1 for item in self.lines if item.status == "unmatched")
 
@@ -128,10 +133,13 @@ class BankLineBook:
     def categorise(self, provider_id, account_id):
         item = self.line(provider_id)
         if item.status not in ("unmatched", "categorised"):
-            raise BankLineError(f"line {provider_id} is {item.status}; only unmatched or categorised lines "
+            raise BankLineError(f"{self._name(item)} is {item.status}; only lines still to review "
                                 "can be categorised")
         if not account_id:
             raise BankLineError("choose an offset account before categorising")
+        if account_id == self.bank_account_id:
+            raise BankLineError("A line cannot be filed under the bank account it came from; choose what the "
+                                "money was for, or the other account it moved to")
         return self._replace(provider_id, status="categorised", category_account_id=account_id)
 
     def reverse_signs(self):
@@ -148,7 +156,7 @@ class BankLineBook:
     def match(self, provider_id, command_id):
         item = self.line(provider_id)
         if item.status not in ("unmatched", "categorised"):
-            raise BankLineError(f"line {provider_id} is {item.status}; it cannot be matched")
+            raise BankLineError(f"{self._name(item)} is {item.status}; it cannot be matched")
         if not command_id:
             raise BankLineError("a register entry is required to match")
         return self._replace(provider_id, status="matched", command_id=command_id)
@@ -156,7 +164,7 @@ class BankLineBook:
     def mark_posted(self, provider_id, command_id):
         item = self.line(provider_id)
         if item.status != "categorised":
-            raise BankLineError(f"line {provider_id} is {item.status}; only categorised lines can be posted")
+            raise BankLineError(f"{self._name(item)} is {item.status}; only categorised lines can be posted")
         return self._replace(provider_id, status="posted", command_id=command_id)
 
     def edit_line(self, provider_id, *, date=None, amount=None, description=None):
@@ -169,8 +177,8 @@ class BankLineBook:
         item = self.line(provider_id)
         if item.status not in EDITABLE_STATUSES:
             raise BankLineError(
-                f"line {provider_id} is already {item.status} and cannot be edited; only unmatched or categorised "
-                "lines can be edited")
+                f"{self._name(item)} is already {item.status} and cannot be edited; only lines still to review "
+                "can be edited")
         if date is None and amount is None and description is None:
             raise BankLineError("give a date, amount or description to change")
         new_date = item.date if date is None else _edit_date(date)
@@ -184,13 +192,13 @@ class BankLineBook:
         """Set a line aside: it stays on file (so it is not imported again) but is not to be entered."""
         item = self.line(provider_id)
         if item.status not in ("unmatched", "categorised"):
-            raise BankLineError(f"line {provider_id} is {item.status}; only lines still to review can be excluded")
+            raise BankLineError(f"{self._name(item)} is {item.status}; only lines still to review can be excluded")
         return self._replace(provider_id, status="excluded", category_account_id=None)
 
     def restore(self, provider_id):
         item = self.line(provider_id)
         if item.status != "excluded":
-            raise BankLineError(f"line {provider_id} is not excluded")
+            raise BankLineError(f"{self._name(item)} is not excluded")
         return self._replace(provider_id, status="unmatched")
 
     # --- codec --------------------------------------------------------------

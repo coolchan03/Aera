@@ -50,6 +50,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   killed the app. Fixed by testing on a plain Android image. Every pass must check the android-apk and pages
   workflows as well as release.yml.
 
+- 2026-12-30 pass 15: bank import, match, exclude, add, post and reconcile checked against the ledger.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -60,7 +62,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Bank import and reconciliation screens on desktop with real rows selected.
+- Loan payment split from a bank line, and SimpleFIN sync errors.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.
