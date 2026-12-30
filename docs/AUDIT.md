@@ -33,13 +33,15 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 9: missing, mistyped and junk input to all 98 web addresses; every request was refused without a
   crash; raw programming messages replaced.
 
+- 2026-12-30 pass 10: tried every web address and screen action as an ordinary user. Closing a period and entering
+  opening balances now need a manager.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
 1. Company logo on printed documents.
 2. Price levels, sales reps, separate ship-to addresses.
 
 ## To audit next
 - Bank import and reconciliation screens on desktop with real rows selected.
-- Web server: whether each address checks the right permission for ordinary users.
 - AI screen blocks for up to 30 seconds per click when no local model server is running.
 
 ## Cannot be done from here

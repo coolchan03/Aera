@@ -1738,7 +1738,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("search", wl.SearchSheet),
     SheetScreen("businessinfo", wl.BusinessInfoSheet),
     SheetScreen("openingbalances", wl.OpeningBalancesSheet, extra=[_extra(
-        "enter", "Enter opening balances", "post", _opening, [], True)]),
+        "enter", "Enter opening balances", "accounts", _opening, [], True)]),
     SheetScreen("products", wl.ProductsSheet),
     SheetScreen("creditlimits", wl.CreditLimitsSheet),
     SheetScreen("discount", wl.DiscountSheet, extra=[_extra(
@@ -1756,7 +1756,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("loanapproval", wl.LoanApprovalSheet, save="post"),
     SheetScreen("payoffquote", wl.PayoffSheet), SheetScreen("exchange", wl.ExchangeSheet),
     SheetScreen("periodlock", wl.PeriodLockSheet, extra=[_extra(
-        "lock", "Lock this period", "post", _lock, [], True),
+        "lock", "Lock this period", "accounts", _lock, [], True),
         _extra("reopen", "Reopen (administrator)", "users", _reopen, [_field("reason", "Why reopen")], True)]),
     SheetScreen("dewithholding", wl.DelawareDepositsSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
