@@ -277,7 +277,7 @@ class PartiesPage(QWidget):
         """Customers and vendors from a CSV or QuickBooks IIF file."""
         from pathlib import Path
         if path is None:
-            path, _ = QFileDialog.getOpenFileName(self, "Import customers and vendors", "",
+            path, _ = QFileDialog.getOpenFileName(self, "Import customers, vendors or items", "",
                                                   "Lists (*.csv *.iif *.txt);;All files (*)")
             if not path:
                 return

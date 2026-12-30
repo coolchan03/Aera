@@ -48,6 +48,20 @@ class Tests(unittest.TestCase):
         page.import_list(str(source))
         self.assertEqual(page.notice.text(), "Added 1. Already there: 0.")
 
+    def test_items_from_quickbooks_and_csv(self):
+        from aera import terms
+        from aera.storage import CompanyStore
+        income = self.name("INCOME")
+        iif = f"!INVITEM\tNAME\tPRICE\tACCNT\nINVITEM\tWidget\t1,250\tSales:{income}\nINVITEM\tOdd\t10%\tNowhere\n"
+        self.assertEqual(services.import_parties(self.ws, iif), (2, 0))
+        self.assertEqual(services.import_parties(self.ws, "Item,Price\nwidget,5\nBolt,0.5\n"), (1, 1))
+        store = CompanyStore(self.ws.path)
+        self.assertEqual(terms.product(store, "Widget"), ("1250.00", income))
+        self.assertEqual(terms.product(store, "Odd"), ("", ""))
+        self.assertEqual(terms.product(store, "Bolt"), ("0.50", ""))
+        with self.assertRaises(ListImportError):
+            services.import_parties(self.ws, "Item,Price\nNut,abc\n")
+
 
 if __name__ == "__main__":
     unittest.main()

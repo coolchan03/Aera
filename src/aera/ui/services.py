@@ -582,10 +582,12 @@ def reverse_bank_signs(workspace):
 
 
 def import_parties(workspace, text):
-    """Customers and vendors from CSV or QuickBooks IIF text. Returns (added, already there)."""
+    """Customers, vendors and items from CSV or QuickBooks IIF text. Returns (added, already there)."""
     _permit(workspace, "records")
     from aera import list_import
-    return list_import.import_parties(_records_store(workspace), text)
+    from aera.ui import entry_service
+    income = [name for _id, name, kind in entry_service.accounts(workspace) if str(kind).upper() == "INCOME"]
+    return list_import.import_lists(_records_store(workspace), text, income)
 
 
 def import_chart(workspace, rows, *, command_id=None):
