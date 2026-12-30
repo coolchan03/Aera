@@ -22,6 +22,8 @@ REPORTS = (
     ("cash_flow", "Cash Flow"),
     ("by_customer", "Sales by Customer"),
     ("by_vendor", "Purchases by Vendor"),
+    ("sales_by_item", "Sales by Item"),
+    ("purchases_by_item", "Purchases by Item"),
     ("profit_and_loss_vs_last_year", "Profit and Loss vs Year Before"),
     ("balance_sheet_vs_last_year", "Balance Sheet vs Year Before"),
     ("cash_basis_profit_and_loss", "Profit and Loss, Cash Basis"),

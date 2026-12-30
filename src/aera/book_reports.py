@@ -224,3 +224,23 @@ def printed_document(document, payments_total, credits_total, business, contact)
     if details.get("memo"):
         note(details["memo"])
     return rows, 3
+
+
+def by_item(book, kind, start, end):
+    """What was sold (AR) or bought (AP), by product or description, before discounts, tax and credits."""
+    totals, names = {}, {}
+    for doc in book.to_dict()["documents"]:
+        if doc["kind"] != kind or not start <= doc["posted_on"] <= end:
+            continue
+        for line in (doc.get("details") or {}).get("lines", []):
+            label = str(line.get("item_id") or line.get("description") or "(no description)").strip()
+            key = names.setdefault(label.casefold(), label)
+            quantity, amount = totals.get(key, (ZERO, ZERO))
+            sold = Decimal(str(line["quantity"]))
+            totals[key] = quantity + sold, amount + sold * Decimal(str(line["unit_price"]))
+    rows = [["Item", "Quantity", "Amount"]]
+    for key in sorted(totals, key=str.casefold):
+        quantity, amount = totals[key]
+        rows.append([key, f"{quantity.normalize():f}", _money(amount)])
+    rows.append(["Total", "", _money(sum((a for _q, a in totals.values()), ZERO))])
+    return rows, 2
