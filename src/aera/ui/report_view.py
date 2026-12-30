@@ -24,6 +24,7 @@ REPORTS = (
     ("by_vendor", "Purchases by Vendor"),
     ("sales_by_item", "Sales by Item"),
     ("purchases_by_item", "Purchases by Item"),
+    ("sales_by_rep", "Sales by Sales Rep"),
     ("profit_and_loss_vs_last_year", "Profit and Loss vs Year Before"),
     ("balance_sheet_vs_last_year", "Balance Sheet vs Year Before"),
     ("cash_basis_profit_and_loss", "Profit and Loss, Cash Basis"),
@@ -81,6 +82,7 @@ class ReportResult:
     reason: str = ""
     amount_columns: int = 1  # number of trailing amount columns
     ids: tuple = ()  # general ledger: the entry behind each row ("" for a balance row)
+    logo: bytes = b""  # printed documents only
 
     @property
     def exportable(self):
@@ -408,7 +410,7 @@ def export_report(result, fmt):
     if fmt == "csv":
         return export.to_csv(rows)
     if fmt == "html":
-        return export.to_html(rows, result.title)
+        return export.to_html(rows, result.title, logo=result.logo)
     if fmt == "xlsx":
         return export.to_xlsx(rows, result.title, amount_columns=result.amount_columns)
-    return export.to_pdf(rows, result.title, amount_columns=result.amount_columns)
+    return export.to_pdf(rows, result.title, amount_columns=result.amount_columns, logo=result.logo)

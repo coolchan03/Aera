@@ -1023,7 +1023,9 @@ class ItemizedDocs(Screen):
                 raise ValueError(f"Line {number}: enter a description.")
             known = terms.product(CompanyStore(ws.path), description) if kind == "AR" else None
             if known:  # the products list fills in what was left empty
-                unit_price, account_text = unit_price or known[0], account_text or known[1]
+                buyer = next((p for p in services.list_parties(ws) if p["id"] == party_id), None)
+                unit_price = unit_price or terms.level_price(CompanyStore(ws.path), buyer, known[0])
+                account_text = account_text or known[1]
             matches = sorted({a["account_id"] for a in accounts if a["account_id"] in line_ids
                               and (labels[a["account_id"]] == account_text or a.get("name") == account_text)})
             if len(matches) != 1:
@@ -1740,6 +1742,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("openingbalances", wl.OpeningBalancesSheet, extra=[_extra(
         "enter", "Enter opening balances", "accounts", _opening, [], True)]),
     SheetScreen("products", wl.ProductsSheet),
+    SheetScreen("pricelevels", wl.PriceLevelsSheet),
     SheetScreen("creditlimits", wl.CreditLimitsSheet),
     SheetScreen("discount", wl.DiscountSheet, extra=[_extra(
         "give", "Apply the discount", "post", _discount, [], True)]),

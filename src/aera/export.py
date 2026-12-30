@@ -1,4 +1,5 @@
 """Report exports (CSV, HTML). Values come from the same report object, so exports tie to the report."""
+import base64
 import csv
 import html
 import io
@@ -28,11 +29,19 @@ def to_csv(rows):
     return buffer.getvalue()
 
 
-def to_html(rows, title):
+def _logo_tag(logo):
+    if not logo:
+        return ""
+    kind = "png" if logo[:4] == b"\x89PNG" else "jpeg"
+    return (f'<img alt="Logo" style="max-width:2in;max-height:1in" '
+            f'src="data:image/{kind};base64,{base64.b64encode(logo).decode("ascii")}">')
+
+
+def to_html(rows, title, *, logo=b""):
     head, body = rows[0], rows[1:]
     cell = lambda tag, value: f"<{tag}>{html.escape(str(value))}</{tag}>"
     lines = [f"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>{html.escape(title)}</title></head><body>",
-             f"<h1>{html.escape(title)}</h1><table>",
+             _logo_tag(logo) + f"<h1>{html.escape(title)}</h1><table>",
              "<tr>" + "".join(cell("th", h) for h in head) + "</tr>"]
     lines += ["<tr>" + "".join(cell("td", v) for v in row) + "</tr>" for row in body]
     lines.append("</table></body></html>")
@@ -80,7 +89,7 @@ def to_xlsx(rows, title, *, amount_columns=1):
 PDF_AMOUNTS_PER_TABLE = 6
 
 
-def to_pdf(rows, title, *, amount_columns=1):
+def to_pdf(rows, title, *, amount_columns=1, logo=b""):
     """PDF bytes: a title and a simple table. Source text is escaped so markup is shown literally.
     A table with many amount columns is split, repeating the label columns, so none runs off the page."""
     try:
@@ -95,6 +104,12 @@ def to_pdf(rows, title, *, amount_columns=1):
     width = len(rows[0])
     labels = max(width - amount_columns, 0)
     story = [Paragraph(html.escape(title), styles["Title"])]
+    if logo:
+        from reportlab.lib.utils import ImageReader
+        from reportlab.platypus import Image
+        width_px, height_px = ImageReader(io.BytesIO(logo)).getSize()
+        scale = min(144 / width_px, 72 / height_px, 1)  # at most 2 inches by 1
+        story.insert(0, Image(io.BytesIO(logo), width=width_px * scale, height=height_px * scale, hAlign="LEFT"))
     for first in range(labels, width, PDF_AMOUNTS_PER_TABLE):
         keep = list(range(labels)) + list(range(first, min(first + PDF_AMOUNTS_PER_TABLE, width)))
         table = Table([[cell(row[i]) for i in keep] for row in rows], repeatRows=1)

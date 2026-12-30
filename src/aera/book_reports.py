@@ -230,7 +230,7 @@ def by_item(book, kind, start, end):
     """What was sold (AR) or bought (AP), by product or description, before discounts, tax and credits."""
     totals, names = {}, {}
     for doc in book.to_dict()["documents"]:
-        if doc["kind"] != kind or not start <= doc["posted_on"] <= end:
+        if doc["kind"] != kind or not start <= doc["posted_on"] <= end or (doc.get("details") or {}).get("opening"):
             continue
         for line in (doc.get("details") or {}).get("lines", []):
             label = str(line.get("item_id") or line.get("description") or "(no description)").strip()
@@ -246,11 +246,29 @@ def by_item(book, kind, start, end):
     return rows, 2
 
 
+def by_rep(book, reps, start, end):
+    """Invoices before tax by the customer's sales rep. None when there are no invoices."""
+    totals = {}
+    for doc in book.to_dict()["documents"]:
+        details = doc.get("details") or {}
+        if doc["kind"] != "AR" or not start <= doc["posted_on"] <= end or details.get("opening"):
+            continue
+        amount = (Decimal(details["subtotal"]) - Decimal(details.get("discount") or "0") if details.get("lines")
+                  else Decimal(doc["total"]))
+        rep = reps.get(doc["party"]) or "(no sales rep)"
+        totals[rep] = totals.get(rep, ZERO) + amount
+    if not totals:
+        return None
+    return ([["Sales rep", "Invoiced before tax"]] + [[r, _money(totals[r])] for r in sorted(totals, key=str.casefold)]
+            + [["Total", _money(sum(totals.values(), ZERO))]])
+
+
 def packing_slip(document, business, contact):
     """What to put in the box: descriptions and quantities, no prices."""
     details = document.get("details") or {}
     rows = [["Description", "Quantity"], [f"From: {business}", ""],
-            ["Ship to: " + ", ".join(v for v in (contact.get("name", ""), contact.get("address", "")) if v), ""],
+            ["Ship to: " + ", ".join(v for v in (contact.get("name", ""),
+                                               contact.get("ship_to") or contact.get("address", "")) if v), ""],
             [f"Invoice {details.get('document_number') or document['id']}, dated {document['posted_on']}", ""]]
     rows += [[line["description"], str(line["quantity"])] for line in details.get("lines", [])]
     return rows, 1

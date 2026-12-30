@@ -70,6 +70,9 @@ def validate_party(fields):
         "email": _text(fields, "email", 200),
         "phone": _text(fields, "phone", 30),
         "default_terms": _text(fields, "default_terms", 100),
+        "ship_to": _text(fields, "ship_to", 300),
+        "price_level": _text(fields, "price_level", 50),
+        "sales_rep": _text(fields, "sales_rep", 100),
     }
 
 

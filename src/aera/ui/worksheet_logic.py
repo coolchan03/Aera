@@ -1112,6 +1112,33 @@ class ProductsSheet(Sheet):
         return out
 
 
+class PriceLevelsSheet(Sheet):
+    group, title = "pricelevels", "Price levels"
+    permission = "accounts"
+    hint = ("A named discount or markup on the Products prices, such as Wholesale -10. Give the level to a customer "
+            "under Customers and vendors.")
+    tables = (("levels", "Price level", ("Level", "Percent change")),)
+    result_headers = ("Level", "Change")
+
+    def compute(self, data):
+        out, seen = [], set()
+        for row in data.get("levels", []):
+            name, percent = (str(v).strip() for v in (list(row) + [""] * 2)[:2])
+            if not name:
+                continue
+            if name.lower() in seen:
+                raise ValueError(f"{name} is listed twice.")
+            seen.add(name.lower())
+            try:
+                value = Decimal(percent.replace("%", ""))
+            except ArithmeticError:
+                raise ValueError(f"{name}: the percent change is not a number.") from None
+            if not value.is_finite() or not -100 <= value <= 1000:
+                raise ValueError(f"{name}: give a percent between -100 and 1000.")
+            out.append((name, f"{value:+f}%"))
+        return out
+
+
 class CreditLimitsSheet(Sheet):
     group, title = "creditlimits", "Credit limits and notes"
     permission = "accounts"  # managers and administrators

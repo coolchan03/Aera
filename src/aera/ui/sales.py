@@ -3,6 +3,8 @@
 Both are ordinary invoices in the books: a receipt is an invoice paid in full the same day, and a finance
 charge is a new invoice to the customer who is late. So they show in statements, aging, sales by customer,
 sales tax figures and cash-basis reports without anything special."""
+import io
+import csv
 import uuid
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -47,12 +49,15 @@ def receipt_fields(workspace, header, lines):
     """The invoice a receipt makes. header: customer, date, deposit account, tax rate, tax account."""
     customer, day, deposit_to, rate, tax_account = (list(header) + [""] * 5)[:5]
     out = []
+    buyer = next((p for p in services.list_parties(workspace)
+                  if p["kind"] == "customer" and p["name"].lower() == str(customer).strip().lower()), None)
     for description, account, quantity, price, item in ((list(line) + [""] * 5)[:5] for line in lines):
         if not any((description, account, quantity, price, item)):
             continue
         known = terms.product(CompanyStore(workspace.path), description or item)
         if known:  # the products list fills in what was left empty
-            price, account = str(price).strip() or known[0], str(account).strip() or known[1]
+            listed = terms.level_price(CompanyStore(workspace.path), buyer, known[0])
+            price, account = str(price).strip() or listed, str(account).strip() or known[1]
         out.append({"description": description or item,
                     "account_id": _account(workspace, account, ("INCOME",), "Income account"),
                     "quantity": quantity or "1", "unit_price": price, "item_id": item.strip(),
@@ -91,6 +96,78 @@ def record_receipt(workspace, header, lines):
         raise ValueError(f"The sale was recorded as {doc_id} but its payment is not in the ledger yet: {error} "
                          f"Post payment {payment_id} from Invoices and bills.") from None
     return doc_id, total
+
+
+OPEN_COLUMNS = ("number", "date", "amount")
+
+
+def is_open_list(text):
+    """A CSV of unpaid invoices or bills rather than a list of names."""
+    header = [h.strip().lower() for h in next(csv.reader(io.StringIO(str(text).lstrip("\ufeff"))), [])]
+    return all(c in header for c in OPEN_COLUMNS) and ("customer" in header or "vendor" in header)
+
+
+def import_open(workspace, text):
+    """Bring over invoices and bills still unpaid at the switch. Columns: Customer or Vendor, Number, Date,
+    Amount (what is still owed), optional Due date and Account. Each posts against opening equity, so leave
+    receivables and payables out of Opening balances. Returns (added, already there)."""
+    _can_post(workspace)
+    reader = csv.DictReader(io.StringIO(str(text).lstrip("\ufeff")))
+    rows = [{str(k).strip().lower(): str(v or "").strip() for k, v in row.items() if k} for row in reader]
+    rows = [r for r in rows if any(r.values())]
+    equity = [a for a in entry_service.accounts(workspace) if str(a[2]).upper() == "EQUITY"]
+    opening = [a for a in equity if "opening" in a[1].lower()] or equity
+    store = CompanyStore(workspace.path)
+    book = load_state(store).get("receivables")
+    taken = {(d["kind"], str((d.get("details") or {}).get("document_number") or d["id"]).casefold())
+             for d in (book.to_dict()["documents"] if book else [])}
+    known = {(p["kind"], p["name"].casefold()): p["id"] for p in services.list_parties(workspace)}
+    ready, skipped, problems = [], 0, []
+    for line, row in enumerate(rows, start=2):
+        try:
+            kind, party_kind = ("AR", "customer") if row.get("customer") else ("AP", "vendor")
+            name, number = row.get(party_kind, ""), row.get("number", "")
+            if not name or not number:
+                raise ValueError("give a customer or vendor and a number")
+            if (kind, number.casefold()) in taken:
+                skipped += 1
+                continue
+            taken.add((kind, number.casefold()))
+            amount = Decimal(row.get("amount", "").replace(",", "").replace("$", ""))
+            if not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal("0.01")):
+                raise ValueError("the amount must be more than zero, in cents")
+            day = date.fromisoformat(row.get("date", "")).isoformat()
+            due = date.fromisoformat(row.get("due date") or day).isoformat()
+            if row.get("account"):
+                account = _account(workspace, row["account"], ("EQUITY",), "Account")
+            elif len(opening) == 1:
+                account = opening[0][0]
+            else:
+                raise ValueError("add an Account column naming the equity account to use")
+            fields = {"kind": kind, "party_id": "", "posted_on": day, "due_date": due, "document_number": number,
+                      "terms": "", "tax_rate": "0", "memo": "Brought over unpaid", "opening": True,
+                      "lines": [{"description": f"Unpaid balance of {number}", "account_id": account, "quantity": "1",
+                                 "unit_price": f"{amount:.2f}", "item_id": "", "taxable": False}]}
+            ready.append((party_kind, name, fields))
+        except (ValueError, ArithmeticError) as error:
+            reason = str(error) if isinstance(error, ValueError) else "the amount is not a number"
+            problems.append(f"line {line}: {reason}")
+    if problems:
+        raise ValueError("Nothing was imported. " + "; ".join(problems[:5]))
+    added = 0
+    for party_kind, name, fields in ready:
+        key = (party_kind, name.casefold())
+        if key not in known:
+            known[key] = services.save_party(workspace, {"kind": party_kind, "name": name})["id"]
+        fields["party_id"] = known[key]
+        doc_id = itemized_documents.approve_document(store, fields)
+        try:
+            services.post_document(workspace, doc_id)
+        except Exception as error:
+            itemized_documents.void_document(store, doc_id, "The import could not be posted")
+            raise ValueError(f"Imported {added}, then {fields['document_number']} could not be posted: {error}") from None
+        added += 1
+    return added, skipped
 
 
 def late_charges(workspace, terms):

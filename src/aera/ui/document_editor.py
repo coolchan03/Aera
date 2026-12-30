@@ -539,7 +539,11 @@ class ItemizedDocumentDialog(QDialog):
             return
         price_item = self.lines.item(row, UNIT_PRICE)
         if price_item is not None and not price_item.text().strip():
-            price_item.setText(known[0])
+            buyer = next((p for p in services.list_parties(self.workspace) if p["id"] == self.party.currentData()), None)
+            try:
+                price_item.setText(terms.level_price(CompanyStore(self.workspace.path), buyer, known[0]))
+            except ValueError as error:
+                self.notice.setText(str(error))
         combo = self.lines.cellWidget(row, ACCOUNT)
         if isinstance(combo, QComboBox):
             for index in range(combo.count()):
