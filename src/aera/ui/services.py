@@ -651,6 +651,25 @@ def packing_slip(workspace, choice):
                                     tuple(map(tuple, rows)), amount_columns=amounts)
 
 
+def reconciliation_printout(workspace, end):
+    from aera import bank_review, book_reports
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    store = CompanyStore(workspace.path)
+    book = bank_review.read_book(store)
+    made = None
+    if book is not None:
+        made = book_reports.reconciliation(load_state(store).get("reconciliation"), book.lines,
+                                           book.bank_account_id, end)
+    if made is None:
+        return report_view.ReportResult("reconciliation_report", "Bank Reconciliation", (), "unavailable",
+                                        "No bank reconciliation has been saved on or before the end date.")
+    rows, amounts, day = made
+    demo = " [DEMO]" if workspace.demo else ""
+    return report_view.ReportResult("reconciliation_report", f"Bank Reconciliation, statement {day}{demo}",
+                                    tuple(map(tuple, rows)), amount_columns=amounts)
+
+
 def report_accounts(workspace):
     """(account id, display name) pairs from saved postings, for the General Ledger account picker."""
     if workspace is None:
@@ -730,7 +749,7 @@ def set_entry_tags(workspace, command_id, **tags):
     return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
 
 
-BOOK_REPORTS = ("packing_slip", "sales_by_item", "purchases_by_item", "printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
+BOOK_REPORTS = ("reconciliation_report", "packing_slip", "sales_by_item", "purchases_by_item", "printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
                 "profit_and_loss_vs_last_year", "balance_sheet_vs_last_year", "cash_basis_profit_and_loss")
 
 
@@ -821,6 +840,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
+    if kind == "reconciliation_report":
+        return reconciliation_printout(workspace, end)
     if kind == "packing_slip":
         return packing_slip(workspace, account)
     if kind == "printed_invoice":

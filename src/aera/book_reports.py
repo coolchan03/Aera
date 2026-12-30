@@ -254,3 +254,27 @@ def packing_slip(document, business, contact):
             [f"Invoice {details.get('document_number') or document['id']}, dated {document['posted_on']}", ""]]
     rows += [[line["description"], str(line["quantity"])] for line in details.get("lines", [])]
     return rows, 1
+
+
+def reconciliation(history, lines, account, end):
+    """The last reconciliation of the bank account on or before end: what it cleared, and the lines dated up
+    to the statement that were still not cleared. Returns (rows, amount columns, statement date) or None."""
+    records = [r for r in history.records(account) if r.statement_date <= end] if history else []
+    if not records:
+        return None
+    last = records[-1]
+    now = set(last.cleared_ids)
+    ever = {i for r in history.records(account) if r.sequence <= last.sequence for i in r.cleared_ids}
+    rows = [["Date", "Description", "Amount"]]
+    start = last.beginning if last.beginning is not None else last.adjusted_beginning
+    rows.append(["", "Beginning balance", _money(start) if start is not None else ""])
+    rows.append(["", "Cleared on this statement", ""])
+    for line in sorted((l for l in lines if l.provider_id in now), key=lambda l: (l.date, l.provider_id)):
+        rows.append([line.date, line.description, _money(line.amount)])
+    rows.append([last.statement_date, "Statement ending balance", _money(last.ending_balance)])
+    open_lines = sorted((l for l in lines if l.provider_id not in ever and l.date <= last.statement_date),
+                        key=lambda l: (l.date, l.provider_id))
+    if open_lines:
+        rows.append(["", "Not cleared", ""])
+        rows += [[line.date, line.description, _money(line.amount)] for line in open_lines]
+    return rows, 1, last.statement_date
