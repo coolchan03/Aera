@@ -55,9 +55,10 @@ class OrdersSheet(Sheet):
             "it an invoice (estimate) or a bill (purchase order) dated today. To invoice or bill only part, type "
             "the amount under Convert now; the rest stays open. To receive or bill by quantity instead, list the "
             "order's lines in the second table: type a quantity under Convert quantity, or leave them all empty "
-            "to take everything left.")
+            "to take everything left. For sales tax on an estimate, give the rate and the tax account: it is added to "
+            "each invoice made from its lines. Totals here are before tax.")
     tables = (("orders", "Order", ("Number", "Kind", "Customer or vendor", "Total", "Status", "Converted so far",
-                                   "Convert now")),
+                                   "Convert now", "Tax rate %", "Tax account")),
               ("lines", "Order line", ("Order number", "Item ID", "Description", "Account", "Quantity", "Unit price",
                                        "Converted quantity", "Convert quantity")))
     result_headers = ("Kind", "Open", "Open total")
@@ -99,6 +100,16 @@ class OrdersSheet(Sheet):
         """Create the itemized invoice or bill for the quantities taken and mark them on the order."""
         from aera import itemized_documents
         from aera.ui import entry_service
+        row[:] = (list(row) + [""] * 9)[:9]
+        rate, tax_account = str(row[7]).strip(), ""
+        if rate and _money(rate, number):
+            if kind != "AR":
+                raise ValueError(f"{number}: sales tax here is for estimates only. Clear the tax rate, then add "
+                                 "purchase tax on the bill.")
+            from aera.ui import sales
+            tax_account = sales._account(self.workspace, row[8], ("LIABILITY",), "Sales tax account")
+        else:
+            rate = "0"
         accounts = {}
         for identity, name, _type in entry_service.accounts(self.workspace):
             accounts[identity] = accounts[name.lower()] = identity
@@ -108,23 +119,27 @@ class OrdersSheet(Sheet):
             if not account:
                 raise ValueError(f"{number}: there is no account called {line[3]!r}.")
             lines.append({"description": str(line[2]) or str(line[1]), "quantity": str(quantity),
-                          "unit_price": str(price), "account_id": account, "item_id": str(line[1]).strip()})
+                          "unit_price": str(price), "account_id": account, "item_id": str(line[1]).strip(),
+                          "taxable": rate != "0"})
         doc_id = itemized_documents.approve_document(
             CompanyStore(self.workspace.path),
             {"kind": kind, "party_id": party_id, "document_number": "", "posted_on": date.today().isoformat(),
-             "lines": lines, "tax_rate": "0"})
+             "lines": lines, "tax_rate": rate, "tax_account": tax_account})
         for line, quantity, _price in take:
             line[6], line[7] = str((_money(line[6], number) if str(line[6]).strip() else 0) + quantity), ""
         left = sum((_money(r[4], number) - (_money(r[6], number) if str(r[6]).strip() else 0)
                     for r in (list(x) + [""] * 8 for x in data["lines"]) if str(r[0]).strip() == number),
                    Decimal("0"))
-        row[:] = (list(row) + ["", ""])[:7]
         row[4], row[6] = "converted" if left == 0 else "part converted", ""
         return doc_id
 
     def next_part(self, row):
         """(amount to convert now, converted total afterwards, status afterwards) for one order row."""
         order = self._order(row)
+        rate = str((list(row) + [""] * 9)[7]).strip()
+        if rate and _money(rate, order.document_id):
+            raise ValueError(f"{order.document_id} has sales tax, which is added only when converting item lines. "
+                             "Add its lines in the second table.")
         done, asked = (str(v).strip() for v in (list(row) + ["", ""])[5:7])
         done = _money(done, order.document_id) if done else Decimal("0")
         left = order.total - done
