@@ -52,6 +52,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 - 2026-12-30 pass 15: bank import, match, exclude, add, post and reconcile checked against the ledger.
 
+- 2026-12-30 pass 16: loan split from a bank line matched the ledger; SimpleFIN failure message fixed.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -62,7 +64,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Loan payment split from a bank line, and SimpleFIN sync errors.
+- Estimates, purchase orders and inventory with real quantities across several steps.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

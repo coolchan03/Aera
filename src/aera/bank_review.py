@@ -123,7 +123,8 @@ def sync_into_company(store, *, adapter, credential, consent, since, bank_accoun
                                      bank_account_id=bank_account_id)
             except Exception:
                 pass  # the sync failure is the error to report; never mask it with a status write
-        raise BankReviewError(f"Sync refused: {error}. Nothing was saved.") from error
+        reason = str(error).rstrip(". ").removesuffix(". Nothing was saved")
+        raise BankReviewError(f"Sync refused: {reason}. Nothing was saved.") from error
     book = state.get("bank_lines") or empty_book()
     if bank_account_id:
         book = book.with_bank_account(bank_account_id)
