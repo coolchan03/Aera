@@ -46,6 +46,10 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 14: price levels, sales reps, ship-to, logo, unpaid invoice import, 1099/W-9 report,
   positive pay, .qbo, local AI server no longer goes through a proxy.
 
+- 2026-12-30: android-apk emulator check had failed at random on 11 of the day's runs: Play services restarts
+  killed the app. Fixed by testing on a plain Android image. Every pass must check the android-apk and pages
+  workflows as well as release.yml.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.

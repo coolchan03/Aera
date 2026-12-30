@@ -39,6 +39,25 @@ def dismiss_system_wait(found):
     return False
 
 
+def why():
+    """What the phone itself recorded, so a crash can be told from a slow or unfocused emulator."""
+    shot("failed")
+    log = adb("logcat", "-d", "-t", "4000")
+    (OUT / "logcat.txt").write_text(log)
+    keep = ("FATAL", "AndroidRuntime", "com.aera.app", "chromium", "lowmemorykiller", "Force removing")
+    print("\n".join([line for line in log.splitlines() if any(word in line for word in keep)][-80:]))
+    # Why the app is gone or stuck: the crash buffer and the system's own record of starts and deaths.
+    crash = adb("logcat", "-b", "crash", "-d")
+    events = [line for line in adb("logcat", "-b", "events", "-d").splitlines()
+              if re.search(r"am_(anr|crash|kill|proc_died|proc_start|low_memory)|wm_", line) and "aera" in line]
+    system = [line for line in adb("logcat", "-b", "system", "-d").splitlines()
+              if re.search(r"com\.aera|ANR in|Watchdog|Slow (Looper|dispatch)", line)]
+    state = adb("shell", "ps", "-A", "-o", "PID,STAT,RSS,NAME")
+    (OUT / "why.txt").write_text("\n".join([crash, *events, *system, state]))
+    print("--- crash buffer", crash[-6000:], "--- events", *events[-40:], "--- system", *system[-30:],
+          "--- processes", *[line for line in state.splitlines() if "aera" in line or "webview" in line], sep="\n")
+
+
 def find(want, seconds=60):
     """want(node) -> bool. Waits for the element, dismissing 'not responding' dialogs of the emulator itself."""
     end = time.time() + seconds
@@ -50,12 +69,7 @@ def find(want, seconds=60):
             if want(node):
                 return node
         time.sleep(1)
-    shot("failed")
-    # What the phone itself logged, so a crash can be told from a slow or unfocused emulator.
-    log = adb("logcat", "-d", "-t", "4000")
-    (OUT / "logcat.txt").write_text(log)
-    keep = ("FATAL", "AndroidRuntime", "com.aera.app", "chromium", "lowmemorykiller", "Force removing")
-    print("\n".join([line for line in log.splitlines() if any(word in line for word in keep)][-80:]))
+    why()
     seen = [n.get("text") or n.get("content-desc") for n in nodes()]
     raise SystemExit(f"FAILED: element not found. On screen: {[s for s in seen if s]}")
 
@@ -86,8 +100,17 @@ def field(identity):
     return lambda n: n.get("resource-id", "").endswith(identity) and "EditText" in n.get("class", "")
 
 
+def start():
+    try:
+        print(adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity"))
+    except subprocess.TimeoutExpired:
+        why()
+        raise
+
+
 print(adb("install", "-r", sys.argv[1]))
-adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity")
+adb("logcat", "-G", "16M")  # or the screen dumps push out the start of the log
+start()
 # Python starts on the device, which takes a while on an emulator.
 find(label("Ready."), 240)
 shot("0-first-start")
@@ -95,12 +118,12 @@ tap(find(label("Open the example company")))
 find(label("Cash and bank"), 240)
 shot("0-example")
 adb("shell", "am", "force-stop", "com.aera.app")
-adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity")
+start()
 find(label("Cash and bank"), 240)  # back in the company with nothing tapped
 shot("0-resumed")
 # A fresh install again, to reach the start screen's button for connecting to a computer.
 adb("shell", "pm", "clear", "com.aera.app")
-adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity")
+start()
 find(label("Ready."), 240)
 adb("shell", "input", "swipe", "500", "1800", "500", "500")
 time.sleep(1)

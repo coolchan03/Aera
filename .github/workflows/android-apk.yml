@@ -81,7 +81,9 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          # Plain Android, without Google Play services: on the google_apis image Play services restarts by itself
+          # and Android then kills every app using its font provider, which failed this check at random.
+          target: default
           arch: x86_64
           profile: pixel_6
           disable-animations: true
