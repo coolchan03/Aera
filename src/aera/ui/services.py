@@ -633,6 +633,24 @@ def printed_invoice(workspace, choice):
                                     tuple(map(tuple, rows)), amount_columns=amounts)
 
 
+def packing_slip(workspace, choice):
+    from aera import book_reports
+    from aera.company_records import load_state
+    from aera.ui import report_view, sales
+    identity = str(choice or "").removeprefix(DOCUMENT_CHOICE)
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    document = next((d for d in (book.to_dict()["documents"] if book else []) if d["id"] == identity), None)
+    if (not str(choice or "").startswith(DOCUMENT_CHOICE) or document is None or document["kind"] != "AR"
+            or not (document.get("details") or {}).get("lines")):
+        return report_view.ReportResult("packing_slip", "Packing slip", (), "unavailable",
+                                        "Choose an itemized invoice from the account list.")
+    contact = next((p for p in list_parties(workspace) if p["id"] == document["party"]), {})
+    _name, letterhead = sales.business_info(workspace)
+    rows, amounts = book_reports.packing_slip(document, letterhead, contact)
+    return report_view.ReportResult("packing_slip", f"Packing slip {identity}" + (" [DEMO]" if workspace.demo else ""),
+                                    tuple(map(tuple, rows)), amount_columns=amounts)
+
+
 def report_accounts(workspace):
     """(account id, display name) pairs from saved postings, for the General Ledger account picker."""
     if workspace is None:
@@ -712,7 +730,7 @@ def set_entry_tags(workspace, command_id, **tags):
     return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
 
 
-BOOK_REPORTS = ("sales_by_item", "purchases_by_item", "printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
+BOOK_REPORTS = ("packing_slip", "sales_by_item", "purchases_by_item", "printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
                 "profit_and_loss_vs_last_year", "balance_sheet_vs_last_year", "cash_basis_profit_and_loss")
 
 
@@ -803,6 +821,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
+    if kind == "packing_slip":
+        return packing_slip(workspace, account)
     if kind == "printed_invoice":
         return printed_invoice(workspace, account)
     if kind == "customer_statement":

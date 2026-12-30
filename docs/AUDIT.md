@@ -24,14 +24,16 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 6: only managers and administrators can change credit limits and company information; the
   invoice screen fills in listed products.
 
+- 2026-12-30 pass 7: audited attachments (deleting one now needs a manager); added discounts on bills and packing
+  slips.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
 1. Company logo on printed documents.
-2. Early-payment discounts on bills you pay.
-3. Price levels, sales reps, ship-to addresses, packing slips.
+2. Price levels, sales reps, separate ship-to addresses.
 
 ## To audit next
 - Bank import and reconciliation screens on desktop with real rows selected.
-- Attachments, multi-user roles.
+- Bank reconciliation screens on desktop with real rows.
 - Web server: permissions and error handling per request.
 - AI screen blocks for up to 30 seconds per click when no local model server is running.
 

@@ -573,8 +573,10 @@ def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, a
     def make(accounts, company):
         receivable = doc["kind"] == "AR"
         if bad_debt:
+            debit, credit = (bad_debt, accounts["receivable"]) if receivable else (accounts["payable"], bad_debt)
+            label = f"Write off {doc_id}" if receivable else f"Discount taken on {doc_id}"
             return _journal(command_id_for(company, f"credit:{doc_id}/{adjustment_id}"), company, on,
-                            f"Write off {doc_id}", bad_debt, accounts["receivable"], amount)
+                            label, debit, credit, amount)
         if kind == "credit" and (doc.get("details") or {}).get("itemized"):
             splits = _credit_reversal_splits(store, doc, accounts, amount, adjustment_id)
             if splits:
