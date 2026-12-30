@@ -975,3 +975,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 11: reports tied out against each other; every export tried; 1.0.0-pre22.
 - Pass 12: customer and vendor import from CSV and QuickBooks IIF; 1.0.0-pre23.
 - Pass 14: price levels, sales reps, ship-to, logo, unpaid-invoice import, 1099/W-9, positive pay; requirements check; 1.0.0-pre24.
+- Pass 15: bank review actions checked against the ledger; own-account category refused; 1.0.0-pre25.

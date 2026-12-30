@@ -1,4 +1,4 @@
-Aera 1.0.0-pre24 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre25 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,10 +13,6 @@ Aera 1.0.0-pre24 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre23**
-- Import items, and invoices and bills still unpaid at the switch, from CSV (items also from QuickBooks .iif).
-- Price levels, sales reps with a Sales by Sales Rep report, and separate ship-to addresses.
-- Your logo on printed invoices and statements.
-- 1099 vendors and W-9 tracking, a positive pay check list, and .qbo bank files on desktop.
-- Web and Android: the contact form now has every field.
-- The AI screen no longer waits on a system proxy when no local model server is running.
+**New since 1.0.0-pre24**
+- Fixed: a bank line filed under its own bank account could be entered, showing as done without changing anything.
+- Messages about bank lines name the line by date, description and amount instead of an internal code.

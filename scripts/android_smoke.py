@@ -100,6 +100,13 @@ def field(identity):
     return lambda n: n.get("resource-id", "").endswith(identity) and "EditText" in n.get("class", "")
 
 
+def stop(*command):
+    """Close (or wipe) the app, then give Android time to tidy away its old window. Starting again at once lets
+    that tidying, when it runs late, kill the new copy of the app ("Destroy timeout of remove-task")."""
+    adb("shell", *command, "com.aera.app")
+    time.sleep(5)
+
+
 def start():
     try:
         print(adb("shell", "am", "start", "-W", "-n", "com.aera.app/.LocalAppActivity"))
@@ -117,12 +124,12 @@ shot("0-first-start")
 tap(find(label("Open the example company")))
 find(label("Cash and bank"), 240)
 shot("0-example")
-adb("shell", "am", "force-stop", "com.aera.app")
+stop("am", "force-stop")
 start()
 find(label("Cash and bank"), 240)  # back in the company with nothing tapped
 shot("0-resumed")
 # A fresh install again, to reach the start screen's button for connecting to a computer.
-adb("shell", "pm", "clear", "com.aera.app")
+stop("pm", "clear")
 start()
 find(label("Ready."), 240)
 adb("shell", "input", "swipe", "500", "1800", "500", "500")

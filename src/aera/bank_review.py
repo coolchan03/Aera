@@ -301,8 +301,13 @@ def post_line(store, service, provider_id, *, actor):
         raise BankReviewError(str(error)) from None
     if book.bank_account_id is None:
         raise BankReviewError("No bank account is chosen for this feed. Nothing was posted.")
+    if item.status == "unmatched":
+        raise BankReviewError("Line is unmatched: choose an offset account first. Nothing was posted.")
     if item.status != "categorised":
-        raise BankReviewError(f"Line is {item.status}: choose an offset account first. Nothing was posted.")
+        raise BankReviewError(f"This line is already {item.status}. Nothing was posted.")
+    if item.category_account_id == book.bank_account_id:
+        raise BankReviewError("This line is filed under the bank account it came from, which would change nothing. "
+                              "Choose another account. Nothing was posted.")
     if service is None:
         raise BankReviewError("Posting needs the native GnuCash engine, which is not configured "
                               "(AERA_GNUCASH_PYTHON). Nothing was posted.")
