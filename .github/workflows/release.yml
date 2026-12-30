@@ -77,6 +77,8 @@ jobs:
     name: Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      HAS_ANDROID_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -122,8 +124,8 @@ jobs:
           mkdir -p release
           cp android/app/build/outputs/apk/debug/app-debug.apk release/aera-android-debug.apk
 
-      - name: Build and sign the release APK when require_signed is true
-        if: ${{ inputs.require_signed }}
+      - name: Build and sign the release APK when a signing key is configured
+        if: ${{ inputs.require_signed || env.HAS_ANDROID_KEY == 'true' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -150,8 +152,8 @@ jobs:
           echo "Signed Android release APK: release/aera-android-release-signed.apk"
 
       - name: Note unsigned Android build
-        if: ${{ !inputs.require_signed }}
-        run: echo "require_signed=false - only the debug-signed APK was built. No release-signed APK was produced."
+        if: ${{ !inputs.require_signed && env.HAS_ANDROID_KEY != 'true' }}
+        run: echo "No Android signing key is configured, so only the debug-signed APK was built."
 
       - uses: actions/upload-artifact@v4
         with:

@@ -682,6 +682,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
+    if kind == "form_figures":
+        return form_figures_report(workspace, start, end)
     if kind == "tip_credit":
         return tip_credit_report(workspace, start, end)
     if kind == "federal_deposits":
@@ -1038,6 +1040,41 @@ def federal_deposits_report(workspace, start, end):
         rows.append(["FUTA", f"{year} Q{quarter}", f"{amount:.2f}", text, text,
                      "" if due else f"{carried:.2f} carried forward ($500 or less)"])
     return report_view.ReportResult("federal_deposits", "Federal Payroll Deposits", tuple(rows))
+
+
+def form_figures_report(workspace, start, end):
+    """Forms 941, 940 and W-2 line figures for the year of the start date, to copy onto the IRS forms."""
+    from aera import tax_forms
+    from aera.payroll_run_store import load_pay_runs
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    year = int(start[:4]) if start[:4] in ("2026", "2027") else 2026
+    runs = load_pay_runs(CompanyStore(workspace.path))
+    paid = [run for run in runs if run.status == "approved" and run.pay_date.year == year]
+    rows = [["Form", "Period or employee", "Line or box", "Amount"]]
+
+    def add(form, who, values, names):
+        for key in names:
+            value = values[key]
+            rows.append([form, who, key, str(value) if key == "1" and form == "941" else f"{value:.2f}"])
+
+    try:
+        for quarter in sorted({(run.pay_date.month - 1) // 3 + 1 for run in paid}):
+            add("941", f"{year} Q{quarter}", tax_forms.form_941(runs, quarter, year=year),
+                ("1", "2", "3", "5a", "5a_tax", "5b", "5b_tax", "5c", "5c_tax", "5d", "5d_tax", "5e", "6", "7", "12"))
+        if paid:
+            add("940", str(year), tax_forms.form_940(runs, year=year), ("3", "4", "5", "6", "7", "8", "9", "11", "12"))
+            for employee_id, name in tax_forms.employees_paid(runs, year=year):
+                w2 = tax_forms.form_w2(runs, employee_id, year=year)
+                add("W-2", name, w2, ("1", "2", "3", "4", "5", "6", "7", "16", "17"))
+                rows.extend(["W-2", name, f"12 {code}", f"{amount:.2f}"] for code, amount in w2["12"].items())
+    except tax_forms.TaxFormError as error:
+        raise ValueError(str(error)) from None
+    if not paid:
+        rows.append(["", f"No approved pay runs in {year}.", "", ""])
+    elif year != 2026:
+        rows.append(["940", str(year), "note", "before any FUTA credit reduction, which is announced late in the year"])
+    return report_view.ReportResult("form_figures", f"Payroll Form Figures {year}", tuple(rows))
 
 
 def tip_credit_report(workspace, start, end):

@@ -887,7 +887,8 @@ class ItemizedDocs(Screen):
         from aera import itemized_documents
         accounts = _chart_accounts(ws)
         labels = _account_labels(accounts)
-        parties = sorted({p.get("name", "") for p in services.list_parties(ws) if p.get("name")})
+        parties = sorted({p.get("name", "") for p in services.list_parties(ws)
+                          if p.get("name") and not p.get("inactive")})
         tax = [a for a in accounts if a.get("account_type") in itemized_documents.TAX_ACCOUNT_TYPES]
         return [_field("kind", "Type", "Invoice (AR)", ["Invoice (AR)", "Bill (AP)"]),
                 _field("party", "Customer or vendor", "", parties),

@@ -26,6 +26,7 @@ import threading
 import time
 from urllib.parse import urlparse, parse_qs
 
+from aera.plain_errors import plain
 from aera import __version__, icons
 from aera import encryption, security, web_screens
 from aera.company import CompanyService, list_companies, company_path
@@ -524,7 +525,7 @@ async function show(panel){
    const glAccts=await api('GET','/api/reports/accounts?path='+p);
    let glopts='<option value="">(choose for general ledger)</option>';for(const a of glAccts){glopts+='<option value="'+esc(a.account_id)+'">'+esc(a.name)+'</option>';}
    let exp='';for(const fmt of ['csv','html','xlsx','pdf']){exp+=' <button onclick="exportReport('+hq(fmt)+')">Export '+esc(fmt.toUpperCase())+'</button>';}
-   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="cash_flow">Cash flow</option><option value="by_customer">Sales by customer</option><option value="by_vendor">Purchases by vendor</option><option value="unemployment">State unemployment by quarter</option><option value="federal_deposits">Federal payroll deposits</option><option value="tip_credit">Employer tip credit (Form 8846)</option><option value="state_programs">State payroll programs by quarter</option><option value="state_wage_detail">State wage detail by quarter</option><option value="bank_duplicates">Possible duplicate bank lines</option><option value="sales_tax_figures">Sales tax source figures</option><option value="backup_withholding">Backup withholding (Form 945)</option><option value="by_job">Profit and loss by job</option><option value="by_project">Profit and loss by project</option><option value="by_class">Profit and loss by class</option><option value="by_fund">Profit and loss by fund</option></select></div><div><label>Columns</label><select id="r-columns"><option value="total">Total only</option><option value="year">Years</option><option value="quarter">Quarters</option><option value="month">Months</option></select></div><div><label>Start</label><input id="r-start" type="date" value="2026-01-01"></div><div><label>End</label><input id="r-end" type="date" value="2026-12-31"></div><div><label>Account (general ledger)</label><select id="r-account">'+glopts+'</select></div></div><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
+   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="cash_flow">Cash flow</option><option value="by_customer">Sales by customer</option><option value="by_vendor">Purchases by vendor</option><option value="unemployment">State unemployment by quarter</option><option value="federal_deposits">Federal payroll deposits</option><option value="tip_credit">Employer tip credit (Form 8846)</option><option value="form_figures">Payroll form figures (941, 940, W-2)</option><option value="state_programs">State payroll programs by quarter</option><option value="state_wage_detail">State wage detail by quarter</option><option value="bank_duplicates">Possible duplicate bank lines</option><option value="sales_tax_figures">Sales tax source figures</option><option value="backup_withholding">Backup withholding (Form 945)</option><option value="by_job">Profit and loss by job</option><option value="by_project">Profit and loss by project</option><option value="by_class">Profit and loss by class</option><option value="by_fund">Profit and loss by fund</option></select></div><div><label>Columns</label><select id="r-columns"><option value="total">Total only</option><option value="year">Years</option><option value="quarter">Quarters</option><option value="month">Months</option></select></div><div><label>Start</label><input id="r-start" type="date" value="2026-01-01"></div><div><label>End</label><input id="r-end" type="date" value="2026-12-31"></div><div><label>Account (general ledger)</label><select id="r-account">'+glopts+'</select></div></div><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
   }else if(panel==='assets'){
    const d=await api('GET','/api/assets?path='+p);
    state.assets=d;
@@ -1487,9 +1488,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         except security.AccessDenied as error:
             _json(self, 403, {"error": str(error)})
         except (ValueError, PermissionError, OSError) as error:
-            _json(self, 400, {"error": str(error)})
+            _json(self, 400, {"error": plain(error)})
         except Exception as error:
-            _json(self, 400, {"error": str(error)})
+            _json(self, 400, {"error": plain(error)})
 
     def _unlock_if_needed(self, path, body):
         if encryption.is_encrypted(path) and encryption.key_for(path) is None:
