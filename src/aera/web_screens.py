@@ -137,7 +137,7 @@ def _convert(sheet, data, values):
         amount, done, status = sheet.next_part(row)
         sheet.compute(data)
         services.create_document(sheet.workspace, kind, party["id"], str(amount), _today())
-        row[:] = (list(row) + ["", ""])[:7]
+        row[:] = (list(row) + [""] * 9)[:9]
         row[4], row[5], row[6] = status, f"{done:.2f}", ""
     update_group(CompanyStore(sheet.workspace.path), "orders", dict, lambda _c: (data, data))
     return Result(message="Converted. See Documents.")

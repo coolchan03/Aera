@@ -1,4 +1,4 @@
-Aera 1.0.0-pre26 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre27 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,7 +13,6 @@ Aera 1.0.0-pre26 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre25**
-- Fixed: on an estimate or purchase order with item lines, an amount typed under "Convert now" was ignored and
-  everything left was billed. It is now refused, as is billing by lines after part was billed by amount.
-- A failed bank feed connection no longer says "Nothing was saved" twice.
+**New since 1.0.0-pre26**
+- Estimates can carry sales tax: enter the rate and tax account on the estimate, and each invoice made from its
+  item lines includes the tax.
