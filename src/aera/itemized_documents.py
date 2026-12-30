@@ -304,7 +304,8 @@ def _normalized(store, fields, *, book, exclude_draft=None, existing_doc=None):
                        (inventory.item_from_dict(row) for row in raw_inventory.get("items") or [])}
     except ValueError as error:
         raise ItemizedError(f"Saved inventory items are not valid: {error}") from None
-    wanted_type = LINE_ACCOUNT_TYPES[kind]
+    opening = bool(fields.get("opening"))  # a balance brought over posts to equity, not income or expense
+    wanted_type = ("EQUITY",) if opening else LINE_ACCOUNT_TYPES[kind]
     lines = []
     for index, line in enumerate(numbers["lines"], 1):
         account = accounts.get(line["account_id"])
@@ -366,6 +367,8 @@ def _normalized(store, fields, *, book, exclude_draft=None, existing_doc=None):
         "terms": terms, "due_date": due_date, "document_number": document_number,
         "class_name": class_name, "project": project, "location": location, "memo": memo,
     }
+    if opening:
+        details["opening"] = True
     normalized = {
         "kind": kind, "party_id": party_id, "document_number": document_number, "posted_on": posted_on,
         "due_date": due_date, "terms": terms, "lines": lines, "discount": _cents_text(numbers["discount"]),
@@ -690,7 +693,7 @@ def validate_posting_accounts(doc, native_accounts):
     details = doc.get("details") or {}
     by_id = {account.account_id: account for account in native_accounts}
     receivable = doc.get("kind") == "AR"
-    wanted = LINE_ACCOUNT_TYPES["AR" if receivable else "AP"]
+    wanted = ("EQUITY",) if details.get("opening") else LINE_ACCOUNT_TYPES["AR" if receivable else "AP"]
     for index, line in enumerate(details.get("lines", []), 1):
         account = by_id.get(line.get("account_id"))
         if account is None:

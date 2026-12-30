@@ -2,6 +2,7 @@
 
 Widgets call these functions only. Posting and reading go through CompanyService and CompanyStore.
 """
+import dataclasses
 import os
 import sqlite3
 from datetime import date
@@ -582,12 +583,44 @@ def reverse_bank_signs(workspace):
 
 
 def import_parties(workspace, text):
-    """Customers, vendors and items from CSV or QuickBooks IIF text. Returns (added, already there)."""
+    """Customers, vendors, items or unpaid invoices and bills from CSV or QuickBooks IIF text.
+    Returns (added, already there)."""
     _permit(workspace, "records")
+    from aera.ui import sales
+    if sales.is_open_list(text):
+        return sales.import_open(workspace, text)
     from aera import list_import
     from aera.ui import entry_service
     income = [name for _id, name, kind in entry_service.accounts(workspace) if str(kind).upper() == "INCOME"]
     return list_import.import_lists(_records_store(workspace), text, income)
+
+
+def set_logo(workspace, data):
+    """Keep (or with no data, remove) the picture printed on invoices and statements."""
+    import base64
+    from aera.company_records import update_group
+    _permit(workspace, "accounts")
+    if data and not (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff"):
+        raise ValueError("Choose a PNG or JPEG picture.")
+    if len(data) > 500_000:
+        raise ValueError("The logo must be under 500 KB.")
+    if data:
+        import io
+        from PIL import Image
+        try:
+            with Image.open(io.BytesIO(data)) as picture:
+                picture.load()
+        except Exception:  # Pillow raises several kinds for a damaged file
+            raise ValueError("That picture cannot be read.") from None
+    saved = {"data": base64.b64encode(data).decode("ascii")} if data else {}
+    update_group(_records_store(workspace), "logo", dict, lambda _current: (saved, saved))
+
+
+def logo_bytes(workspace):
+    import base64
+    from aera.company_records import load_state
+    saved = load_state(CompanyStore(workspace.path)).get("logo") or {}
+    return base64.b64decode(saved.get("data") or "")
 
 
 def import_chart(workspace, rows, *, command_id=None):
@@ -639,7 +672,57 @@ def printed_invoice(workspace, choice):
     rows, amounts = book_reports.printed_document(document, paid, credits, letterhead, contact)
     demo = " [DEMO]" if workspace.demo else ""
     return report_view.ReportResult("printed_invoice", f"{business}: {rows[3][0].split(',')[0]}{demo}",
-                                    tuple(map(tuple, rows)), amount_columns=amounts)
+                                    tuple(map(tuple, rows)), amount_columns=amounts,
+                                    logo=logo_bytes(workspace))
+
+
+def vendors_1099(workspace, start, end):
+    """What was paid to each vendor marked for a 1099, and whether their W-9 is on file. Card payments are
+    reported by the card company, so check how each was paid before filing."""
+    from decimal import Decimal
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    paid = {}
+    for doc in (book.to_dict()["documents"] if book else []):
+        if doc["kind"] != "AP":
+            continue
+        for payment in doc["payments"]:
+            if start <= payment[2] <= end:
+                paid[doc["party"]] = paid.get(doc["party"], Decimal("0")) + Decimal(payment[1])
+    marked = [p for p in list_parties(workspace) if p["kind"] == "vendor" and p.get("form_1099") == "yes"]
+    if not marked:
+        return report_view.ReportResult("vendors_1099", "1099 Vendors and W-9s", (), "no data",
+                                        "Mark vendors for a 1099 under Customers and vendors.")
+    rows = [["Vendor", "W-9 received", "Paid in period"]]
+    rows += [[p["name"], p.get("w9_received") or "MISSING", f"{paid.get(p['id'], Decimal('0')):.2f}"] for p in marked]
+    return report_view.ReportResult("vendors_1099", f"1099 Vendors and W-9s {start} to {end}", tuple(map(tuple, rows)))
+
+
+def positive_pay(workspace, start, end):
+    """Checks dated start..end, to give the bank. Banks want their own column order: check yours first."""
+    from aera.ui import check_service, report_view
+    checks = [row for row in check_service.rows(workspace) if start <= row[1] <= end]
+    if not checks:
+        return report_view.ReportResult("positive_pay", "Positive Pay", (), "no data", "No checks in this period.")
+    rows = [("Check number", "Date", "Payee", "Status", "Amount")]
+    rows += [(str(number), day, payee, status, amount) for number, day, payee, amount, status in checks]
+    return report_view.ReportResult("positive_pay", f"Positive Pay {start} to {end}", tuple(rows))
+
+
+def sales_by_rep(workspace, start, end):
+    """Invoiced before tax, grouped by the sales rep on each customer's record."""
+    from aera import book_reports
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    reps = {p["id"]: str(p.get("sales_rep") or "").strip() for p in list_parties(workspace)}
+    rows = book_reports.by_rep(book, reps, start, end) if book else None
+    if not rows:
+        return report_view.ReportResult("sales_by_rep", "Sales by Sales Rep", (), "no data",
+                                        "No invoices in this period.")
+    return report_view.ReportResult("sales_by_rep", f"Sales by Sales Rep {start} to {end}"
+                                    + (" [DEMO]" if workspace.demo else ""), tuple(map(tuple, rows)))
 
 
 def packing_slip(workspace, choice):
@@ -845,6 +928,12 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
+    if kind == "vendors_1099":
+        return vendors_1099(workspace, start, end)
+    if kind == "positive_pay":
+        return positive_pay(workspace, start, end)
+    if kind == "sales_by_rep":
+        return sales_by_rep(workspace, start, end)
     if kind in ("by_customer", "by_vendor"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
@@ -856,7 +945,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     if kind == "printed_invoice":
         return printed_invoice(workspace, account)
     if kind == "customer_statement":
-        return customer_statement(workspace, start, end, account)
+        result = customer_statement(workspace, start, end, account)
+        return dataclasses.replace(result, logo=logo_bytes(workspace))
     if kind in BOOK_REPORTS:
         return book_report(workspace, kind, start, end)
     if kind == "form_figures":
@@ -1369,7 +1459,8 @@ def sales_tax_report(workspace, start, end):
     totals = {}
     for doc in (book.to_dict()["documents"] if book else []):
         details = doc.get("details") or {}
-        if doc["kind"] != "AR" or not details.get("itemized") or not start <= doc["posted_on"] <= end:
+        if (doc["kind"] != "AR" or not details.get("itemized") or not start <= doc["posted_on"] <= end
+                or details.get("opening")):
             continue
         n = itemized_documents._compute({"kind": "AR", "lines": details["lines"],
                                          "discount": details.get("discount", "0"),
@@ -1409,7 +1500,8 @@ def sales_by_customer(workspace, start, end, kind="by_customer"):
     book = load_state(CompanyStore(workspace.path)).get("receivables")
     totals = {}
     for doc in (book.to_dict()["documents"] if book else []):
-        if doc["kind"] == ("AR" if kind == "by_customer" else "AP") and start <= doc["posted_on"] <= end:
+        if (doc["kind"] == ("AR" if kind == "by_customer" else "AP") and start <= doc["posted_on"] <= end
+                and not (doc.get("details") or {}).get("opening")):
             net = Decimal(doc["total"]) - sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0"))
             totals[doc["party"]] = totals.get(doc["party"], Decimal("0")) + net
     who, what, title = (("Customer", "Invoiced", "Sales by Customer") if kind == "by_customer"

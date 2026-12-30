@@ -4,7 +4,9 @@ calculation modules. Only "Convert" creates anything outside the screen."""
 from datetime import date
 from decimal import Decimal
 
-from PySide6.QtWidgets import (QMessageBox, QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton, QTableWidgetItem,
+from pathlib import Path
+
+from PySide6.QtWidgets import (QFileDialog, QMessageBox, QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from aera import documents, schedules
@@ -457,12 +459,36 @@ class BusinessInfoPage(WorksheetPage):
     group, title, hint = logic.group, logic.title, logic.hint
     tables, result_headers = logic.tables, logic.result_headers
 
+    def extra_buttons(self, layout):
+        self._button(layout, "Choose logo...", self.choose_logo)
+        self._button(layout, "Remove logo", lambda: self.set_logo(b""))
+
+    def choose_logo(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Logo for printed documents", "", "Pictures (*.png *.jpg *.jpeg)")
+        if path:
+            self.set_logo(Path(path).read_bytes())
+
+    def set_logo(self, data):
+        from aera.ui import services
+        try:
+            services.set_logo(self.window.workspace, data)
+        except (ValueError, PermissionError, OSError, RuntimeError) as error:
+            self.notice.setText(str(error))
+            return
+        self.notice.setText("Logo saved. It prints on invoices and statements." if data else "Logo removed.")
+
 
 class DiscountPage(SalesReceiptPage):
     logic = wl.DiscountSheet
     group, title, hint = logic.group, logic.title, logic.hint
     tables, result_headers = logic.tables, logic.result_headers
     button, action, question = "Apply the discount...", "give", "Apply this discount and post it?"
+
+
+class PriceLevelsPage(WorksheetPage):
+    logic = wl.PriceLevelsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
 
 class ProductsPage(WorksheetPage):
@@ -477,5 +503,5 @@ class CreditLimitsPage(WorksheetPage):
     tables, result_headers = logic.tables, logic.result_headers
 
 
-PAGES = {"products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+PAGES = {"pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}

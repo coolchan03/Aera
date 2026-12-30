@@ -42,6 +42,23 @@ def _text(fields, key, limit):
     return value
 
 
+def _yes_no(fields):
+    text = str(fields.get("form_1099", "") or "").strip().lower()
+    if text not in ("", "yes", "no"):
+        raise RecordError("1099 vendor must be yes, no or empty")
+    return "yes" if text == "yes" else ""
+
+
+def _w9_date(fields):
+    text = str(fields.get("w9_received", "") or "").strip()
+    if text:
+        try:
+            text = date.fromisoformat(text).isoformat()
+        except ValueError:
+            raise RecordError("give the W-9 date as YYYY-MM-DD") from None
+    return text
+
+
 def party_problems(fields):
     """Every problem with a contact record, as readable sentences. Empty when it is valid."""
     problems = []
@@ -70,6 +87,11 @@ def validate_party(fields):
         "email": _text(fields, "email", 200),
         "phone": _text(fields, "phone", 30),
         "default_terms": _text(fields, "default_terms", 100),
+        "ship_to": _text(fields, "ship_to", 300),
+        "price_level": _text(fields, "price_level", 50),
+        "sales_rep": _text(fields, "sales_rep", 100),
+        "form_1099": _yes_no(fields),
+        "w9_received": _w9_date(fields),
     }
 
 

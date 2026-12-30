@@ -43,15 +43,20 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 - 2026-12-30 pass 13: item import from CSV and QuickBooks IIF into the products list.
 
-## Gaps against QuickBooks Desktop and SlowBooks (not built)
-1. Company logo on printed documents.
-2. Price levels, sales reps, separate ship-to addresses.
+- 2026-12-30 pass 14: price levels, sales reps, ship-to, logo, unpaid invoice import, 1099/W-9 report,
+  positive pay, .qbo, local AI server no longer goes through a proxy.
 
-Import of opening open invoices and bills from QuickBooks or SlowBooks is not built.
+## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
+- Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
+- Departments and custom dimensions on transaction lines.
+- Configurable register columns.
+- Scheduled rotating backups (rotation exists in code; nothing runs it on a schedule).
+- Encryption by default for company files; passwords are optional.
+- Plaid feeds. Positive pay is a generic list, not any bank's layout.
+- Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
 - Bank import and reconciliation screens on desktop with real rows selected.
-- AI screen blocks for up to 30 seconds per click when no local model server is running.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

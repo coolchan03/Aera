@@ -64,14 +64,19 @@ class PartyDialog(QDialog):
         self.kind = QComboBox()
         self.kind.addItem("Customer", "customer")
         self.kind.addItem("Vendor", "vendor")
-        self.fields = {k: QLineEdit() for k in ("name", "address", "email", "phone", "default_terms")}
+        self.fields = {k: QLineEdit() for k in ("name", "address", "email", "phone", "default_terms",
+                                                          "ship_to", "price_level", "sales_rep",
+                                                          "form_1099", "w9_received")}
         self.fields["name"].setPlaceholderText("required")
         self.error = QLabel()
         self.error.setWordWrap(True)
         form = QFormLayout()
         form.addRow("Type", self.kind)
         for key, label in (("name", "Name"), ("address", "Address"), ("email", "Email"),
-                           ("phone", "Phone"), ("default_terms", "Default terms")):
+                           ("phone", "Phone"), ("default_terms", "Default terms"),
+                           ("ship_to", "Ship to (if different)"), ("price_level", "Price level"),
+                           ("sales_rep", "Sales rep"), ("form_1099", "1099 vendor (yes or no)"),
+                           ("w9_received", "W-9 received on (YYYY-MM-DD)")):
             form.addRow(label, self.fields[key])
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._save)
@@ -277,7 +282,7 @@ class PartiesPage(QWidget):
         """Customers and vendors from a CSV or QuickBooks IIF file."""
         from pathlib import Path
         if path is None:
-            path, _ = QFileDialog.getOpenFileName(self, "Import customers, vendors or items", "",
+            path, _ = QFileDialog.getOpenFileName(self, "Import customers, vendors, items or unpaid invoices", "",
                                                   "Lists (*.csv *.iif *.txt);;All files (*)")
             if not path:
                 return

@@ -14,6 +14,8 @@ Run:  python -m aera.web --port 8000 [--dir <company folder>]
 """
 from __future__ import annotations
 
+import binascii
+import base64
 import argparse
 from datetime import date
 import ipaddress
@@ -354,7 +356,7 @@ function saveFile(name,b64){
  const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
  const url=URL.createObjectURL(new Blob([bytes]));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 }
-const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:itemized','s:salesreceipt','s:financecharge','s:products','s:creditlimits','s:discount','s:search','s:businessinfo','s:openingbalances','s:receivepayments','s:copydoc','s:memorized','s:paybills','s:writeoff','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:employerrates','s:openingpayroll','s:dewithholding','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','s:statereturns','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:payoffquote','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:periodlock','s:exchange','s:loanapproval','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
+const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:itemized','s:salesreceipt','s:financecharge','s:products','s:pricelevels','s:creditlimits','s:discount','s:search','s:businessinfo','s:openingbalances','s:receivepayments','s:copydoc','s:memorized','s:paybills','s:writeoff','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:employerrates','s:openingpayroll','s:dewithholding','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','s:statereturns','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:payoffquote','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:periodlock','s:exchange','s:loanapproval','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
 const TOOLBAR=/*TOOLBAR*/[];
 const ICONS=/*ICONS*/{};
 const CHEVRON='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
@@ -479,6 +481,7 @@ async function show(panel){
  try{
   if(panel.startsWith('s:')){
    await openScreen(panel.slice(2));
+   if(panel==='s:businessinfo'){main.insertAdjacentHTML('beforeend','<div class="panel"><h2>Logo on invoices and statements (PNG or JPEG)</h2><div class="row"><div><label>Logo file</label><input id="lg-file" type="file" accept="image/png,image/jpeg"></div></div><p><button onclick="saveLogo(false)">Save logo</button> <button onclick="saveLogo(true)">Remove logo</button></p><p id="lg-msg" class="error"></p></div>');}
   }else if(panel==='dashboard'){
    const [d,t,r]=await Promise.all([api('GET','/api/dashboard?path='+p),api('GET','/api/tasks?path='+p),api('GET','/api/reconciliation?path='+p)]);
    const money=v=>v===null||v===undefined?'-':esc(v);
@@ -525,7 +528,7 @@ async function show(panel){
    const glAccts=await api('GET','/api/reports/accounts?path='+p);
    let glopts='<option value="">(choose for general ledger)</option>';for(const a of glAccts){glopts+='<option value="'+esc(a.account_id)+'">'+esc(a.name)+'</option>';}
    let exp='';for(const fmt of ['csv','html','xlsx','pdf']){exp+=' <button onclick="exportReport('+hq(fmt)+')">Export '+esc(fmt.toUpperCase())+'</button>';}
-   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="cash_flow">Cash flow</option><option value="by_customer">Sales by customer</option><option value="by_vendor">Purchases by vendor</option><option value="sales_by_item">Sales by item</option><option value="purchases_by_item">Purchases by item</option><option value="profit_and_loss_vs_last_year">Profit and Loss vs Year Before</option><option value="balance_sheet_vs_last_year">Balance Sheet vs Year Before</option><option value="cash_basis_profit_and_loss">Profit and Loss, Cash Basis</option><option value="ar_aging">Accounts Receivable Aging</option><option value="ap_aging">Accounts Payable Aging</option><option value="open_invoices">Open Invoices</option><option value="open_bills">Unpaid Bills</option><option value="customer_statements">Customer Statements</option><option value="customer_statement">Statement for One Customer</option><option value="printed_invoice">Printed Invoice or Bill</option><option value="packing_slip">Packing Slip</option><option value="reconciliation_report">Bank Reconciliation</option><option value="journal">Journal</option><option value="unemployment">State unemployment by quarter</option><option value="federal_deposits">Federal payroll deposits</option><option value="tip_credit">Employer tip credit (Form 8846)</option><option value="form_figures">Payroll form figures (941, 940, W-2)</option><option value="state_programs">State payroll programs by quarter</option><option value="state_wage_detail">State wage detail by quarter</option><option value="bank_duplicates">Possible duplicate bank lines</option><option value="sales_tax_figures">Sales tax source figures</option><option value="backup_withholding">Backup withholding (Form 945)</option><option value="by_job">Profit and loss by job</option><option value="by_project">Profit and loss by project</option><option value="by_class">Profit and loss by class</option><option value="by_fund">Profit and loss by fund</option></select></div><div><label>Columns</label><select id="r-columns"><option value="total">Total only</option><option value="year">Years</option><option value="quarter">Quarters</option><option value="month">Months</option></select></div><div><label>Start</label><input id="r-start" type="date" value="2026-01-01"></div><div><label>End</label><input id="r-end" type="date" value="2026-12-31"></div><div><label>Account, customer or invoice</label><select id="r-account">'+glopts+'</select></div></div><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
+   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="cash_flow">Cash flow</option><option value="by_customer">Sales by customer</option><option value="by_vendor">Purchases by vendor</option><option value="sales_by_item">Sales by item</option><option value="purchases_by_item">Purchases by item</option><option value="sales_by_rep">Sales by sales rep</option><option value="vendors_1099">1099 vendors and W-9s</option><option value="positive_pay">Positive pay (issued checks)</option><option value="profit_and_loss_vs_last_year">Profit and Loss vs Year Before</option><option value="balance_sheet_vs_last_year">Balance Sheet vs Year Before</option><option value="cash_basis_profit_and_loss">Profit and Loss, Cash Basis</option><option value="ar_aging">Accounts Receivable Aging</option><option value="ap_aging">Accounts Payable Aging</option><option value="open_invoices">Open Invoices</option><option value="open_bills">Unpaid Bills</option><option value="customer_statements">Customer Statements</option><option value="customer_statement">Statement for One Customer</option><option value="printed_invoice">Printed Invoice or Bill</option><option value="packing_slip">Packing Slip</option><option value="reconciliation_report">Bank Reconciliation</option><option value="journal">Journal</option><option value="unemployment">State unemployment by quarter</option><option value="federal_deposits">Federal payroll deposits</option><option value="tip_credit">Employer tip credit (Form 8846)</option><option value="form_figures">Payroll form figures (941, 940, W-2)</option><option value="state_programs">State payroll programs by quarter</option><option value="state_wage_detail">State wage detail by quarter</option><option value="bank_duplicates">Possible duplicate bank lines</option><option value="sales_tax_figures">Sales tax source figures</option><option value="backup_withholding">Backup withholding (Form 945)</option><option value="by_job">Profit and loss by job</option><option value="by_project">Profit and loss by project</option><option value="by_class">Profit and loss by class</option><option value="by_fund">Profit and loss by fund</option></select></div><div><label>Columns</label><select id="r-columns"><option value="total">Total only</option><option value="year">Years</option><option value="quarter">Quarters</option><option value="month">Months</option></select></div><div><label>Start</label><input id="r-start" type="date" value="2026-01-01"></div><div><label>End</label><input id="r-end" type="date" value="2026-12-31"></div><div><label>Account, customer or invoice</label><select id="r-account">'+glopts+'</select></div></div><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
   }else if(panel==='assets'){
    const d=await api('GET','/api/assets?path='+p);
    state.assets=d;
@@ -580,10 +583,10 @@ async function show(panel){
   }else if(panel==='taxes'){
    main.innerHTML='<div class="panel"><h2>Employer payroll tax estimate</h2><p class="note">Estimate only, from the saved draft table for one year. Not for filing. Nothing is saved.</p><div class="row"><div><label>Year</label><input id="tx-year" value="2026" inputmode="numeric"></div><div><label>Wages per employee (comma separated)</label><input id="tx-wages" placeholder="60000, 45000"></div></div><p><button class="primary" onclick="taxEstimate()">Estimate</button></p><div id="tx-out" class="data"></div></div>';
   }else if(panel==='parties'){
-   const d=(await api('GET','/api/parties?path='+p)).filter(x=>state.showInactiveParties||!x.inactive);
-   let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.name)+(x.inactive?' (inactive)':'')+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.email||'')+'</td><td><button onclick="editParty('+hq(x.id)+','+hq(x.kind)+','+hq(x.name)+','+hq(x.email||'')+')">Edit</button> <button onclick="partyHistory('+hq(x.id)+')">History</button> <button onclick="mergeParty('+hq(x.id)+')">Merge</button> <button onclick="toggleParty('+hq(x.id)+','+x.inactive+')">'+(x.inactive?'Make active':'Make inactive')+'</button></td></tr>';}
+   const d=(await api('GET','/api/parties?path='+p)).filter(x=>state.showInactiveParties||!x.inactive);state.parties=d;
+   let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.name)+(x.inactive?' (inactive)':'')+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.email||'')+'</td><td><button onclick="editParty('+hq(x.id)+')">Edit</button> <button onclick="partyHistory('+hq(x.id)+')">History</button> <button onclick="mergeParty('+hq(x.id)+')">Merge</button> <button onclick="toggleParty('+hq(x.id)+','+x.inactive+')">'+(x.inactive?'Make active':'Make inactive')+'</button></td></tr>';}
    main.innerHTML='<div class="panel"><h2>Customers and vendors</h2><p><label><input type="checkbox" '+(state.showInactiveParties?'checked ':'')+'onchange="state.showInactiveParties=this.checked;show(&quot;parties&quot;)"> Show inactive</label></p><table><tr><th>Id</th><th>Name</th><th>Kind</th><th>Email</th><th></th></tr>'+rows+'</table></div>'+
-    '<div class="panel"><h2>Add or edit party</h2><div class="row"><div><label>Party id (edit only)</label><input id="p-id"></div><div><label>Kind</label><select id="p-kind"><option value="customer">customer</option><option value="vendor">vendor</option></select></div><div><label>Name</label><input id="p-name"></div><div><label>Email</label><input id="p-email"></div></div><p><button class="primary" onclick="saveParty()">Save party</button></p><p id="pmsg" class="error"></p></div>'+'<div class="panel"><h2>Import customers, vendors or items (CSV, or a QuickBooks .iif file)</h2><div class="row"><div><label>List file</label><input id="p-file" type="file"></div></div><p><button onclick="importParties()">Import list</button></p><p id="pimsg" class="error"></p></div>'+'<div class="panel"><h2>Party history</h2><div id="p-hist" class="data"></div></div>';
+    '<div class="panel"><h2>Add or edit party</h2><div class="row"><div><label>Party id (edit only)</label><input id="p-id"></div><div><label>Kind</label><select id="p-kind"><option value="customer">customer</option><option value="vendor">vendor</option></select></div><div><label>Name</label><input id="p-name"></div><div><label>Email</label><input id="p-email"></div><div><label>Phone</label><input id="p-phone"></div><div><label>Address</label><input id="p-address"></div><div><label>Ship to (if different)</label><input id="p-ship_to"></div><div><label>Default terms</label><input id="p-default_terms"></div><div><label>Price level</label><input id="p-price_level"></div><div><label>Sales rep</label><input id="p-sales_rep"></div><div><label>1099 vendor (yes or no)</label><input id="p-form_1099"></div><div><label>W-9 received on (YYYY-MM-DD)</label><input id="p-w9_received"></div></div><p><button class="primary" onclick="saveParty()">Save party</button></p><p id="pmsg" class="error"></p></div>'+'<div class="panel"><h2>Import customers, vendors, items or unpaid invoices (CSV, or a QuickBooks .iif file)</h2><div class="row"><div><label>List file</label><input id="p-file" type="file"></div></div><p><button onclick="importParties()">Import list</button></p><p id="pimsg" class="error"></p></div>'+'<div class="panel"><h2>Party history</h2><div id="p-hist" class="data"></div></div>';
   }else if(panel==='documents'){
    const d=await api('GET','/api/documents?path='+p);
    let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.party_id)+'</td><td>'+esc(x.total)+'</td><td>'+esc(x.balance)+'</td><td>'+esc(x.posted_on)+'</td><td>'+esc(x.status)+'</td><td>'+esc(x.ledger)+'</td><td><button onclick="postDocument('+hq(x.id)+')">Post</button></td></tr>';}
@@ -876,15 +879,19 @@ async function addUser(){
   show('users');
  }catch(e){$('umsg').textContent=e.message;}
 }
+const PARTY_FIELDS=['name','email','phone','address','ship_to','default_terms','price_level','sales_rep','form_1099','w9_received'];
 async function saveParty(){
  try{
-  await api('POST','/api/parties',{path:state.path,party_id:$('p-id').value||undefined,was:state.partyWas&&state.partyWas.id===$('p-id').value?state.partyWas.was:undefined,kind:$('p-kind').value,name:$('p-name').value,email:$('p-email').value});
+  const body={path:state.path,party_id:$('p-id').value||undefined,was:state.partyWas&&state.partyWas.id===$('p-id').value?state.partyWas.was:undefined,kind:$('p-kind').value};
+  for(const k of PARTY_FIELDS){body[k]=$('p-'+k).value;}
+  await api('POST','/api/parties',body);
   show('parties');
  }catch(e){$('pmsg').textContent=e.message;}
 }
-async function editParty(id,kind,name,email){
- state.partyWas={id,was:{name,email}};
- $('p-id').value=id; $('p-kind').value=kind; $('p-name').value=name; $('p-email').value=email;
+async function editParty(id){
+ const x=(state.parties||[]).find(y=>y.id===id);if(!x){return;}
+ const was={};for(const k of PARTY_FIELDS){was[k]=x[k]||'';$('p-'+k).value=was[k];}
+ state.partyWas={id,was};$('p-id').value=id;$('p-kind').value=x.kind;
 }
 async function partyHistory(id){
  try{const d=await api('GET','/api/parties/history?path='+encodeURIComponent(state.path)+'&party_id='+encodeURIComponent(id)); $('p-hist').innerHTML=pretty(d);}
@@ -960,6 +967,15 @@ async function toggleParty(id,active){try{await api('POST','/api/parties/active'
 async function deleteAccount(id){
  if(!await ask('Delete this account?','Account '+id+'. An account with entries is refused.',[],'Delete',true)){return;}
  try{await api('POST','/api/accounts',{path:state.path,action:'delete',account_id:id}); show('accounts');}catch(e){$('acmsg').textContent=e.message;}
+}
+async function saveLogo(remove){
+ try{
+  let data='';
+  if(!remove){const f=$('lg-file').files[0]; if(!f){throw new Error('Choose a picture first.');}
+   const bytes=new Uint8Array(await f.arrayBuffer());let s='';for(const b of bytes){s+=String.fromCharCode(b);}data=btoa(s);}
+  await api('POST','/api/logo',{path:state.path,content_b64:data});
+  $('lg-msg').textContent='';toast(remove?'Logo removed.':'Logo saved.');
+ }catch(e){$('lg-msg').textContent=e.message;}
 }
 async function importParties(){
  try{
@@ -1380,7 +1396,6 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             transaction_id = params.get("transaction_id", [None])[0]
             return _json(self, 200, services.list_attachments(ws, transaction_id))
         if route == "/api/attachments/content":
-            import base64
             record, data = services.read_attachment(ws, params.get("attachment_id", [""])[0])
             return _json(self, 200, {"record": record, "data_b64": base64.b64encode(data).decode("ascii")})
         if route == "/api/parties":
@@ -1777,6 +1792,14 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "records")
             services.merge_parties(ws, body.get("party_id", ""), body.get("target_id", ""))
             return _json(self, 200, {"ok": True})
+        if route == "/api/logo":
+            self._require(session, "accounts")
+            try:
+                data = base64.b64decode(str(body.get("content_b64") or ""), validate=True)
+            except (binascii.Error, ValueError):
+                raise ValueError("Choose a PNG or JPEG picture.") from None
+            services.set_logo(ws, data)
+            return _json(self, 200, {"ok": True})
         if route == "/api/parties/import":
             self._require(session, "records")
             added, skipped = services.import_parties(ws, str(body.get("text") or ""))
@@ -1877,7 +1900,6 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 201, {"name": saved.name, "version": saved.version, "lines": len(saved.lines)})
         if route == "/api/attachments":
             self._require(session, "records")
-            import base64
             try:
                 data = base64.b64decode(str(body.get("data_b64", "")).encode("ascii"), validate=True)
             except ValueError:
@@ -1991,7 +2013,6 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, {"ok": True})
         if route in ("/api/banking/import", "/api/banking/advice"):
             self._require(session, "records")
-            import base64
             try:
                 data = base64.b64decode(str(body.get("data_b64", "")).encode("ascii"), validate=True)
             except ValueError:
@@ -2009,7 +2030,6 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, counts)
         if route == "/api/ocr/receipt":
             self._require(session, "records")
-            import base64
             try:
                 data = base64.b64decode(str(body.get("data_b64", "")).encode("ascii"), validate=True)
             except ValueError:
@@ -2025,7 +2045,6 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 CompanyStore(ws.path), ids, bool(body.get("excluded", True)))})
         if route == "/api/banking/table":
             self._require(session, "records")
-            import base64
             from aera import import_table as table
             rows = table.read_grid(base64.b64decode(str(body.get("data_b64", ""))), body.get("filename", ""))
             if body.get("header_row") is None:

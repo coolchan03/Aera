@@ -9,9 +9,19 @@ deterministic keyword matcher is used instead.
 from __future__ import annotations
 
 import json
+import urllib.parse
 import urllib.request
 import urllib.error
 from typing import Any, Callable, List, Optional
+
+
+def _open(request, timeout):
+    """Like urlopen, but a model server on this computer is never reached through a system proxy, which
+    would leave the screen waiting for the whole timeout when nothing is listening."""
+    url = request if isinstance(request, str) else request.full_url
+    if urllib.parse.urlsplit(url).hostname in ("127.0.0.1", "localhost", "::1"):
+        return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout)
+    return urllib.request.urlopen(request, timeout=timeout)
 
 
 class OllamaUnavailable(RuntimeError):
@@ -46,7 +56,7 @@ def make_categorizer_llm(
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with _open(request, timeout=timeout) as response:
                 raw = json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, ValueError, OSError):
             return None
@@ -84,7 +94,7 @@ def make_chat_llm(*, base_url: str = "http://127.0.0.1:11434", model: str = "lla
             request = urllib.request.Request(
                 base_url.rstrip("/") + "/api/chat", data=json.dumps(body).encode("utf-8"),
                 headers={"Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with _open(request, timeout=timeout) as response:
                 raw = json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, ValueError, OSError):
             return None
@@ -96,7 +106,7 @@ def make_chat_llm(*, base_url: str = "http://127.0.0.1:11434", model: str = "lla
 
 def ollama_available(base_url: str = "http://127.0.0.1:11434", timeout: float = 3.0) -> bool:
     try:
-        with urllib.request.urlopen(base_url.rstrip("/") + "/api/tags", timeout=timeout) as response:
+        with _open(base_url.rstrip("/") + "/api/tags", timeout=timeout) as response:
             return response.status == 200
     except Exception:
         return False
@@ -105,7 +115,7 @@ def ollama_available(base_url: str = "http://127.0.0.1:11434", timeout: float = 
 def installed_models(base_url: str = "http://127.0.0.1:11434", timeout: float = 5.0, opener=None) -> List[str]:
     """Names of the models the Ollama server has (its /api/tags list). Raises ValueError when it can't be reached."""
     import json
-    opener = opener or urllib.request.urlopen
+    opener = opener or _open
     try:
         with opener(base_url.rstrip("/") + "/api/tags", timeout=timeout) as response:
             data = json.loads(response.read().decode("utf-8"))

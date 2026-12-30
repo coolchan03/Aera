@@ -25,7 +25,7 @@ from aera.ui.account_picker import AccountPicker
 ACTOR = "aera-desktop-banking"
 COLUMNS = ("Date", "Description", "Amount", "Status", "Category or entry", "Action")
 WAITING = ("unmatched", "categorised")
-FILE_FILTER = "Bank files (*.xlsx *.xlsm *.csv *.tsv *.txt *.ofx *.qfx *.qif *.pdf)"
+FILE_FILTER = "Bank files (*.xlsx *.xlsm *.csv *.tsv *.txt *.ofx *.qfx *.qbo *.qif *.pdf)"
 
 
 class ColumnMappingDialog(QDialog):

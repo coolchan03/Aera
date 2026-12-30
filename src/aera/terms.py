@@ -53,6 +53,18 @@ def product(store, name):
     return None
 
 
+def level_price(store, party, price):
+    """The list price adjusted by the customer's price level; unchanged when they have none."""
+    level = str((party or {}).get("price_level") or "").strip()
+    if not level or not str(price).strip():
+        return price
+    for name, percent in _rows(store, "pricelevels", "levels", 2):
+        if name.lower() == level.lower():
+            adjusted = Decimal(price.replace(",", "")) * (1 + Decimal(percent.replace("%", "")) / 100)
+            return f"{adjusted.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):f}"
+    raise ValueError(f"{party.get('name')} has the price level {level!r}, which is not set up under Price levels.")
+
+
 def credit_limit(store, customer_name):
     for name, limit, _note in _rows(store, "creditlimits", "limits", 3):
         if name.lower() == str(customer_name).strip().lower() and limit:
