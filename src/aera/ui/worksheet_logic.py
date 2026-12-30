@@ -156,7 +156,8 @@ class OrdersSheet(Sheet):
 class MileageSheet(Sheet):
     group, title = "mileage", "Vehicles and mileage"
     hint = ("Purpose is business, personal, commuting or other. Trip miles must add up to the year's odometer "
-            "readings. Enter the mileage rate and where it comes from; no rate is built in.")
+            "readings. Enter the mileage rate and where it comes from; no rate is filled in for you. IRS business "
+            "rates: 2026 was 0.725 to June 30 and 0.76 from July 1, so enter 0.725/0.76; 2027 is 0.765.")
     tables = (("vehicles", "Vehicle", ("Vehicle ID", "Description")),
               ("trips", "Trip", ("Trip ID", "Vehicle ID", "Date", "Miles", "Purpose", "Odometer start",
                                  "Odometer end")),
@@ -174,10 +175,16 @@ class MileageSheet(Sheet):
                                 "odometer_start": _whole(start, trip), "odometer_end": _whole(end, trip)})
         out = []
         for vehicle, year, start, end, rate, source in data["years"]:
+            first, _, second = str(rate).partition("/")  # "first half/second half" when the rate changed
             report = vehicles.annual_vehicle_report(log, vehicle, _whole(year, "year"), _money(start, "start"),
-                                                    _money(end, "end"), _money(rate, "rate"), source)
-            out.append((vehicle, year, report["business_miles"], report["business_use_pct"],
-                        report["mileage_amount"]))
+                                                    _money(end, "end"), _money(first, "rate"), source)
+            amount = report["mileage_amount"]
+            if second.strip():
+                late = sum((t.miles for t in log.trips if t.vehicle_id == vehicle and t.purpose == "business"
+                            and f"{year}-07-01" <= t.trip_date <= f"{year}-12-31"), Decimal("0"))
+                amount = ((report["business_miles"] - late) * _money(first, "rate")
+                          + late * _money(second.strip(), "rate")).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
+            out.append((vehicle, year, report["business_miles"], report["business_use_pct"], amount))
         return out
 
 class FundsSheet(Sheet):

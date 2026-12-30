@@ -1,0 +1,187 @@
+"""Bookkeeping reports built from the saved postings and the receivables book: aging, open invoices and
+bills, customer statements, the journal, a comparison with the previous year and a cash-basis profit and loss."""
+from collections import defaultdict
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+
+ZERO = Decimal("0")
+CENT = Decimal("0.01")
+BUCKETS = (30, 60, 90)
+PROFIT_TYPES = ("INCOME", "EXPENSE")
+
+
+def _money(value):
+    return f"{Decimal(value):.2f}"
+
+
+def aging(book, kind, as_of, names):
+    """Rows of name, one column per age band, and the total still open on as_of."""
+    summary = book.summary(kind, as_of, BUCKETS)
+    labels = list(next(iter(summary.values()))["buckets"]) if summary else []
+    rows = [["Customer" if kind == "AR" else "Vendor", *[f"{label} days" for label in labels], "Total"]]
+    totals = defaultdict(lambda: ZERO)
+    for party in sorted(summary, key=lambda p: names.get(p, p).casefold()):
+        center = summary[party]
+        for label in labels:
+            totals[label] += center["buckets"][label]
+        totals["total"] += center["total"]
+        rows.append([names.get(party, party), *[_money(center["buckets"][label]) for label in labels],
+                     _money(center["total"])])
+    if summary:
+        rows.append(["Total", *[_money(totals[label]) for label in labels], _money(totals["total"])])
+    else:
+        rows.append(["Nothing is open.", _money(0)])
+    return rows, len(rows[0]) - 1
+
+
+def open_documents(book, kind, as_of, names):
+    """Each invoice (AR) or bill (AP) dated on or before as_of that still has a balance."""
+    rows = [["Customer" if kind == "AR" else "Vendor", "Number", "Date", "Days old", "Total", "Open"]]
+    found, total_open = [], ZERO
+    for doc in book.to_dict()["documents"]:
+        if doc["kind"] != kind or doc["posted_on"] > as_of:
+            continue
+        balance = book.balance_as_of(doc["id"], as_of)
+        if balance:
+            age = (date.fromisoformat(as_of) - date.fromisoformat(doc["posted_on"])).days
+            found.append((names.get(doc["party"], doc["party"]), doc["posted_on"], doc["id"], age,
+                          Decimal(doc["total"]), balance))
+    for name, posted, number, age, total, balance in sorted(found, key=lambda f: (f[0].casefold(), f[1], f[2])):
+        rows.append([name, number, posted, str(age), _money(total), _money(balance)])
+        total_open += balance
+    rows.append(["Total", "", "", "", "", _money(total_open)])
+    return rows, 2
+
+
+def statements(book, start, end, names, links):
+    """A statement for every customer with a balance or activity: balance brought forward, each invoice,
+    payment, credit and refund dated start..end, and the balance due. Credits and refunds take the date of
+    their ledger entry, or of their invoice when they were never posted."""
+    events = defaultdict(list)
+    for doc in book.to_dict()["documents"]:
+        if doc["kind"] != "AR":
+            continue
+
+        def dated(entry_id, doc=doc):
+            link = links.get(f"{doc['id']}/{entry_id}")
+            return link.posted_on if link else doc["posted_on"]
+
+        lines = events[doc["party"]]
+        lines.append((doc["posted_on"], 0, f"Invoice {doc['id']}", Decimal(doc["total"])))
+        lines += [(on or doc["posted_on"], 1, f"Payment {pid} on {doc['id']}", -Decimal(amount))
+                  for pid, amount, on in doc["payments"]]
+        lines += [(dated(cid), 2, f"Credit {cid} on {doc['id']}", -Decimal(amount))
+                  for cid, amount in doc["credits"]]
+        lines += [(dated(rid), 3, f"Refund {rid} on {doc['id']}", Decimal(amount))
+                  for rid, _payment, amount in doc["refunds"]]
+    rows = [["Customer", "Date", "Item", "Amount", "Balance"]]
+    for party in sorted(events, key=lambda p: names.get(p, p).casefold()):
+        lines = sorted(events[party])
+        running = sum((amount for on, _o, _t, amount in lines if on < start), ZERO)
+        inside = [line for line in lines if start <= line[0] <= end]
+        if not inside and not running:
+            continue
+        name = names.get(party, party)
+        rows.append([name, start, "Balance brought forward", "", _money(running)])
+        for on, _order, text, amount in inside:
+            running += amount
+            rows.append([name, on, text, _money(amount), _money(running)])
+        rows.append([name, end, "Balance due", "", _money(running)])
+    if len(rows) == 1:
+        rows.append(["", "", "No customer had a balance or activity in this period.", "", _money(0)])
+    return rows, 2
+
+
+def journal(postings, start, end, names):
+    """Every saved entry dated start..end with its lines, debits and credits."""
+    rows = [["Date", "Entry", "Account", "Debit", "Credit"]]
+    debit_total = credit_total = ZERO
+    for posting in sorted(postings, key=lambda p: (p["posted_on"], p["command_id"])):
+        if not start <= posting["posted_on"] <= end:
+            continue
+        for account, value in posting["splits"]:
+            amount = Decimal(value)
+            debit, credit = (amount, ZERO) if amount > 0 else (ZERO, -amount)
+            debit_total += debit
+            credit_total += credit
+            rows.append([posting["posted_on"], posting.get("description", ""), names.get(account, account),
+                         _money(debit) if debit else "", _money(credit) if credit else ""])
+    rows.append(["Total", "", "", _money(debit_total), _money(credit_total)])
+    return rows, 2
+
+
+def year_before(day):
+    on = date.fromisoformat(day)
+    return on.replace(year=on.year - 1, day=28 if (on.month, on.day) == (2, 29) else on.day).isoformat()
+
+
+def against_previous_year(current, previous, labels):
+    """current and previous are single-period report rows (header first) with `labels` text columns."""
+    now = {tuple(row[:labels]): Decimal(row[labels]) for row in current[1:]}
+    then = {tuple(row[:labels]): Decimal(row[labels]) for row in previous[1:]}
+    keys = [tuple(row[:labels]) for row in current[1:]]
+    for index, row in enumerate(previous[1:]):
+        key = tuple(row[:labels])
+        if key not in now:  # an account used only last year sits with its section
+            same = [i for i, k in enumerate(keys) if k[0] == key[0]]
+            keys.insert(same[-1] + 1 if same else min(index, len(keys)), key)
+    rows = [[*current[0][:labels], "This period", "Year before", "Change", "Change %"]]
+    for key in keys:
+        a, b = now.get(key, ZERO), then.get(key, ZERO)
+        percent = f"{((a - b) / abs(b) * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}" if b else ""
+        rows.append([*key, _money(a), _money(b), _money(a - b), percent])
+    return rows, 4
+
+
+def cash_basis_profit_and_loss(postings, book, links, types, start, end, names):
+    """Profit and loss where invoices and bills count when paid. Entries that are not invoices, bills or
+    credit notes (bank, payroll, journal entries) count on their own date. A part payment counts the same
+    part of every line. Returns (rows, number of paid documents left out because they are not in the books)."""
+    by_id = {p["command_id"]: p for p in postings}
+    documents = book.to_dict()["documents"]
+    accrual, earned, missing = set(), [], 0
+    for doc in documents:
+        link = links.get(doc["id"])
+        adjustments = [links.get(f"{doc['id']}/{cid}") for cid, _amount in doc["credits"]]
+        for entry in [link, *adjustments]:
+            if entry:
+                accrual.add(entry.command_id)
+                if entry.broken_by:
+                    accrual.add(entry.broken_by)
+        posting = by_id.get(link.command_id) if link and not link.broken_by else None
+        money = [(on, Decimal(amount)) for _pid, amount, on in doc["payments"] if on]
+        for rid, _payment, amount in doc["refunds"]:
+            refund = links.get(f"{doc['id']}/{rid}")
+            money.append((refund.posted_on if refund else doc["posted_on"], -Decimal(amount)))
+        if posting is None:
+            missing += bool(money)
+            continue
+        total = Decimal(doc["total"])
+        lines = [(account, Decimal(value)) for account, value in posting["splits"]
+                 if types.get(account) in PROFIT_TYPES]
+        paid = ZERO
+        done = [ZERO] * len(lines)
+        for on, amount in sorted(money):
+            paid += amount
+            for index, (account, value) in enumerate(lines):
+                # Rounded on the running total, so the parts always add back to the line.
+                due = (value * paid / total).quantize(CENT, rounding=ROUND_HALF_UP)
+                if start <= on <= end:
+                    earned.append((account, due - done[index]))
+                done[index] = due
+    for posting in postings:
+        if posting["command_id"] not in accrual and start <= posting["posted_on"] <= end:
+            earned += [(account, Decimal(value)) for account, value in posting["splits"]
+                       if types.get(account) in PROFIT_TYPES]
+    totals = defaultdict(lambda: ZERO)
+    for account, value in earned:
+        totals[account] += value
+    rows = [["Section", "Account", "Amount"]]
+    net = ZERO
+    for section, kind, sign in (("Income", "INCOME", -1), ("Expense", "EXPENSE", 1)):
+        for account in sorted(a for a in totals if types[a] == kind):
+            if totals[account]:
+                rows.append([section, names.get(account, account), _money(sign * totals[account])])
+                net -= totals[account]
+    rows.append(["Net income", "", _money(net)])
+    return rows, missing

@@ -672,6 +672,57 @@ def set_entry_tags(workspace, command_id, **tags):
     return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
 
 
+BOOK_REPORTS = ("ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
+                "profit_and_loss_vs_last_year", "balance_sheet_vs_last_year", "cash_basis_profit_and_loss")
+
+
+def book_report(workspace, kind, start, end):
+    """The reports in aera.book_reports. Aging and open items are as of the end date."""
+    from aera import arap_posting, book_reports
+    from aera.ar_ap import ReceivablesBook
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    title = f"{dict(report_view.REPORTS)[kind]} " + (
+        f"as of {end}" if kind in ("ar_aging", "ap_aging", "open_invoices", "open_bills", "balance_sheet_vs_last_year")
+        else f"{start} to {end}") + (" [DEMO]" if workspace.demo else "")
+
+    def unavailable(reason):
+        return report_view.ReportResult(kind, title, (), "unavailable", reason)
+
+    if start > end:
+        return unavailable("The start date is after the end date.")
+    if kind.endswith("_vs_last_year"):
+        base = kind[:-len("_vs_last_year")]
+        now = run_report(workspace, base, start, end)
+        before = run_report(workspace, base, book_reports.year_before(start), book_reports.year_before(end))
+        if now.state != "ok" or before.state != "ok":
+            return unavailable(now.reason or before.reason)
+        rows, amounts = book_reports.against_previous_year(now.rows, before.rows, 2)
+        return report_view.ReportResult(kind, title, tuple(map(tuple, rows)), amount_columns=amounts)
+    state = load_state(CompanyStore(workspace.path))
+    book = state.get("receivables") or ReceivablesBook()
+    links = arap_posting.links_from_state(state)
+    types, account_names, _cash = company_types(workspace)
+    names = {p["id"]: p["name"] for p in list_parties(workspace)}
+    if kind in ("ar_aging", "ap_aging"):
+        rows, amounts = book_reports.aging(book, kind[:2].upper(), end, names)
+    elif kind in ("open_invoices", "open_bills"):
+        rows, amounts = book_reports.open_documents(book, "AR" if kind == "open_invoices" else "AP", end, names)
+    elif kind == "customer_statements":
+        rows, amounts = book_reports.statements(book, start, end, names, links)
+    elif kind == "journal":
+        rows, amounts = book_reports.journal(tagged_postings(workspace), start, end, account_names)
+    else:
+        if not types:
+            return unavailable(report_view.NO_TYPES_REASON)
+        rows, missing = book_reports.cash_basis_profit_and_loss(
+            tagged_postings(workspace), book, links, types, start, end, account_names)
+        amounts = 1
+        if missing:
+            title += f" ({missing} paid invoice(s) or bill(s) not posted to the ledger are left out)"
+    return report_view.ReportResult(kind, title, tuple(map(tuple, rows)), amount_columns=amounts)
+
+
 def run_report(workspace, kind, start, end, account=None, columns="total"):
     """One report over the saved postings. Demo types come only from the labelled demo file."""
     from aera.postings import read_postings
@@ -682,6 +733,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
+    if kind in BOOK_REPORTS:
+        return book_report(workspace, kind, start, end)
     if kind == "form_figures":
         return form_figures_report(workspace, start, end)
     if kind == "tip_credit":
