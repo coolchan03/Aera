@@ -1129,10 +1129,11 @@ class CreditLimitsSheet(Sheet):
 
 class DiscountSheet(Sheet):
     group, title = "discount", "Early-payment discount"
-    hint = ('Give the discount an invoice\'s terms promise (such as "2% 10 Net 30") when it is paid in time. '
-            "It is charged to a discounts expense account; then receive the rest as usual.")
-    tables = (("discount", "Discount", ("Invoice number", "Date paid", "Discounts account")),)
-    result_headers = ("Invoice",)
+    hint = ('Apply the discount the terms promise (such as "2% 10 Net 30") when an invoice or bill is paid in '
+            "time. On an invoice use a discounts expense account; on a bill, a discounts income account. Then "
+            "receive or pay the rest as usual.")
+    tables = (("discount", "Discount", ("Invoice or bill number", "Date paid", "Discounts account")),)
+    result_headers = ("Number",)
 
     def compute(self, data):
         return []
@@ -1141,4 +1142,4 @@ class DiscountSheet(Sheet):
         from aera.ui import sales
         number, amount = sales.take_discount(self.workspace, *_only_row(data, "discount", "Discount"))
         update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
-        return f"Gave a discount of {amount:.2f} on {number}."
+        return f"Applied a discount of {amount:.2f} to {number}."

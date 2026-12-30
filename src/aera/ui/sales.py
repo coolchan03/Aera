@@ -368,18 +368,18 @@ def opening_balances(workspace, day, equity_account, rows):
 
 
 def take_discount(workspace, number, paid_on, expense_account):
-    """Give an earned early-payment discount: a credit on the invoice, charged to a discounts account."""
+    """An earned early-payment discount, as a credit: given on an invoice (an expense) or taken on a bill
+    (income)."""
     _can_post(workspace)
     doc, book = _document(workspace, number)
     day = str(date.fromisoformat(str(paid_on).strip()))
-    if doc["kind"] != "AR":
-        raise ValueError("Only an invoice can take a discount here.")
     text = (doc.get("details") or {}).get("terms", "")
     amount = terms.early_discount(text, doc["posted_on"], day, doc["total"])
     if not 0 < amount <= book.balance(doc["id"]):
         raise ValueError(f"{doc['id']} has no discount to take on {day} (terms: {text or 'none'}).")
     if any(Decimal(value) == amount for _identity, value in doc["credits"]):
         raise ValueError(f"{doc['id']} already has a credit of {amount:.2f}.")
-    account = _account(workspace, expense_account, ("EXPENSE",), "Discounts account")
+    account = _account(workspace, expense_account, ("EXPENSE",) if doc["kind"] == "AR" else ("INCOME",),
+                       "Discounts account")
     services.write_off_document(workspace, doc["id"], f"{amount:.2f}", day, account)
     return doc["id"], amount

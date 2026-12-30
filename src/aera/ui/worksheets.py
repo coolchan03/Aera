@@ -462,7 +462,7 @@ class DiscountPage(SalesReceiptPage):
     logic = wl.DiscountSheet
     group, title, hint = logic.group, logic.title, logic.hint
     tables, result_headers = logic.tables, logic.result_headers
-    button, action, question = "Give the discount...", "give", "Credit this discount and post it?"
+    button, action, question = "Apply the discount...", "give", "Apply this discount and post it?"
 
 
 class ProductsPage(WorksheetPage):

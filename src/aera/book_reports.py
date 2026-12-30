@@ -244,3 +244,13 @@ def by_item(book, kind, start, end):
         rows.append([key, f"{quantity.normalize():f}", _money(amount)])
     rows.append(["Total", "", _money(sum((a for _q, a in totals.values()), ZERO))])
     return rows, 2
+
+
+def packing_slip(document, business, contact):
+    """What to put in the box: descriptions and quantities, no prices."""
+    details = document.get("details") or {}
+    rows = [["Description", "Quantity"], [f"From: {business}", ""],
+            ["Ship to: " + ", ".join(v for v in (contact.get("name", ""), contact.get("address", "")) if v), ""],
+            [f"Invoice {details.get('document_number') or document['id']}, dated {document['posted_on']}", ""]]
+    rows += [[line["description"], str(line["quantity"])] for line in details.get("lines", [])]
+    return rows, 1

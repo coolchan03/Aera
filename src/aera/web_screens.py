@@ -1742,7 +1742,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("products", wl.ProductsSheet),
     SheetScreen("creditlimits", wl.CreditLimitsSheet),
     SheetScreen("discount", wl.DiscountSheet, extra=[_extra(
-        "give", "Give the discount", "post", _discount, [], True)]),
+        "give", "Apply the discount", "post", _discount, [], True)]),
     SheetScreen("funds", wl.FundsSheet),
     SheetScreen("jobs", wl.JobCostsSheet),
     GroupScreen("group", wl.GroupCompaniesSheet), SheetScreen("close", wl.CloseChecklistSheet),

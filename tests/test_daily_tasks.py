@@ -166,3 +166,23 @@ class RoleAndProductTests(unittest.TestCase):
         dialog.lines.item(0, DESCRIPTION).setText("widget")
         self.assertEqual((dialog.lines.item(0, UNIT_PRICE).text(), dialog.lines.cellWidget(0, ACCOUNT).currentText()),
                          ("25.00", account))
+
+
+class BillDiscountAndSlipTests(unittest.TestCase):
+    setUp, net, account = base.Tests.setUp, base.Tests.net, Tests.account
+    invoice = TermsTests.invoice
+
+    def test_discount_on_a_bill_and_packing_slip(self):
+        services.save_party(self.ws, {"kind": "vendor", "name": "Supplier"})
+        vendor = next(p["id"] for p in services.list_parties(self.ws) if p["kind"] == "vendor")
+        bill = itemized_documents.approve_document(CompanyStore(self.ws.path), {
+            "kind": "AP", "party_id": vendor, "posted_on": "2026-03-01", "tax_rate": "0", "terms": "1% 10 Net 30",
+            "lines": [{"description": "Parts", "quantity": "1", "unit_price": "300",
+                       "account_id": self.account("EXPENSE")}]})
+        services.post_document(self.ws, bill)
+        DiscountSheet(self.ws).give({"discount": [[bill, "2026-03-05", self.name("INCOME")]]})
+        self.assertEqual((self.net("PAYABLE"), self.net("INCOME")), (D(-297), D(-3)))
+        invoice, _party = self.invoice("80.00")
+        rows = services.run_report(self.ws, "packing_slip", "2026-01-01", "2026-12-31", account=f"doc:{invoice}").rows
+        self.assertEqual(rows[-1], ("Work", "1"))
+        self.assertNotIn("80.00", str(rows))

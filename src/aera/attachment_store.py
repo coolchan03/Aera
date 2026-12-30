@@ -91,7 +91,7 @@ def read_attachment(store, attachment_id):
 
 
 def delete_attachment(store, attachment_id):
-    security.permit(store.path, "records")
+    security.permit(store.path, "delete")  # a source document: managers and administrators only
 
     def mutate(current):
         rows = list(current) if isinstance(current, list) else []
