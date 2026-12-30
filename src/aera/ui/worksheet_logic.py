@@ -1084,6 +1084,158 @@ class DepositsSheet(Sheet):
         return f"Deposited {total:.2f} from {len(chosen)} item(s)."
 
 
+class _AssetPosting(Sheet):
+    """What book depreciation and disposals this app has posted. A voided entry no longer counts."""
+
+    def _records(self):
+        from uuid import UUID, uuid5
+        from aera.ui import entry_service
+        saved = load_state(CompanyStore(self.workspace.path)).get("book_depreciation") or {}
+        ids = {p["command_id"] for p in entry_service.saved_postings(self.workspace)}
+
+        def standing(key):
+            return key in ids and str(uuid5(UUID(key), "reversal")) not in ids
+        posted = {asset: {k: v for k, v in entries.items() if standing(k)}
+                  for asset, entries in (saved.get("posted") or {}).items()}
+        disposed = {asset: key for asset, key in (saved.get("disposed") or {}).items() if standing(key)}
+        return posted, disposed
+
+    def _taken(self, asset_id):
+        return sum((Decimal(v) for v in self._records()[0].get(asset_id, {}).values()), Decimal("0"))
+
+    def _asset(self, asset_id):
+        found = next((a for a in services.list_assets(self.workspace) if a.asset_id == asset_id), None)
+        if found is None:
+            raise ValueError(f"There is no asset {asset_id!r} under Assets and loans.")
+        return found
+
+
+class BookDepreciationSheet(_AssetPosting):
+    group, title = "bookdepreciation", "Post depreciation"
+    hint = ("Straight-line book depreciation on each asset's business basis, posted to the ledger. Load the assets, "
+            "give each a useful life in whole years (and salvage value, if any), then Post. Each asset is brought up "
+            "to where its schedule stands at the end of the year, so posting a year twice adds nothing. The first "
+            "year counts as a full year. Tax depreciation is separate.")
+    load_label = "Load assets"
+    tables = (("entry", "Depreciation entry", ("Year", "Date", "Depreciation expense account",
+                                              "Accumulated depreciation account")),
+              ("assets", "Asset", ("Asset ID", "Useful life (years)", "Salvage value")))
+    result_headers = ("Asset", "To post")
+
+    def from_books(self, data, answer=""):
+        from datetime import date
+        disposed = self._records()[1]
+        known = {str(r[0]).strip(): (list(r) + ["", ""])[:3] for r in data.get("assets", []) if str(r[0]).strip()}
+        rows = [known.get(a.asset_id, [a.asset_id, "", ""]) for a in services.list_assets(self.workspace)
+                if a.depreciable and a.business_basis > 0 and a.asset_id not in disposed]
+        if not rows:
+            raise ValueError("No depreciable assets are saved under Assets and loans.")
+        entry = data.get("entry") or [[str(date.today().year), f"{date.today().year}-12-31", "", ""]]
+        return {"entry": entry, "assets": rows}
+
+    def _amounts(self, data):
+        from aera.depreciation import straight_line_schedule
+        year_text = str((list(_only_row(data, "entry", "Depreciation entry")) + [""])[0]).strip()
+        if not (year_text.isdigit() and len(year_text) == 4):
+            raise ValueError("Give the year as four digits.")
+        disposed, out = self._records()[1], []
+        for row in data.get("assets", []):
+            asset_id, life, salvage = (str(v).strip() for v in (list(row) + ["", ""])[:3])
+            if not asset_id or not life:
+                continue
+            if not life.isdigit() or not 0 < int(life) <= 100:
+                raise ValueError(f"{asset_id}: the useful life must be a whole number of years.")
+            asset = self._asset(asset_id)
+            number = int(year_text) - int(asset.placed_in_service[:4]) + 1
+            if asset_id in disposed or number < 1 or not asset.depreciable:
+                continue
+            basis = asset.business_basis.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            schedule = straight_line_schedule(basis, _money(salvage or "0", asset_id), int(life))
+            due = schedule[min(number, int(life)) - 1].accumulated - self._taken(asset_id)
+            if due > 0:
+                out.append((asset_id, due))
+        return out
+
+    def compute(self, data):
+        if not data.get("entry") or not data.get("assets"):
+            return []
+        return [(asset, f"{amount:.2f}") for asset, amount in self._amounts(data)]
+
+    def post(self, data):
+        from aera.ui import entry_service, sales
+        sales._can_post(self.workspace)
+        _year, day, expense_name, accumulated_name = (
+            str(v).strip() for v in (list(_only_row(data, "entry", "Depreciation entry")) + [""] * 4)[:4])
+        expense = sales._account(self.workspace, expense_name, ("EXPENSE",), "Depreciation expense account")
+        accumulated = sales._account(self.workspace, accumulated_name, ("ASSET",), "Accumulated depreciation account")
+        amounts = self._amounts(data)
+        if not amounts:
+            raise ValueError("Nothing is left to post for that year.")
+        total = sum((amount for _asset, amount in amounts), Decimal("0"))
+        command = entry_service.new_split_command(
+            self.workspace, day, "Depreciation: " + ", ".join(asset for asset, _a in amounts)[:200],
+            [(expense, total, ""), (accumulated, -total, "")])
+        entry_service.post_command(self.workspace, command)
+
+        def mutate(current):
+            posted = {k: dict(v) for k, v in (current.get("posted") or {}).items()}
+            for asset, amount in amounts:
+                posted.setdefault(asset, {})[command.command_id] = f"{amount:.2f}"
+            return {**current, "posted": posted}, None
+        update_group(CompanyStore(self.workspace.path), "book_depreciation", dict, mutate)
+        return f"Posted {total:.2f} of depreciation for {len(amounts)} asset(s)."
+
+
+class AssetDisposalSheet(_AssetPosting):
+    group, title = "assetdisposal", "Sell or scrap an asset"
+    hint = ("Takes an asset off the books: its cost, its depreciation and what you got for it, with the gain or "
+            "loss. Leave Depreciation to date empty to use what Post depreciation has posted. Proceeds are 0 for "
+            "an asset you scrapped. Check the tax effect with your accountant.")
+    tables = (("disposal", "Disposal", ("Asset ID", "Date", "Proceeds", "Received into", "Asset account",
+                                        "Accumulated depreciation account", "Gain or loss account",
+                                        "Depreciation to date")),)
+    result_headers = ("Line", "Amount")
+
+    def _work(self, data):
+        from aera.depreciation import dispose_asset
+        row = [str(v).strip() for v in (list(_only_row(data, "disposal", "Disposal")) + [""] * 8)[:8]]
+        asset = self._asset(row[0])
+        taken = _money(row[7], row[0]) if row[7] else self._taken(asset.asset_id)
+        proceeds = _money(row[2] or "0", row[0])
+        return row, asset, taken, proceeds, dispose_asset(asset.cost_basis, taken, proceeds, row[1])
+
+    def compute(self, data):
+        if not data.get("disposal"):
+            return []
+        _row, asset, taken, proceeds, result = self._work(data)
+        return [("Cost", f"{asset.cost_basis:.2f}"), ("Depreciation to date", f"{taken:.2f}"),
+                ("Book value", f"{result.net_book_value:.2f}"), ("Proceeds", f"{proceeds:.2f}"),
+                ("Gain" if result.gain_loss >= 0 else "Loss", f"{abs(result.gain_loss):.2f}")]
+
+    def dispose(self, data):
+        from aera.ui import entry_service, sales
+        sales._can_post(self.workspace)
+        row, asset, taken, proceeds, result = self._work(data)
+        if asset.asset_id in self._records()[1]:
+            raise ValueError(f"{asset.asset_id} was already disposed of.")
+        lines = [(sales._account(self.workspace, row[4], ("ASSET",), "Asset account"), -asset.cost_basis, "")]
+        if taken:
+            lines.append((sales._account(self.workspace, row[5], ("ASSET",), "Accumulated depreciation account"),
+                          taken, ""))
+        if proceeds:
+            lines.append((sales._account(self.workspace, row[3], ("BANK", "CASH", "ASSET"), "Received into"),
+                          proceeds, ""))
+        if result.gain_loss:
+            lines.append((sales._account(self.workspace, row[6], ("INCOME", "EXPENSE"), "Gain or loss account"),
+                          -result.gain_loss, ""))
+        command = entry_service.new_split_command(self.workspace, row[1], f"Disposal of {asset.asset_id}", lines)
+        entry_service.post_command(self.workspace, command)
+        update_group(CompanyStore(self.workspace.path), "book_depreciation", dict, lambda current: (
+            {**current, "disposed": {**(current.get("disposed") or {}), asset.asset_id: command.command_id}}, None))
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
+        return f"Removed {asset.asset_id} from the books."
+
+
 class MemorizedSheet(Sheet):
     group, title = "memorized", "Memorized transactions"
     hint = ("Things you enter on a schedule. What to repeat is an invoice number, a bill number, or the "

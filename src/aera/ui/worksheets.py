@@ -448,6 +448,40 @@ class DepositsPage(SalesReceiptPage):
     button, action, question = "Make the deposit...", "make", "Post this deposit?"
 
 
+class BookDepreciationPage(SalesReceiptPage):
+    logic = wl.BookDepreciationSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Post depreciation...", "post", "Post this depreciation to the ledger?"
+
+    def extra_buttons(self, layout):
+        self._button(layout, "Load assets", self.load_assets)
+        super().extra_buttons(layout)
+
+    def load_assets(self):
+        workspace = self.window.workspace
+        if workspace is None:
+            self.notice.setText("No company is open.")
+            return
+        try:
+            loaded = self.logic(workspace).from_books({name: self.rows(name) for name in self.grids})
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+            return
+        for name, rows in loaded.items():
+            self.grids[name].setRowCount(0)
+            for values in rows:
+                self.add(name, values)
+        self.notice.setText("Loaded. Enter each useful life, then Post depreciation.")
+
+
+class AssetDisposalPage(SalesReceiptPage):
+    logic = wl.AssetDisposalSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Remove the asset...", "dispose", "Post this disposal to the ledger?"
+
+
 class ReceivePaymentsPage(SalesReceiptPage):
     logic = wl.ReceivePaymentsSheet
     group, title, hint = logic.group, logic.title, logic.hint
@@ -517,5 +551,5 @@ class CreditLimitsPage(WorksheetPage):
     tables, result_headers = logic.tables, logic.result_headers
 
 
-PAGES = {"paysalestax": PaySalesTaxPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+PAGES = {"bookdepreciation": BookDepreciationPage, "assetdisposal": AssetDisposalPage, "paysalestax": PaySalesTaxPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}

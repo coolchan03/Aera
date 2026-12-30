@@ -1708,6 +1708,15 @@ def _make_deposit(sheet, data, values):
     return Result(tables={"deposit": [], "items": []}, message=message)
 
 
+def _post_depreciation(sheet, data, values):
+    return Result(message=sheet.post(data))
+
+
+def _dispose(sheet, data, values):
+    message = sheet.dispose(data)
+    return Result(tables={"disposal": []}, message=message)
+
+
 def _receive(sheet, data, values):
     message = sheet.receive(data)
     return Result(tables={"payment": [], "invoices": []}, message=message)
@@ -1747,6 +1756,10 @@ SCREENS = {screen.key: screen for screen in (
         "pay", "Record the payment", "post", _pay_sales_tax, [], True)]),
     SheetScreen("deposits", wl.DepositsSheet, extra=[_extra(
         "make", "Make the deposit", "post", _make_deposit, [], True)]),
+    SheetScreen("bookdepreciation", wl.BookDepreciationSheet, extra=[_extra(
+        "post", "Post depreciation", "post", _post_depreciation, [], True)]),
+    SheetScreen("assetdisposal", wl.AssetDisposalSheet, extra=[_extra(
+        "dispose", "Remove the asset", "post", _dispose, [], True)]),
     SheetScreen("writeoff", wl.WriteOffSheet, extra=[_extra(
         "write", "Write off", "post", _write_off, [], True)]),
     SheetScreen("receivepayments", wl.ReceivePaymentsSheet, extra=[_extra(

@@ -68,6 +68,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   valuation; income budgets are positive; desktop takes a due scheduled backup on open. The earlier "scheduled
   backups" and "job profit" gaps were already covered except for running the backup (now done).
 
+- 2026-12-30 pass 22: added Post depreciation and Sell or scrap an asset (both post to the ledger). Book
+  depreciation is straight-line with a full first year; monthly or prorated depreciation is not offered.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -78,7 +81,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Fixed assets, depreciation and leases against posted entries.
+- Lease payments and lease entries against posted entries.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

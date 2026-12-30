@@ -982,3 +982,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 20: reversals carry the original entry's tags; 1.0.0-pre29.
 - Pass 21: pay sales tax, make deposits, printed orders, inventory valuation, income budgets, scheduled
   backup on open; 1.0.0-pre30.
+- Pass 22: post book depreciation and asset disposal to the ledger; 1.0.0-pre31.
