@@ -1,0 +1,11 @@
+{
+  "company_id": "efb0b468-b98f-43df-9bfd-217ec0613389",
+  "created_at": "2026-12-30T10:40:54.215745+00:00",
+  "file": "f.aera",
+  "format": 1,
+  "generation": 0,
+  "payload_hash": "475590eb2c258246ced6b7547cda83dec791e6cec630f792e7bfed1433a68fe3",
+  "records_hash": "d95382b41c024c21d53bfcce9d52dddf45b53c14a458041c2054cb65a17c0909",
+  "sha256": "d4ccc9a6b84982e1af4ef0ef628ea5a8540ad78bc1b35e7b1396a6e95e87c4b8",
+  "size": 45056
+}

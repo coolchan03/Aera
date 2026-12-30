@@ -30,13 +30,16 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 8: bank reconciliation over two months and the desktop banking screens with real lines (no
   faults found); added the reconciliation report.
 
+- 2026-12-30 pass 9: missing, mistyped and junk input to all 98 web addresses; every request was refused without a
+  crash; raw programming messages replaced.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
 1. Company logo on printed documents.
 2. Price levels, sales reps, separate ship-to addresses.
 
 ## To audit next
 - Bank import and reconciliation screens on desktop with real rows selected.
-- Web server: permissions and error handling per request.
+- Web server: whether each address checks the right permission for ordinary users.
 - AI screen blocks for up to 30 seconds per click when no local model server is running.
 
 ## Cannot be done from here

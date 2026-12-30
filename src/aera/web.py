@@ -1281,7 +1281,7 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         except security.AccessDenied as error:
             _json(self, 403, {"error": str(error)})
         except Exception as error:
-            _json(self, 400, {"error": str(error)})
+            _json(self, 400, {"error": plain(error)})
 
     def _get_api(self, route, params):
         session = self._session(params)
