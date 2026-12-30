@@ -41,11 +41,13 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 - 2026-12-30 pass 12: added import of customers and vendors from CSV and QuickBooks IIF.
 
+- 2026-12-30 pass 13: item import from CSV and QuickBooks IIF into the products list.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
 1. Company logo on printed documents.
 2. Price levels, sales reps, separate ship-to addresses.
 
-Import of items and opening open invoices from QuickBooks or SlowBooks is not built.
+Import of opening open invoices and bills from QuickBooks or SlowBooks is not built.
 
 ## To audit next
 - Bank import and reconciliation screens on desktop with real rows selected.
