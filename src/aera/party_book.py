@@ -190,6 +190,17 @@ def _next_doc_id(book, kind):
         number += 1
 
 
+def refuse_closed(store, posted_on):
+    """A record dated in a closed period could never reach the ledger, so it is not saved at all."""
+    closed = store.read().closed_through
+    try:
+        day = date.fromisoformat(str(posted_on).strip())
+    except ValueError:
+        return  # the date checks report a bad date
+    if closed is not None and day <= closed:
+        raise RecordError(f"{day} is in a closed period (closed through {closed}). Nothing was saved.")
+
+
 def create_document(store, kind, party_id, amount, posted_on):
     """Create an invoice (AR, for a customer) or a bill (AP, for a vendor). Not posted to any ledger."""
     security.permit(store.path, "records")
@@ -201,6 +212,7 @@ def create_document(store, kind, party_id, amount, posted_on):
         problems.append("that contact is inactive; make it active first")
     if problems:
         raise RecordError("; ".join(problems))
+    refuse_closed(store, posted_on)
 
     def mutate(book):
         doc_id = _next_doc_id(book, kind)
@@ -219,6 +231,7 @@ def record_payment(store, doc_id, amount, posted_on, *, payment_id=""):
     problems = _amount_problems(amount) + _date_problems(posted_on)
     if problems:
         raise RecordError("; ".join(problems))
+    refuse_closed(store, posted_on)
     payment_id = payment_id or f"PAY-{uuid.uuid4().hex[:8]}"
 
     def mutate(book):
@@ -237,6 +250,7 @@ def record_adjustment(store, kind, doc_id, amount, posted_on, payment_id=""):
     problems = _amount_problems(amount) + _date_problems(posted_on)
     if problems:
         raise RecordError("; ".join(problems))
+    refuse_closed(store, posted_on)
     identity = f"{'CRD' if kind == 'credit' else 'RFD'}-{uuid.uuid4().hex[:8]}"
 
     def mutate(book):

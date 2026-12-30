@@ -19,6 +19,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   a backup-and-restore round trip (all matched). Added due dates from terms, early-payment discounts, products and
   services list, credit limits.
 
+- 2026-12-30 pass 5: audited closed periods; fixed half-saved payments, copies and receipts.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
 1. Company logo on printed documents.
 2. The products list fills sales receipts only; the invoice screen does not use it yet.
@@ -27,7 +29,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 ## To audit next
 - Bank import and reconciliation screens on desktop with real rows selected.
-- Attachments, multi-user roles, period close.
+- Attachments, multi-user roles.
 - Web server: permissions and error handling per request.
 - AI screen blocks for up to 30 seconds per click when no local model server is running.
 
