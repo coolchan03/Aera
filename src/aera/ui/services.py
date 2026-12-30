@@ -776,11 +776,22 @@ def report_accounts(workspace):
 
 
 def tagged_postings(workspace):
-    """Saved postings, each with the job, project, class and fund set on it (a "tags" key) where there are any."""
+    """Saved postings, each with the job, project, class and fund set on it (a "tags" key) where there are any.
+    The reversal of a tagged entry carries the same tags, so voiding it also takes it out of the job or fund."""
+    from uuid import UUID, uuid5
     from aera.company_records import load_state
     from aera.postings import read_postings
     store = CompanyStore(workspace.path)
-    tags = load_state(store).get("entry_tags") or {}
+    tags = dict(load_state(store).get("entry_tags") or {})
+    for command_id, value in list(tags.items()):
+        for _ in range(4):  # a reversal can itself be reversed
+            try:
+                command_id = str(uuid5(UUID(command_id), "reversal"))
+            except ValueError:
+                break
+            if command_id in tags:
+                break
+            tags[command_id] = value
     return [dict(p, tags=dict(tags[p["command_id"]])) if p["command_id"] in tags else p for p in read_postings(store)]
 
 

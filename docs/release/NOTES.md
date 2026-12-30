@@ -1,4 +1,4 @@
-Aera 1.0.0-pre28 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre29 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,6 @@ Aera 1.0.0-pre28 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre27**
-- Fixed: budgets take account names. A typed name was saved as-is and never matched any actual amount.
-- Budget versus actual shows account names, and only income, expense and budgeted accounts in the budget's years.
+**New since 1.0.0-pre28**
+- Fixed: voiding an entry that had a job, project, class or fund set on it now removes it from that job or fund.
+  The reversal used to count as unassigned, so the voided cost stayed. Entries voided earlier are corrected too.
