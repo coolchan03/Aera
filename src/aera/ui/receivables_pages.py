@@ -10,7 +10,7 @@ from decimal import Decimal
 import uuid
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -251,13 +251,16 @@ class PartiesPage(QWidget):
         self.active_button.clicked.connect(self.toggle_active)
         self.merge_button = QPushButton("Merge into...")
         self.merge_button.clicked.connect(self.merge_party)
+        self.import_button = QPushButton("Import list...")
+        self.import_button.clicked.connect(lambda _checked=False: self.import_list())
         self.show_inactive = QCheckBox("Show inactive")
         self.show_inactive.toggled.connect(lambda _on: self.refresh())
         self.table.itemSelectionChanged.connect(self._mark_active_button)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         buttons = QHBoxLayout()
-        for button in (self.new_button, self.edit_button, self.history_button, self.merge_button, self.active_button):
+        for button in (self.new_button, self.edit_button, self.history_button, self.merge_button, self.active_button,
+                       self.import_button):
             buttons.addWidget(button)
         buttons.addStretch(1)
         buttons.addWidget(self.show_inactive)
@@ -269,6 +272,27 @@ class PartiesPage(QWidget):
 
     def _workspace(self):
         return self.window.workspace
+
+    def import_list(self, path=None):
+        """Customers and vendors from a CSV or QuickBooks IIF file."""
+        from pathlib import Path
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(self, "Import customers and vendors", "",
+                                                  "Lists (*.csv *.iif *.txt);;All files (*)")
+            if not path:
+                return
+        try:
+            data = Path(path).read_bytes()
+            try:
+                text = data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = data.decode("cp1252")  # QuickBooks Desktop writes Windows text
+            added, skipped = services.import_parties(self._workspace(), text)
+        except (ValueError, PermissionError, OSError) as error:
+            self.notice.setText(str(error))
+            return
+        self.refresh()
+        self.notice.setText(f"Added {added}. Already there: {skipped}.")
 
     def refresh(self):
         ws = self._workspace()

@@ -39,9 +39,13 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 11: reports agree with each other on a mixed set of books; every report exported to CSV,
   spreadsheet and PDF. Fixed statement and invoice spreadsheet export and formula text in exports.
 
+- 2026-12-30 pass 12: added import of customers and vendors from CSV and QuickBooks IIF.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
 1. Company logo on printed documents.
 2. Price levels, sales reps, separate ship-to addresses.
+
+Import of items and opening open invoices from QuickBooks or SlowBooks is not built.
 
 ## To audit next
 - Bank import and reconciliation screens on desktop with real rows selected.
