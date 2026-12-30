@@ -976,3 +976,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 12: customer and vendor import from CSV and QuickBooks IIF; 1.0.0-pre23.
 - Pass 14: price levels, sales reps, ship-to, logo, unpaid-invoice import, 1099/W-9, positive pay; requirements check; 1.0.0-pre24.
 - Pass 15: bank review actions checked against the ledger; own-account category refused; 1.0.0-pre25.
+- Pass 17: order conversion guards; bank feed message; 1.0.0-pre26.

@@ -1,4 +1,4 @@
-Aera 1.0.0-pre25 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre26 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,7 @@ Aera 1.0.0-pre25 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre24**
-- Fixed: a bank line filed under its own bank account could be entered, showing as done without changing anything.
-- Messages about bank lines name the line by date, description and amount instead of an internal code.
+**New since 1.0.0-pre25**
+- Fixed: on an estimate or purchase order with item lines, an amount typed under "Convert now" was ignored and
+  everything left was billed. It is now refused, as is billing by lines after part was billed by amount.
+- A failed bank feed connection no longer says "Nothing was saved" twice.
