@@ -8,8 +8,15 @@ _PATTERNS = (
 )
 
 
+# Python's words for a value of the wrong kind, which only a request the app's own pages never send causes.
+_WRONG_KIND = re.compile(r"object has no attribute|object is not (iterable|subscriptable)|unhashable type|"
+                         r"values to unpack|should be a str or an os\.PathLike|expected str|must be str")
+
+
 def plain(error):
     text = str(error)
+    if isinstance(error, (TypeError, AttributeError, KeyError)) or _WRONG_KIND.search(text):
+        return "That request had a value of the wrong kind. Nothing was changed."
     for pattern, words in _PATTERNS:
         text = pattern.sub(words, text)
     return text[:1].upper() + text[1:] if text.startswith(("enter ",)) else text

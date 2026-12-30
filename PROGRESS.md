@@ -970,3 +970,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 6: manager-only limits and company information; products on invoices; 1.0.0-pre17.
 - Pass 7: bill discounts, packing slips, attachment deletion restricted; 1.0.0-pre18.
 - Pass 8: audited bank reconciliation; added its report; 1.0.0-pre19.
+- Pass 9: sent bad input to every web address (all refused, no crashes); plain messages; 1.0.0-pre20.
