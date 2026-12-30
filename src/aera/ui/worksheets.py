@@ -432,5 +432,31 @@ class WriteOffPage(SalesReceiptPage):
     button, action, question = "Write off...", "write", "Write this off and post it?"
 
 
-PAGES = {"copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+class ReceivePaymentsPage(SalesReceiptPage):
+    logic = wl.ReceivePaymentsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Record these payments...", "receive", "Record and post these payments?"
+
+
+class OpeningBalancesPage(SalesReceiptPage):
+    logic = wl.OpeningBalancesSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Enter opening balances...", "enter", "Post the opening balances?"
+
+
+class SearchPage(WorksheetPage):
+    logic = wl.SearchSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+
+
+class BusinessInfoPage(WorksheetPage):
+    logic = wl.BusinessInfoSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+
+
+PAGES = {"receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}

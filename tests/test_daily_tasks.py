@@ -5,9 +5,11 @@ from decimal import Decimal as D
 
 import test_sales_and_statements as base
 from aera import itemized_documents
+from aera.company_records import update_group
 from aera.storage import CompanyStore
 from aera.ui import entry_service, sales, services
-from aera.ui.worksheet_logic import CopyDocumentSheet, MemorizedSheet, PayBillsSheet, WriteOffSheet
+from aera.ui.worksheet_logic import (CopyDocumentSheet, MemorizedSheet, PayBillsSheet, WriteOffSheet,
+                                     BusinessInfoSheet, OpeningBalancesSheet, ReceivePaymentsSheet, SearchSheet)
 
 
 class Tests(unittest.TestCase):
@@ -73,3 +75,29 @@ class Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MoreTests(unittest.TestCase):
+    setUp, net, account, document = base.Tests.setUp, base.Tests.net, Tests.account, Tests.document
+
+    def test_receive_across_invoices_search_and_letterhead(self):
+        one, two = self.document("AR", "40.00"), self.document("AR", "60.00")
+        sheet = ReceivePaymentsSheet(self.ws)
+        self.assertIn("70.00", sheet.receive({"payment": [["2026-03-01", self.name("BANK")]],
+                                              "invoices": [[one, ""], [two, "30"]]}))
+        self.assertEqual((self.net("RECEIVABLE"), self.net("BANK")), (D(30), D(70)))
+        found = SearchSheet(self.ws).compute({"find": [["60.00"]]})
+        self.assertIn("Invoice", [row[0] for row in found])
+        BusinessInfoSheet(self.ws).before_save({})
+        update_group(CompanyStore(self.ws.path), "businessinfo", dict,
+                     lambda _c: ({"business": [["Acme", "1 Main St", "555-0100", ""]]}, None))
+        rows = services.run_report(self.ws, "printed_invoice", "2026-01-01", "2026-12-31", account=f"doc:{one}").rows
+        self.assertEqual(rows[1][0], "From: Acme, 1 Main St, 555-0100")
+
+    def test_opening_balances_once(self):
+        data = {"start": [["2026-01-01", self.name("EQUITY")]],
+                "balances": [[self.name("BANK"), "1,000.00"], [self.name("LIABILITY"), "250"]]}
+        OpeningBalancesSheet(self.ws).enter(data)
+        self.assertEqual((self.net("BANK"), self.net("LIABILITY"), self.net("EQUITY")), (D(1000), D(-250), D(-750)))
+        with self.assertRaises(ValueError):
+            OpeningBalancesSheet(self.ws).enter(data)

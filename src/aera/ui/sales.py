@@ -241,11 +241,12 @@ def enter_again(workspace, what, day):
     return last["description"]
 
 
-def pay_bills(workspace, chosen, day, pay_from):
+def pay_bills(workspace, chosen, day, pay_from, kind="AP"):
     """Pay several bills from one account. chosen: [(bill number, amount or "" for all that is open)]."""
     _can_post(workspace)
     paid_on = str(date.fromisoformat(str(day).strip()))
-    account = _account(workspace, pay_from, ("BANK", "CASH", "CREDIT"), "Pay from")
+    account = _account(workspace, pay_from, ("BANK", "CASH", "CREDIT") if kind == "AP" else ("BANK", "CASH"),
+                       "Pay from" if kind == "AP" else "Deposit to")
     store = CompanyStore(workspace.path)
     links = arap_posting.read_links(store)
     ready = []
@@ -253,15 +254,15 @@ def pay_bills(workspace, chosen, day, pay_from):
         doc, book = _document(workspace, number)
         balance = book.balance(doc["id"])
         value = Decimal(str(amount).replace(",", "").strip()) if str(amount).strip() else balance
-        if doc["kind"] != "AP":
-            raise ValueError(f"{doc['id']} is not a bill.")
+        if doc["kind"] != kind:
+            raise ValueError(f"{doc['id']} is not {'a bill' if kind == 'AP' else 'an invoice'}.")
         if doc["id"] not in links:
             raise ValueError(f"{doc['id']} is not in the ledger yet. Post it first.")
         if not 0 < value <= balance:
             raise ValueError(f"{doc['id']}: pay more than zero and no more than the {balance:.2f} open.")
         ready.append((doc["id"], value))
     if len({number for number, _v in ready}) != len(ready):
-        raise ValueError("A bill is listed twice.")
+        raise ValueError("A number is listed twice.")
     for number, value in ready:  # everything was checked first, so a mistake pays nothing
         payment_id = f"PAY-{uuid.uuid4().hex[:8]}"
         services.record_payment_as(workspace, number, f"{value:.2f}", paid_on, payment_id)
@@ -274,3 +275,80 @@ def open_bills(workspace):
     book = load_state(CompanyStore(workspace.path)).get("receivables")
     return [(d["id"], book.balance(d["id"])) for d in (book.to_dict()["documents"] if book else [])
             if d["kind"] == "AP" and book.balance(d["id"]) > 0]
+
+
+def business_info(workspace):
+    """The name and contact line printed on invoices and statements."""
+    saved = load_state(CompanyStore(workspace.path)).get("businessinfo") or {}
+    row = (list((saved.get("business") or [[]])[0]) + [""] * 4)[:4]
+    name, address, phone, email = (str(v).strip() for v in row)
+    name = name or CompanyStore(workspace.path).read().metadata.get("name") or workspace.path.stem
+    return name, ", ".join(v for v in (name, address, phone, email) if v)
+
+
+def search(workspace, text):
+    """Invoices, bills, customers, vendors and ledger entries that mention text or an amount."""
+    wanted = str(text).strip().lower()
+    if not wanted:
+        raise ValueError("Type a name, a number, an amount or a word to find.")
+    plain = wanted.replace(",", "").replace("$", "")
+    parties = services.list_parties(workspace)
+    names = {p["id"]: p["name"] for p in parties}
+    found = []
+
+    def match(*values):
+        return any(wanted in str(v).lower() or plain == str(v).lower().lstrip("-") for v in values if v)
+
+    for p in parties:
+        if match(p["name"], p.get("email"), p.get("phone"), p.get("address")):
+            found.append((p["kind"].title(), "", p["name"], ""))
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    for d in (book.to_dict()["documents"] if book else []):
+        details = d.get("details") or {}
+        lines = details.get("lines", [])
+        name = names.get(d["party"], d["party"])
+        if match(d["id"], name, d["total"], details.get("memo"), details.get("document_number"),
+                 *[line.get("description") for line in lines]):
+            found.append(("Invoice" if d["kind"] == "AR" else "Bill", d["posted_on"], f"{d['id']} {name}",
+                          f"{Decimal(d['total']):.2f}"))
+    accounts = dict((i, n) for i, n, _t in entry_service.accounts(workspace))
+    for p in entry_service.saved_postings(workspace):
+        amount = sum((Decimal(v) for _a, v in p["splits"] if Decimal(v) > 0), Decimal("0"))
+        if match(p.get("description"), f"{amount:.2f}", *[accounts.get(a) for a, _v in p["splits"]]):
+            found.append(("Entry", p["posted_on"], p.get("description", ""), f"{amount:.2f}"))
+    return sorted(found, key=lambda f: (f[1], f[0], f[2]))
+
+
+def open_invoices_for_payment(workspace):
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    return [(d["id"], book.balance(d["id"])) for d in (book.to_dict()["documents"] if book else [])
+            if d["kind"] == "AR" and book.balance(d["id"]) > 0]
+
+
+def opening_balances(workspace, day, equity_account, rows):
+    """One journal entry that brings a new company's accounts to where they stand, against an equity account.
+    rows: [(account name, balance as it reads on the statement: what you have or what you owe)]."""
+    _can_post(workspace)
+    types = {i: str(t).upper() for i, _n, t in entry_service.accounts(workspace)}
+    equity = _account(workspace, equity_account, ("EQUITY",), "Opening balance equity account")
+    lines, total, seen = [], Decimal("0"), set()
+    for name, amount in rows:
+        account = _account(workspace, name, ("BANK", "CASH", "ASSET", "CREDIT", "LIABILITY"), "Account")
+        if account in seen:
+            raise ValueError(f"{name} is listed twice.")
+        seen.add(account)
+        value = Decimal(str(amount).replace(",", "").strip() or "0")
+        if types[account] in ("CREDIT", "LIABILITY"):
+            value = -value
+        if value:
+            lines.append((account, value, ""))
+            total += value
+    if not lines:
+        raise ValueError("Type at least one balance.")
+    if total:
+        lines.append((equity, -total, ""))
+    if any(p.get("description") == "Opening balances" for p in entry_service.saved_postings(workspace)):
+        raise ValueError("Opening balances were already entered. Void that entry first to enter them again.")
+    entry_service.post_command(workspace, entry_service.new_split_command(workspace, str(date.fromisoformat(
+        str(day).strip())), "Opening balances", lines))
+    return len(lines)

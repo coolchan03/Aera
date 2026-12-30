@@ -625,8 +625,9 @@ def printed_invoice(workspace, choice):
     paid = (sum((Decimal(p[1]) for p in document["payments"]), Decimal("0"))
             - sum((Decimal(r[2]) for r in document["refunds"]), Decimal("0")))
     credits = sum((Decimal(a) for _i, a in document["credits"]), Decimal("0"))
-    business = CompanyStore(workspace.path).read().metadata.get("name") or workspace.path.stem
-    rows, amounts = book_reports.printed_document(document, paid, credits, business, contact)
+    from aera.ui import sales
+    business, letterhead = sales.business_info(workspace)
+    rows, amounts = book_reports.printed_document(document, paid, credits, letterhead, contact)
     demo = " [DEMO]" if workspace.demo else ""
     return report_view.ReportResult("printed_invoice", f"{business}: {rows[3][0].split(',')[0]}{demo}",
                                     tuple(map(tuple, rows)), amount_columns=amounts)
@@ -783,7 +784,10 @@ def customer_statement(workspace, start, end, choice):
     mine = [("Date", "Item", "Amount", "Balance")] + [tuple(r[1:]) for r in rows[1:] if r[0] == identity]
     if len(mine) == 1:
         mine.append((end, "Balance due", "", "0.00"))
-    business = CompanyStore(workspace.path).read().metadata.get("name") or workspace.path.stem
+    from aera.ui import sales
+    business, letterhead = sales.business_info(workspace)
+    if letterhead != business:
+        mine.insert(1, ("", f"From: {letterhead}", "", ""))
     demo = " [DEMO]" if workspace.demo else ""
     return report_view.ReportResult("customer_statement", f"{business}: statement for {names[identity]}, "
                                     f"{start} to {end}{demo}", tuple(mine), amount_columns=2)
