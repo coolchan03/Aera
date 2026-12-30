@@ -110,17 +110,17 @@ def _settle(total, deposits):
     return deposits, max(ZERO, total - deposits), max(ZERO, deposits - total)
 
 
-def form_941(runs, quarter, *, deposits=ZERO, employees_on_12th=None):
+def form_941(runs, quarter, *, deposits=ZERO, employees_on_12th=None, year=YEAR):
     """Line values for one quarter. Line 1 defaults to the employees paid in the quarter's third month;
     correct it when the pay period including the 12th says otherwise."""
     if quarter not in (1, 2, 3, 4):
         raise TaxFormError("The quarter must be 1 to 4.")
-    rows = _require([r for r in _lines(runs, openings=True) if (r["date"].month - 1) // 3 + 1 == quarter],
-                    f"quarter {quarter} of {YEAR}")
+    rows = _require([r for r in _lines(runs, year, openings=True) if (r["date"].month - 1) // 3 + 1 == quarter],
+                    f"quarter {quarter} of {year}")
     f = _federal(rows)
     count = employees_on_12th
     if count is None and all(getattr(r["r"], "period", None) for r in rows):
-        count = workers_on_12th([r["r"] for r in _lines(runs)], YEAR, quarter * 3)
+        count = workers_on_12th([r["r"] for r in _lines(runs, year)], year, quarter * 3)
     if count is None:
         count = len({r["r"].employee_id for r in rows if r["date"].month == quarter * 3})
     deposits, due, over = _settle(f["total"], deposits)
@@ -194,15 +194,15 @@ def form_944(runs, *, deposits=ZERO):
             "6": f["fractions"], "7": f["total"], "9": f["total"], "10": deposits, "11": due, "12a": over}
 
 
-def form_940(runs, *, deposits=ZERO, credit_reduction_wages=None):
+def form_940(runs, *, deposits=ZERO, credit_reduction_wages=None, year=YEAR):
     """Assumes state unemployment tax was paid in full and on time (lines 9 and 10 left blank)."""
-    rows = _require(_lines(runs), str(YEAR))
+    rows = _require(_lines(runs, year), str(year))
     payments, exempt = _total(rows, "gross"), _total(rows, "pretax") + _total(rows, "hsa")
     taxable = _column(rows, "futa")
     excess = payments - exempt - taxable
     if credit_reduction_wages is None:
         credit_reduction_wages = {state: sum((r["futa"] for r in rows if r["r"].state == state), ZERO)
-                                  for state in CREDIT_REDUCTION}
+                                  for state in CREDIT_REDUCTION if year == YEAR}
     reduction = sum((_cents(Decimal(amount) * CREDIT_REDUCTION[state])
                      for state, amount in credit_reduction_wages.items()), ZERO)
     tax = _cents(taxable * FUTA_RATE)
@@ -262,16 +262,16 @@ def _w2(rows):
             "state_rows": tuple((state, w, t) for state, (w, t) in states.items() if t)}
 
 
-def form_w2(runs, employee_id):
-    rows = _require([r for r in _lines(runs) if r["r"].employee_id == employee_id],
-                    f"employee {employee_id} in {YEAR}")
+def form_w2(runs, employee_id, *, year=YEAR):
+    rows = _require([r for r in _lines(runs, year) if r["r"].employee_id == employee_id],
+                    f"employee {employee_id} in {year}")
     last = rows[-1]["r"]
     return dict(_w2(rows), employee_id=employee_id, name=last.name, state=last.state)
 
 
-def employees_paid(runs):
+def employees_paid(runs, *, year=YEAR):
     """(employee id, name) for everyone paid by an approved run this year."""
-    return sorted({(r["r"].employee_id, r["r"].name) for r in _lines(runs)})
+    return sorted({(r["r"].employee_id, r["r"].name) for r in _lines(runs, year)})
 
 
 def form_w3(runs):

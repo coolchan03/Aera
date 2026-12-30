@@ -116,7 +116,7 @@ class ReportsPage(QWidget):
         ledger = self.kind.currentData() == "general_ledger"
         self.account.setEnabled(ledger)
         self.columns.setEnabled(not ledger and self.kind.currentData() not in ("by_customer", "by_vendor", "unemployment",
-                                                                       "federal_deposits", "tip_credit", "state_programs",
+                                                                       "federal_deposits", "tip_credit", "form_figures", "state_programs",
                                                                        "state_wage_detail", "sales_tax_figures", "backup_withholding", "bank_duplicates")
                                 and self.kind.currentData() not in TAG_REPORTS)
 

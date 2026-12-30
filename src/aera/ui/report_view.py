@@ -25,6 +25,7 @@ REPORTS = (
     ("unemployment", "State Unemployment by Quarter"),
     ("federal_deposits", "Federal Payroll Deposits"),
     ("tip_credit", "Employer Tip Credit (Form 8846)"),
+    ("form_figures", "Payroll Form Figures (941, 940, W-2)"),
     ("state_programs", "State Payroll Programs by Quarter"),
     ("state_wage_detail", "State Wage Detail by Quarter"),
     ("bank_duplicates", "Possible Duplicate Bank Lines"),

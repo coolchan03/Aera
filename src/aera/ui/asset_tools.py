@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from aera.plain_errors import plain
 from aera.assets import PROPERTY_FIELDS, REPAIR_QUESTIONS, repair_text, review_repair
 from aera.leases import LeaseInputs, LeaseRules, classify_lease
 from aera.ui import entry_service, services
@@ -705,7 +706,7 @@ class LeaseClassificationDialog(QDialog):
                                Decimal(self.pv_threshold.text().strip()))
             result = classify_lease(inputs, rules)
         except (ValueError, InvalidOperation) as error:
-            self.result.setText(f"Not classified: {error}")
+            self.result.setText(f"Not classified: {plain(error)}")
             return None
         criteria = ", ".join(result.criteria_met) if result.criteria_met else "none"
         text = f"{result.classification.capitalize()} lease under {result.rule_reference}. Criteria met: {criteria}."
