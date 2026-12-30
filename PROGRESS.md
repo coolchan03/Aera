@@ -967,3 +967,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 3: find, receive payments, company information, opening balances; released as 1.0.0-pre14.
 - Pass 4: verified loan, depreciation, inventory and restore figures; terms, discounts, products, credit limits; 1.0.0-pre15.
 - Pass 5: audited closed periods; nothing is saved for a date in one; 1.0.0-pre16.
+- Pass 6: manager-only limits and company information; products on invoices; 1.0.0-pre17.

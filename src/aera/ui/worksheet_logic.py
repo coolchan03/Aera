@@ -1061,6 +1061,7 @@ class SearchSheet(Sheet):
 
 class BusinessInfoSheet(Sheet):
     group, title = "businessinfo", "Company information"
+    permission = "accounts"
     hint = "Your business name and contact details, printed on invoices and customer statements. One row."
     tables = (("business", "Company", ("Business name", "Address", "Phone", "Email")),)
     result_headers = ("Printed as",)
@@ -1111,6 +1112,7 @@ class ProductsSheet(Sheet):
 
 class CreditLimitsSheet(Sheet):
     group, title = "creditlimits", "Credit limits and notes"
+    permission = "accounts"  # managers and administrators
     hint = ("The most a customer may owe you, and anything to remember about them. An invoice that would pass "
             "the limit is refused.")
     tables = (("limits", "Customer limit", ("Customer", "Limit", "Note")),)

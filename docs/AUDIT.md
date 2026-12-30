@@ -21,11 +21,13 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 - 2026-12-30 pass 5: audited closed periods; fixed half-saved payments, copies and receipts.
 
+- 2026-12-30 pass 6: only managers and administrators can change credit limits and company information; the
+  invoice screen fills in listed products.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
 1. Company logo on printed documents.
-2. The products list fills sales receipts only; the invoice screen does not use it yet.
-3. Early-payment discounts on bills you pay.
-4. Price levels, sales reps, ship-to addresses, packing slips.
+2. Early-payment discounts on bills you pay.
+3. Price levels, sales reps, ship-to addresses, packing slips.
 
 ## To audit next
 - Bank import and reconciliation screens on desktop with real rows selected.
