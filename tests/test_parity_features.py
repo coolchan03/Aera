@@ -74,6 +74,17 @@ class Tests(unittest.TestCase):
         services.set_logo(self.ws, b"")
         self.assertEqual(run("printed_invoice", doc).logo, b"")
 
+    def test_a_clashing_number_imports_nothing_and_cash_basis_still_runs(self):
+        text = "Customer,Number,Date,Amount\nLee Co,77,2026-01-05,250.00\n"
+        services.import_parties(self.ws, text)
+        with self.assertRaisesRegex(ValueError, "Nothing was imported.*already used"):
+            services.import_parties(self.ws, "Vendor,Number,Date,Amount\nAcme,1,2026-01-05,5\nAcme,77,2026-01-05,5\n")
+        self.assertNotIn("Acme", [p["name"] for p in services.list_parties(self.ws)])
+        from aera.ui.worksheet_logic import ReceivePaymentsSheet
+        ReceivePaymentsSheet(self.ws).receive({"payment": [["2026-02-01", self.name("BANK")]], "invoices": [["77", ""]]})
+        result = services.run_report(self.ws, "cash_basis_profit_and_loss", "2026-01-01", "2026-12-31")
+        print(result.state, result.title, result.rows)
+
 
 if __name__ == "__main__":
     unittest.main()

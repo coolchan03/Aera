@@ -676,6 +676,40 @@ def printed_invoice(workspace, choice):
                                     logo=logo_bytes(workspace))
 
 
+def vendors_1099(workspace, start, end):
+    """What was paid to each vendor marked for a 1099, and whether their W-9 is on file. Card payments are
+    reported by the card company, so check how each was paid before filing."""
+    from decimal import Decimal
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    paid = {}
+    for doc in (book.to_dict()["documents"] if book else []):
+        if doc["kind"] != "AP":
+            continue
+        for payment in doc["payments"]:
+            if start <= payment[2] <= end:
+                paid[doc["party"]] = paid.get(doc["party"], Decimal("0")) + Decimal(payment[1])
+    marked = [p for p in list_parties(workspace) if p["kind"] == "vendor" and p.get("form_1099") == "yes"]
+    if not marked:
+        return report_view.ReportResult("vendors_1099", "1099 Vendors and W-9s", (), "no data",
+                                        "Mark vendors for a 1099 under Customers and vendors.")
+    rows = [["Vendor", "W-9 received", "Paid in period"]]
+    rows += [[p["name"], p.get("w9_received") or "MISSING", f"{paid.get(p['id'], Decimal('0')):.2f}"] for p in marked]
+    return report_view.ReportResult("vendors_1099", f"1099 Vendors and W-9s {start} to {end}", tuple(map(tuple, rows)))
+
+
+def positive_pay(workspace, start, end):
+    """Checks dated start..end, to give the bank. Banks want their own column order: check yours first."""
+    from aera.ui import check_service, report_view
+    checks = [row for row in check_service.rows(workspace) if start <= row[1] <= end]
+    if not checks:
+        return report_view.ReportResult("positive_pay", "Positive Pay", (), "no data", "No checks in this period.")
+    rows = [("Check number", "Date", "Payee", "Status", "Amount")]
+    rows += [(str(number), day, payee, status, amount) for number, day, payee, amount, status in checks]
+    return report_view.ReportResult("positive_pay", f"Positive Pay {start} to {end}", tuple(rows))
+
+
 def sales_by_rep(workspace, start, end):
     """Invoiced before tax, grouped by the sales rep on each customer's record."""
     from aera import book_reports
@@ -894,6 +928,10 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
+    if kind == "vendors_1099":
+        return vendors_1099(workspace, start, end)
+    if kind == "positive_pay":
+        return positive_pay(workspace, start, end)
     if kind == "sales_by_rep":
         return sales_by_rep(workspace, start, end)
     if kind in ("by_customer", "by_vendor"):

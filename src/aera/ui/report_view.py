@@ -25,6 +25,8 @@ REPORTS = (
     ("sales_by_item", "Sales by Item"),
     ("purchases_by_item", "Purchases by Item"),
     ("sales_by_rep", "Sales by Sales Rep"),
+    ("vendors_1099", "1099 Vendors and W-9s"),
+    ("positive_pay", "Positive Pay (Issued Checks)"),
     ("profit_and_loss_vs_last_year", "Profit and Loss vs Year Before"),
     ("balance_sheet_vs_last_year", "Balance Sheet vs Year Before"),
     ("cash_basis_profit_and_loss", "Profit and Loss, Cash Basis"),

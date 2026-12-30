@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:9fa0127a-064b-5f6b-9912-b8ff32e01a1a",
+  "serialNumber": "urn:uuid:0b7e9075-e89e-585e-a1f9-ec4b87c1bd02",
   "version": 1,
   "metadata": {
     "tools": {
@@ -9,16 +9,16 @@
         {
           "type": "application",
           "name": "aera-make-sbom",
-          "version": "1.0.0-pre23"
+          "version": "1.0.0-pre24"
         }
       ]
     },
     "component": {
       "type": "application",
-      "bom-ref": "pkg:generic/aera@1.0.0-pre23",
+      "bom-ref": "pkg:generic/aera@1.0.0-pre24",
       "name": "Aera",
-      "version": "1.0.0-pre23",
-      "purl": "pkg:generic/aera@1.0.0-pre23",
+      "version": "1.0.0-pre24",
+      "purl": "pkg:generic/aera@1.0.0-pre24",
       "licenses": [
         {
           "license": {
@@ -56,11 +56,11 @@
       },
       {
         "name": "aera:android-versionCode",
-        "value": "20"
+        "value": "21"
       },
       {
         "name": "aera:android-versionName",
-        "value": "0.20.0"
+        "value": "0.21.0"
       },
       {
         "name": "aera:generation-note",

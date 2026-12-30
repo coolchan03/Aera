@@ -121,6 +121,7 @@ def import_open(workspace, text):
     book = load_state(store).get("receivables")
     taken = {(d["kind"], str((d.get("details") or {}).get("document_number") or d["id"]).casefold())
              for d in (book.to_dict()["documents"] if book else [])}
+    used = {number for _kind, number in taken}  # invoices and bills share one run of numbers
     known = {(p["kind"], p["name"].casefold()): p["id"] for p in services.list_parties(workspace)}
     ready, skipped, problems = [], 0, []
     for line, row in enumerate(rows, start=2):
@@ -132,7 +133,10 @@ def import_open(workspace, text):
             if (kind, number.casefold()) in taken:
                 skipped += 1
                 continue
+            if number.casefold() in used:
+                raise ValueError(f"number {number} is already used by another invoice or bill; give it a different one")
             taken.add((kind, number.casefold()))
+            used.add(number.casefold())
             amount = Decimal(row.get("amount", "").replace(",", "").replace("$", ""))
             if not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal("0.01")):
                 raise ValueError("the amount must be more than zero, in cents")
@@ -160,12 +164,15 @@ def import_open(workspace, text):
         if key not in known:
             known[key] = services.save_party(workspace, {"kind": party_kind, "name": name})["id"]
         fields["party_id"] = known[key]
-        doc_id = itemized_documents.approve_document(store, fields)
+        doc_id = None
         try:
+            doc_id = itemized_documents.approve_document(store, fields)
             services.post_document(workspace, doc_id)
         except Exception as error:
-            itemized_documents.void_document(store, doc_id, "The import could not be posted")
-            raise ValueError(f"Imported {added}, then {fields['document_number']} could not be posted: {error}") from None
+            if doc_id:
+                itemized_documents.void_document(store, doc_id, "The import could not be posted")
+            raise ValueError(f"Imported {added}, then {fields['document_number']} failed: {error} "
+                             "Fix it and import the file again; those already in are skipped.") from None
         added += 1
     return added, skipped
 
