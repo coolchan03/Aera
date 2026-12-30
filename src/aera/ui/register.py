@@ -294,7 +294,7 @@ class RegisterPage(QWidget):
         self.void_button.clicked.connect(self._on_void)
         self.tags_button = QPushButton("Job and fund...")
         self.tags_button.setToolTip("Set the job, project, class or fund of the selected posted entry")
-        self.tags_button.clicked.connect(self._on_tags)
+        self.tags_button.clicked.connect(lambda _checked=False: self._on_tags())
         self._rows = ()
 
         self.table = QTableWidget(0, len(COLUMNS))

@@ -69,7 +69,7 @@ class BudgetsPage(QWidget):
         self.save_button = QPushButton("Save as new version")
         self.save_button.clicked.connect(self.save)
         self.load_button = QPushButton("Load version into editor")
-        self.load_button.clicked.connect(self.load_selected_version)
+        self.load_button.clicked.connect(lambda _checked=False: self.load_selected_version())
 
         editor_actions = QHBoxLayout()
         for button in (self.add_line, self.remove_line, self.load_button):

@@ -4,8 +4,8 @@ calculation modules. Only "Convert" creates anything outside the screen."""
 from datetime import date
 from decimal import Decimal
 
-from PySide6.QtWidgets import (QMessageBox, QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QMessageBox, QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from aera import documents, schedules
 from aera.company_records import load_state, update_group

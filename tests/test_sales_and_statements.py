@@ -68,3 +68,17 @@ class Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrintedInvoiceTests(unittest.TestCase):
+    setUp, net = Tests.setUp, Tests.net
+
+    def test_printed_invoice_adds_up(self):
+        SalesReceiptSheet(self.ws).record({"sale": [["Cash sales", "2026-03-02", self.name("BANK"), "8", self.name("LIABILITY")]],
+                                           "lines": [["Widgets", self.name("INCOME"), "2", "25.00", ""]]})
+        choice = next(a for a, _n in services.report_accounts(self.ws) if a.startswith("doc:"))
+        rows = services.run_report(self.ws, "printed_invoice", "2026-01-01", "2026-12-31", account=choice).rows
+        found = {row[0]: row[3] for row in rows}
+        self.assertEqual((found["Subtotal"], found["Tax (8%)"], found["Total"], found["Balance due"]),
+                         ("50.00", "4.00", "54.00", "0.00"))
+        self.assertEqual(self.net("BANK"), D("54"))  # the sales tax on a receipt is charged and banked

@@ -3,6 +3,7 @@
 Posting goes through aera.postings.post_and_record, which uses CompanyService.post (approval, generation
 check, validate_posting, receipts). Without a native engine nothing is posted and the reason is returned.
 """
+from dataclasses import replace
 from uuid import uuid4
 
 from aera import list_status
@@ -102,11 +103,18 @@ def reversal_for(workspace, command_id, reversal_date, reason):
     saved = next((p for p in saved_postings(workspace) if p["command_id"] == command_id), None)
     if saved is None:
         raise PostingRefused("That entry is not in the saved postings.")
+    types = services.read_accounts(workspace)["types"]
+    if any(types.get(account) in ("RECEIVABLE", "PAYABLE") for account, _value in saved["splits"]):
+        raise PostingRefused("This entry belongs to an invoice or bill, so it cannot be voided by itself. Use a "
+                             "credit note or a refund under Customers and vendors. Nothing was changed.")
     company_id, currency = _company(workspace)
     original = PostingCommand(saved["command_id"], company_id, saved["posted_on"], currency,
                               saved["description"],
                               tuple(SplitInput(account, value) for account, value in saved["splits"]))
     (reversal,) = reverse_batch([original], reversal_date, reason)
+    # Name the entry being reversed rather than its internal number.
+    reversal = replace(reversal, description=f"Reversal of {saved['description'] or saved['posted_on']}: "
+                                             f"{reason.strip()}"[:500])
     if any(p["command_id"] == reversal.command_id for p in saved_postings(workspace)):
         raise PostingRefused("This entry has already been voided by a reversal.")
     return reversal

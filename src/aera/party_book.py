@@ -92,6 +92,13 @@ def save_party(store, fields, party_id=None):
 
     def mutate(parties):
         parties = list(parties)
+        wanted = clean["name"].strip().casefold()
+        before = next((p for p in parties if p["id"] == party_id), None)
+        renamed = before is None or before["name"].strip().casefold() != wanted
+        if renamed and any(p["id"] != party_id and p["kind"] == clean["kind"] and p["name"].strip().casefold() == wanted
+                           for p in parties):
+            raise RecordError(f"there is already a {clean['kind']} called {clean['name']!r}; "
+                              "use that one or give this one a different name")
         if party_id is None:
             record = dict(clean, id=str(uuid.uuid4()))
             parties.append(record)

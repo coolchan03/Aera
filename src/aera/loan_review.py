@@ -19,6 +19,7 @@ import re
 
 from aera import bank_review, security
 from aera.bank_lines import BankLineError
+from aera.bank_review import BankReviewError
 from aera.company_records import load_state, update_group
 from aera.loan_split_plan import MODES
 from aera.loans import LoanError, allocate_payment

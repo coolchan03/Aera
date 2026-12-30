@@ -51,7 +51,8 @@ def receipt_fields(workspace, header, lines):
             continue
         out.append({"description": description or item,
                     "account_id": _account(workspace, account, ("INCOME",), "Income account"),
-                    "quantity": quantity or "1", "unit_price": price, "item_id": item.strip()})
+                    "quantity": quantity or "1", "unit_price": price, "item_id": item.strip(),
+                    "taxable": bool(Decimal(str(rate).strip() or "0"))})
     if not out:
         raise ValueError("Enter at least one item sold.")
     fields = {"kind": "AR", "party_id": _customer(workspace, customer), "posted_on": str(day).strip(),

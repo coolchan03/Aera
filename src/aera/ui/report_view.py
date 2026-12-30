@@ -31,6 +31,7 @@ REPORTS = (
     ("open_bills", "Unpaid Bills"),
     ("customer_statements", "Customer Statements"),
     ("customer_statement", "Statement for One Customer"),
+    ("printed_invoice", "Printed Invoice or Bill"),
     ("journal", "Journal"),
     ("unemployment", "State Unemployment by Quarter"),
     ("federal_deposits", "Federal Payroll Deposits"),
@@ -75,6 +76,7 @@ class ReportResult:
     state: str = "ok"  # "ok", "no data" or "unavailable"
     reason: str = ""
     amount_columns: int = 1  # number of trailing amount columns
+    ids: tuple = ()  # general ledger: the entry behind each row ("" for a balance row)
 
     @property
     def exportable(self):
@@ -89,7 +91,8 @@ def _title(kind, start, end, demo):
 
 
 def _money(value):
-    return f"{Decimal(value):.2f}"
+    value = Decimal(value)
+    return f"{value if value else Decimal('0'):.2f}"  # never "-0.00"
 
 
 def _unavailable(kind, title, reason):
@@ -97,7 +100,7 @@ def _unavailable(kind, title, reason):
 
 
 def build_report(kind, postings, *, start, end, types, names, demo, account=None, cash_accounts=(),
-                 columns="total", fiscal_start_month=1):
+                 columns="total", fiscal_start_month=1, signed=False):
     """Run one report. postings are saved posting records; types maps account id to ASSET, LIABILITY,
     EQUITY, INCOME or EXPENSE (empty when the company does not provide them). columns other than "total"
     gives one column per fiscal year, fiscal quarter or month between start and end."""
@@ -116,9 +119,9 @@ def build_report(kind, postings, *, start, end, types, names, demo, account=None
     splits = postings_to_splits(postings)
     try:
         if kind == "trial_balance":
-            return _trial_balance(splits, end, names, title)
+            return _trial_balance(splits, end, names, title, types or {}, signed)
         if kind == "general_ledger":
-            return _general_ledger(splits, account, start, end, names, title)
+            return _general_ledger(splits, account, start, end, names, title, postings)
         if not types:
             return _unavailable(kind, title, NO_TYPES_REASON)
         if kind == "profit_and_loss":
@@ -157,7 +160,7 @@ def _compare(kind, postings, grain, fiscal_start_month, *, start, end, types, na
     """The single-period report run once per period, merged by account id (never by name)."""
     def single(low, high):
         return build_report(kind, postings, start=low, end=high, types=types, names={}, demo=demo,
-                            cash_accounts=cash_accounts)
+                            cash_accounts=cash_accounts, signed=True)
 
     heading = f"by {grain}"
     if kind not in _LABEL_COLUMNS:
@@ -202,31 +205,68 @@ def _label(account, names):
     return names.get(account) or account
 
 
-def _trial_balance(splits, end, names, title):
+TYPE_ORDER = ("BANK", "CASH", "ASSET", "RECEIVABLE", "PAYABLE", "CREDIT", "LIABILITY", "EQUITY", "INCOME", "EXPENSE")
+
+
+def _by_name(figures, names):
+    return sorted(figures.items(), key=lambda item: (str(_label(item[0], names)).casefold(), item[0]))
+
+
+def _trial_balance(splits, end, names, title, types, signed=False):
+    """Debit and credit columns in chart order. signed gives one balance column, for period comparisons."""
     tb = reports.trial_balance(splits, end, source_revision=0)
-    rows = [["Account", "Balance"]]
-    rows += [[_label(a, names), _money(f.amount)] for a, f in sorted(tb.balances.items())]
-    return ReportResult("trial_balance", title, tuple(rows))
+
+    def place(item):
+        kind = types.get(item[0], "")
+        return (TYPE_ORDER.index(kind) if kind in TYPE_ORDER else len(TYPE_ORDER),
+                str(_label(item[0], names)).casefold(), item[0])
+
+    found = sorted(tb.balances.items(), key=place)
+    if signed:
+        return ReportResult("trial_balance", title,
+                            (("Account", "Balance"), *[(_label(a, names), _money(f.amount)) for a, f in found]))
+    rows = [["Account", "Debit", "Credit"]]
+    debits = credits = Decimal("0")
+    for account, figure in found:
+        amount = figure.amount
+        if not amount:
+            continue
+        debits += max(amount, Decimal("0"))
+        credits += max(-amount, Decimal("0"))
+        rows.append([_label(account, names), _money(amount) if amount > 0 else "",
+                     _money(-amount) if amount < 0 else ""])
+    rows.append(["Total", _money(debits), _money(credits)])
+    return ReportResult("trial_balance", title, tuple(rows), amount_columns=2)
 
 
-def _general_ledger(splits, account, start, end, names, title):
+def _general_ledger(splits, account, start, end, names, title, postings):
     if not account:
         return _unavailable("general_ledger", title, "Choose an account to run the General Ledger.")
     gl = reports.general_ledger(splits, account, start, end, source_revision=0)
-    rows = [["Date", "Transaction", "Amount", "Balance"],
-            ["", "Opening balance", "", _money(gl.opening_balance)]]
-    rows += [[line.date, line.transaction_id, _money(line.amount), _money(line.running_balance)]
-             for line in gl.lines]
-    rows.append(["", "Closing balance", "", _money(gl.closing_balance)])
-    return ReportResult("general_ledger", title, tuple(rows))
+    entries = {p["command_id"]: p for p in postings}
+
+    def other(identity):
+        found = [a for a, _v in entries.get(identity, {}).get("splits", ()) if a != account]
+        return str(_label(found[0], names)) if len(found) == 1 else "-- Split --" if found else ""
+
+    rows = [["Date", "Description", "Other account", "Amount", "Balance"],
+            ["", "Opening balance", "", "", _money(gl.opening_balance)]]
+    ids = ["", ""]
+    for line in gl.lines:
+        rows.append([line.date, entries.get(line.transaction_id, {}).get("description", ""), other(line.transaction_id),
+                     _money(line.amount), _money(line.running_balance)])
+        ids.append(line.transaction_id)
+    rows.append(["", "Closing balance", "", "", _money(gl.closing_balance)])
+    ids.append("")
+    return ReportResult("general_ledger", title, tuple(rows), ids=tuple(ids), amount_columns=2)
 
 
 def _profit_and_loss(splits, types, start, end, names, title):
     pnl = reports.profit_and_loss(splits, types, start, end, source_revision=0)
     rows = [["Section", "Account", "Amount"]]
-    rows += [["Income", _label(a, names), _money(f.amount)] for a, f in sorted(pnl.income.items())]
+    rows += [["Income", _label(a, names), _money(f.amount)] for a, f in _by_name(pnl.income, names)]
     rows.append(["Total income", "", _money(sum((f.amount for f in pnl.income.values()), Decimal("0")))])
-    rows += [["Expense", _label(a, names), _money(f.amount)] for a, f in sorted(pnl.expenses.items())]
+    rows += [["Expense", _label(a, names), _money(f.amount)] for a, f in _by_name(pnl.expenses, names)]
     rows.append(["Total expenses", "", _money(sum((f.amount for f in pnl.expenses.values()), Decimal("0")))])
     rows.append(["Net income", "", _money(pnl.net_income)])
     return ReportResult("profit_and_loss", title, tuple(rows))
@@ -264,7 +304,7 @@ def _balance_sheet(splits, types, end, names, title):
     bs = reports.balance_sheet(splits, types, end, source_revision=0)
     rows = [["Section", "Account", "Amount"]]
     for section, figures in (("Asset", bs.assets), ("Liability", bs.liabilities), ("Equity", bs.equity)):
-        rows += [[section, _label(a, names), _money(f.amount)] for a, f in sorted(figures.items())]
+        rows += [[section, _label(a, names), _money(f.amount)] for a, f in _by_name(figures, names)]
         if section == "Liability":
             rows.append(["Total liabilities", "", _money(bs.total_liabilities)])
     rows.append(["Current earnings", "", _money(bs.current_earnings)])
