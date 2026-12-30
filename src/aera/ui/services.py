@@ -596,6 +596,9 @@ def import_chart(workspace, rows, *, command_id=None):
         actor=ACCOUNT_ACTOR, approved=True)
 
 
+CUSTOMER_CHOICE = "cust:"  # marks a customer in the report account picker
+
+
 def report_accounts(workspace):
     """(account id, display name) pairs from saved postings, for the General Ledger account picker."""
     if workspace is None:
@@ -603,7 +606,9 @@ def report_accounts(workspace):
     from aera.postings import read_postings
     _types, names, _cash = company_types(workspace)
     accounts = sorted({account for p in read_postings(CompanyStore(workspace.path)) for account, _ in p["splits"]})
-    return [(a, names.get(a) or a) for a in accounts]
+    customers = sorted((p["name"], p["id"]) for p in list_parties(workspace) if p["kind"] == "customer")
+    return ([(a, names.get(a) or a) for a in accounts]
+            + [(f"{CUSTOMER_CHOICE}{identity}", f"Customer: {name}") for name, identity in customers])
 
 
 def tagged_postings(workspace):
@@ -672,7 +677,7 @@ def set_entry_tags(workspace, command_id, **tags):
     return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
 
 
-BOOK_REPORTS = ("ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
+BOOK_REPORTS = ("customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
                 "profit_and_loss_vs_last_year", "balance_sheet_vs_last_year", "cash_basis_profit_and_loss")
 
 
@@ -723,6 +728,31 @@ def book_report(workspace, kind, start, end):
     return report_view.ReportResult(kind, title, tuple(map(tuple, rows)), amount_columns=amounts)
 
 
+def customer_statement(workspace, start, end, choice):
+    """One customer's statement, headed with the business and customer names, ready to print or send."""
+    from aera import arap_posting, book_reports
+    from aera.ar_ap import ReceivablesBook
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    title = f"Statement {start} to {end}"
+    identity = str(choice or "").removeprefix(CUSTOMER_CHOICE)
+    names = {p["id"]: p["name"] for p in list_parties(workspace) if p["kind"] == "customer"}
+    if not str(choice or "").startswith(CUSTOMER_CHOICE) or identity not in names:
+        return report_view.ReportResult("customer_statement", title, (), "unavailable",
+                                        "Choose a customer from the account list (the names marked Customer).")
+    state = load_state(CompanyStore(workspace.path))
+    book = state.get("receivables") or ReceivablesBook()
+    rows, _amounts = book_reports.statements(book, start, end, {**names, identity: identity},
+                                             arap_posting.links_from_state(state))
+    mine = [("Date", "Item", "Amount", "Balance")] + [tuple(r[1:]) for r in rows[1:] if r[0] == identity]
+    if len(mine) == 1:
+        mine.append((end, "Balance due", "", "0.00"))
+    business = CompanyStore(workspace.path).read().metadata.get("name") or workspace.path.stem
+    demo = " [DEMO]" if workspace.demo else ""
+    return report_view.ReportResult("customer_statement", f"{business}: statement for {names[identity]}, "
+                                    f"{start} to {end}{demo}", tuple(mine), amount_columns=2)
+
+
 def run_report(workspace, kind, start, end, account=None, columns="total"):
     """One report over the saved postings. Demo types come only from the labelled demo file."""
     from aera.postings import read_postings
@@ -733,6 +763,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
+    if kind == "customer_statement":
+        return customer_statement(workspace, start, end, account)
     if kind in BOOK_REPORTS:
         return book_report(workspace, kind, start, end)
     if kind == "form_figures":
@@ -852,6 +884,13 @@ def record_payment(workspace, doc_id, amount, posted_on):
     _permit(workspace, "records")
     from aera import party_book
     return party_book.record_payment(_records_store(workspace), doc_id, amount, posted_on)
+
+
+def record_payment_as(workspace, doc_id, amount, posted_on, payment_id):
+    """record_payment with a chosen payment id, so it can be told apart from other payments."""
+    _permit(workspace, "records")
+    from aera import party_book
+    return party_book.record_payment(_records_store(workspace), doc_id, amount, posted_on, payment_id=payment_id)
 
 
 def liability_accounts(workspace):

@@ -1,4 +1,4 @@
-Aera 1.0.0-pre10 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre11 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,9 @@ Aera 1.0.0-pre10 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre9**
-- Report: Payroll form figures (941, 940, W-2) for 2026 and 2027.
-- Fixed: blank or mistyped boxes showed programming messages; inactive contacts were offered on itemized invoices.
+**New since 1.0.0-pre10**
+- Sales receipts for sales paid on the spot, and late-payment finance charges.
+- Reports: a statement for one customer, customer statements, receivable and payable aging, open invoices, unpaid
+  bills, journal, profit and loss and balance sheet against the year before, cash-basis profit and loss.
+- Total income, total expenses, total liabilities and total equity lines.
+- Mileage accepts two half-year rates; 1099 threshold by year.

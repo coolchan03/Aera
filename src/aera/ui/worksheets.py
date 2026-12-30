@@ -4,7 +4,7 @@ calculation modules. Only "Convert" creates anything outside the screen."""
 from datetime import date
 from decimal import Decimal
 
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton, QVBoxLayout,
+from PySide6.QtWidgets import (QMessageBox, QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
 from aera import documents, schedules
@@ -370,5 +370,39 @@ class LoanRatesPage(WorksheetPage):
     tables, result_headers = logic.tables, logic.result_headers
 
 
-PAGES = {"loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+class SalesReceiptPage(WorksheetPage):
+    logic = wl.SalesReceiptSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Record sales receipt...", "record", "Record this sale and post it to the ledger?"
+
+    def extra_buttons(self, layout):
+        self._button(layout, self.button, self.asked)
+
+    def asked(self):
+        if QMessageBox.question(self, self.title, self.question) == QMessageBox.Yes:
+            self.run_action()
+
+    def run_action(self):
+        workspace = self.window.workspace
+        if workspace is None:
+            self.notice.setText("No company is open.")
+            return
+        try:
+            message = getattr(self.logic(workspace), self.action)({name: self.rows(name) for name in self.grids})
+        except (ValueError, PermissionError, RuntimeError) as error:
+            self.notice.setText(str(error))
+            return
+        self.window.refresh_receivables()
+        self.notice.setText(message)
+
+
+class FinanceChargePage(SalesReceiptPage):
+    logic = wl.FinanceChargeSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    button, action, question = "Charge late customers...", "charge", "Add finance charge invoices and post them?"
+
+
+PAGES = {"salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}

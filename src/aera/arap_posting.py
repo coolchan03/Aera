@@ -330,6 +330,13 @@ def post_deposit(service, path, deposit_id, *, actor):
                  make_command=lambda accounts, company: deposit_command(facts, accounts, company))
 
 
+DEPOSIT_TO_GROUP = "receipt_deposit_accounts"  # payment id -> account a sales receipt was paid into
+
+
+def set_deposit_account(store, payment_id, account_id):
+    update_group(store, DEPOSIT_TO_GROUP, dict, lambda rows: (dict(rows, **{payment_id: account_id}), None))
+
+
 def links_from_state(state):
     """key -> Link for every saved native posting of a document or payment."""
     return {row["key"]: Link(**row) for row in state.get(LINK_GROUP, [])}
@@ -593,7 +600,9 @@ def post_payment(service, path, doc_id, payment_id, *, actor):
     _, amount, on = match[0]
     label = f"payment {payment_id} on {doc_id}"
     from aera import backup_withholding
-    withheld_to = backup_withholding.account_for(store, payment_id)
+    from aera.company_records import load_state
+    withheld_to = (backup_withholding.account_for(store, payment_id)
+                   or (load_state(store).get(DEPOSIT_TO_GROUP) or {}).get(payment_id))
     return _post(service, path, key=f"{doc_id}/{payment_id}", kind="payment", doc_id=doc_id,
                  payment_id=payment_id, label=label, actor=actor,
                  make_command=lambda accounts, company: payment_command(

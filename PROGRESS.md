@@ -961,3 +961,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
   left out and counted in the title.
 - Mileage accepts two half-year rates ("0.725/0.76"). The 2026 midyear rate, the 2027 rate (0.765) and the 2027
   1099 threshold ($2,100) come from secondary reports; check them against the IRS notices.
+- Added sales receipts, finance charges, a one-customer statement and section totals; released as 1.0.0-pre11.

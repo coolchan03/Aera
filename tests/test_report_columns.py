@@ -32,7 +32,9 @@ class YearColumnTests(unittest.TestCase):
             ("Section", "Account", "2023", "2024", "Total"),
             ("Income", "Sales", "0.00", "5.00", "5.00"),       # "other"
             ("Income", "Sales", "100.00", "200.00", "300.00"),  # "sales"
+            ("Total income", "", "100.00", "205.00", "305.00"),
             ("Expense", "Rent", "0.00", "30.00", "30.00"),
+            ("Total expenses", "", "0.00", "30.00", "30.00"),
             ("Net income", "", "100.00", "175.00", "275.00")))
         self.assertEqual(result.amount_columns, 3)
         self.assertIn("by year", result.title)

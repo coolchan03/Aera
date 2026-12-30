@@ -845,3 +845,67 @@ SAMPLE = {
 
 
 SAMPLE_ROWS = [["E-1", "Test Employee", "TX", "single", "26", "2000.00"] + [""] * 7 + ["2.7"] + [""] * 20]
+
+
+class SalesReceiptSheet(Sheet):
+    group, title = "salesreceipt", "Sales receipt"
+    hint = ("For a sale paid on the spot. Fill in one sale row and the items sold, then Record sales receipt: it "
+            "makes a paid invoice and posts both to the ledger. Accounts are named as in your chart. Calculate "
+            "shows the total first.")
+    tables = (("sale", "Sale", ("Customer", "Date", "Deposit to", "Tax rate %", "Sales tax account")),
+              ("lines", "Item sold", ("Description", "Income account", "Quantity", "Unit price", "Item ID")))
+    result_headers = ("Item", "Amount")
+
+    def _one(self, data):
+        rows = [r for r in data.get("sale", []) if any(str(v).strip() for v in r)]
+        if len(rows) != 1:
+            raise ValueError("Fill in exactly one row under Sale.")
+        return rows[0]
+
+    def compute(self, data):
+        from aera import itemized_documents
+        from aera.ui import sales
+        if not data.get("sale") and not data.get("lines"):
+            return []
+        fields, _deposit = sales.receipt_fields(self.workspace, self._one(data), data["lines"])
+        numbers = itemized_documents.preview(fields)
+        out = [(line["description"], f'{Decimal(line["net_amount"]):.2f}') for line in numbers["lines"]]
+        return out + [("Tax", f'{Decimal(numbers["tax"]):.2f}'), ("Total", f'{Decimal(numbers["total"]):.2f}')]
+
+    def record(self, data):
+        from aera.ui import sales
+        number, total = sales.record_receipt(self.workspace, self._one(data), data["lines"])
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))  # no repeats
+        return f"Recorded sale {number} for {total:.2f}, paid and posted."
+
+
+class FinanceChargeSheet(Sheet):
+    group, title = "financecharge", "Late-payment finance charges"
+    hint = ("Calculate lists invoices past due by more than the grace days and the charge on each. Charge then "
+            "adds one finance charge invoice per late customer and posts it. Interest is simple, on the open "
+            "balance, from the due date or the last charge. Check what rate your state and your invoices allow.")
+    tables = (("terms", "Terms", ("As of date", "Yearly rate %", "Grace days", "Minimum per customer",
+                                  "Finance charge income account")),)
+    result_headers = ("Customer", "Invoice", "Days", "Open balance", "Charge")
+
+    def _one(self, data):
+        rows = [r for r in data.get("terms", []) if any(str(v).strip() for v in r)]
+        if len(rows) != 1:
+            raise ValueError("Fill in exactly one row of terms.")
+        return rows[0]
+
+    def compute(self, data):
+        from aera.ui import sales
+        if not data.get("terms"):
+            return []
+        names = {p["id"]: p["name"] for p in services.list_parties(self.workspace)}
+        return [(names.get(party, party), invoice, str(days), f"{balance:.2f}", f"{charge:.2f}")
+                for party, invoice, days, balance, charge in sales.late_charges(self.workspace, self._one(data))]
+
+    def charge(self, data):
+        from aera.ui import sales
+        made = sales.apply_late_charges(self.workspace, self._one(data))
+        if not made:
+            return "No invoice is late enough to charge. Nothing was posted."
+        return f"Charged and posted: {', '.join(made)}."
+

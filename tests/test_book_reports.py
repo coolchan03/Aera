@@ -50,7 +50,8 @@ class Tests(unittest.TestCase):
         rows, missing = b.cash_basis_profit_and_loss(postings, book, links, TYPES, "2026-01-01", "2026-01-31", NAMES)
         self.assertEqual((rows[-1], missing), (["Net income", "", "0.00"], 0))  # invoiced, not yet paid
         rows, _ = b.cash_basis_profit_and_loss(postings, book, links, TYPES, "2026-02-01", "2026-02-28", NAMES)
-        self.assertEqual(rows[1:], [["Income", "Sales", "40.00"], ["Expense", "Rent", "15.00"],
+        self.assertEqual(rows[1:], [["Income", "Sales", "40.00"], ["Total income", "", "40.00"],
+                                    ["Expense", "Rent", "15.00"], ["Total expenses", "", "15.00"],
                                     ["Net income", "", "25.00"]])
 
     def test_cash_basis_parts_add_back_to_the_invoice(self):

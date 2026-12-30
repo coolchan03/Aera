@@ -179,9 +179,12 @@ def cash_basis_profit_and_loss(postings, book, links, types, start, end, names):
     rows = [["Section", "Account", "Amount"]]
     net = ZERO
     for section, kind, sign in (("Income", "INCOME", -1), ("Expense", "EXPENSE", 1)):
+        subtotal = ZERO
         for account in sorted(a for a in totals if types[a] == kind):
             if totals[account]:
                 rows.append([section, names.get(account, account), _money(sign * totals[account])])
                 net -= totals[account]
+                subtotal += sign * totals[account]
+        rows.append(["Total income" if kind == "INCOME" else "Total expenses", "", _money(subtotal)])
     rows.append(["Net income", "", _money(net)])
     return rows, missing
