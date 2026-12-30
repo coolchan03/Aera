@@ -186,3 +186,24 @@ class BillDiscountAndSlipTests(unittest.TestCase):
         rows = services.run_report(self.ws, "packing_slip", "2026-01-01", "2026-12-31", account=f"doc:{invoice}").rows
         self.assertEqual(rows[-1], ("Work", "1"))
         self.assertNotIn("80.00", str(rows))
+
+
+class ReconciliationReportTests(unittest.TestCase):
+    setUp, account = base.Tests.setUp, Tests.account
+
+    def test_report_lists_cleared_and_uncleared_lines(self):
+        from aera import bank_review
+        mapping = {"name": "m", "fields": {"date": "Date", "payee": "Description", "amount": "Amount"}}
+        services.import_bank_file(self.ws, b"Date,Description,Amount\n2026-01-05,One,100.00\n2026-01-09,Two,50.00\n",
+                                  "s.csv", bank_account_id=self.account("BANK"), granted_by="A", mapping=mapping)
+        lines = bank_review.read_book(CompanyStore(self.ws.path)).lines
+        first = next(l for l in lines if l.description == "One")
+        services.bank_categorise(self.ws, first.provider_id, self.account("INCOME"))
+        services.bank_post(self.ws, first.provider_id, actor="A")
+        _payload, preview = services.bank_reconcile_preview(self.ws, "2026-01-31", "0", "100.00")
+        services.bank_reconcile(self.ws, "2026-01-31", "0", "100.00", confirmed=preview, actor="A")
+        rows = services.run_report(self.ws, "reconciliation_report", "2026-01-01", "2026-01-31").rows
+        self.assertEqual(rows[1:], (("", "Beginning balance", "0.00"), ("", "Cleared on this statement", ""),
+                                    ("2026-01-05", "One", "100.00"),
+                                    ("2026-01-31", "Statement ending balance", "100.00"), ("", "Not cleared", ""),
+                                    ("2026-01-09", "Two", "50.00")))

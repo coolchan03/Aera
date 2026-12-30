@@ -35,6 +35,7 @@ REPORTS = (
     ("customer_statement", "Statement for One Customer"),
     ("printed_invoice", "Printed Invoice or Bill"),
     ("packing_slip", "Packing Slip"),
+    ("reconciliation_report", "Bank Reconciliation"),
     ("journal", "Journal"),
     ("unemployment", "State Unemployment by Quarter"),
     ("federal_deposits", "Federal Payroll Deposits"),
