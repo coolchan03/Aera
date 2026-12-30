@@ -983,3 +983,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 21: pay sales tax, make deposits, printed orders, inventory valuation, income budgets, scheduled
   backup on open; 1.0.0-pre30.
 - Pass 22: post book depreciation and asset disposal to the ledger; 1.0.0-pre31.
+- Pass 23: one-time postings can be redone after a void or delete; 1.0.0-pre32.

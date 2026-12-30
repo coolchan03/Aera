@@ -1,4 +1,4 @@
-Aera 1.0.0-pre31 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre32 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,6 @@ Aera 1.0.0-pre31 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre30**
-- Post depreciation: straight-line book depreciation on your saved assets, posted to the ledger.
-- Sell or scrap an asset: removes its cost and depreciation and records the gain or loss.
+**New since 1.0.0-pre31**
+- Fixed: after voiding or deleting a lease, loan payment, accrual or mileage entry, you can post it again. It used
+  to stay marked as posted. Entries posted with earlier versions keep that mark.
