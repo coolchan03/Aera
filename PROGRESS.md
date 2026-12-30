@@ -964,3 +964,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Added sales receipts, finance charges, a one-customer statement and section totals; released as 1.0.0-pre11.
 - Audit pass 1 (see docs/AUDIT.md); released as 1.0.0-pre12.
 - Pass 2: copy, memorized transactions, pay bills, write-off, item reports; released as 1.0.0-pre13.
+- Pass 3: find, receive payments, company information, opening balances; released as 1.0.0-pre14.

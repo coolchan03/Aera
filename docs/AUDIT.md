@@ -12,13 +12,14 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 2: added copy invoice or bill, memorized transactions, pay several bills, bad debt write-off,
   sales by item and purchases by item.
 
+- 2026-12-30 pass 3: added find, receive payments across invoices, company information on printed documents,
+  opening balances.
+
 ## Gaps against QuickBooks Desktop and SlowBooks (not built)
-1. Global search.
-2. Early-payment discounts and a managed list of payment terms.
-3. Opening balances helper for a new company.
-4. Company address and logo on printed documents.
-5. Products and services list for non-stock items.
-6. Receive one payment across several chosen invoices.
+1. Early-payment discounts and a managed list of payment terms.
+2. Products and services list for non-stock items.
+3. Company logo on printed documents.
+4. Customer credit limits, customer and vendor notes.
 
 ## To audit next
 - Banking import and reconciliation screens on desktop with real rows selected.

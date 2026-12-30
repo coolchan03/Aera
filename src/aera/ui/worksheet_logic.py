@@ -1018,3 +1018,72 @@ class PayBillsSheet(Sheet):
         update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
         total = sum(value for _n, value in paid)
         return f"Paid {len(paid)} bill(s), {total:.2f} in all."
+
+
+class ReceivePaymentsSheet(Sheet):
+    group, title = "receivepayments", "Receive payments"
+    hint = ("One payment from a customer can cover several invoices. Load open invoices, remove the ones it does "
+            "not cover, change an amount for a part payment, fill in the date and the account you deposit to, and "
+            "Record these payments.")
+    load_label = "Load open invoices"
+    tables = (("payment", "Payment", ("Date", "Deposit to account")),
+              ("invoices", "Invoice paid", ("Invoice number", "Amount")))
+    result_headers = ("Invoice", "Amount")
+
+    def compute(self, data):
+        return [(r[0], r[1] or "all that is open") for r in data.get("invoices", []) if str(r[0]).strip()]
+
+    def from_books(self, data, answer=""):
+        from aera.ui import sales
+        return {"invoices": [[n, f"{b:.2f}"] for n, b in sales.open_invoices_for_payment(self.workspace)]}
+
+    def receive(self, data):
+        from aera.ui import sales
+        chosen = [(str(r[0]).strip(), (list(r) + [""])[1]) for r in data.get("invoices", []) if str(r[0]).strip()]
+        if not chosen:
+            raise ValueError("List at least one invoice.")
+        paid = sales.pay_bills(self.workspace, chosen, *_only_row(data, "payment", "Payment"), kind="AR")
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
+        total = sum(value for _n, value in paid)
+        return f"Received {total:.2f} on {len(paid)} invoice(s)."
+
+
+class SearchSheet(Sheet):
+    group, title = "search", "Find"
+    hint = "Type a name, number, amount or word to find customers, vendors, invoices, bills and ledger entries."
+    tables = (("find", "Find", ("Find",)),)
+    result_headers = ("Type", "Date", "Description", "Amount")
+
+    def compute(self, data):
+        from aera.ui import sales
+        return sales.search(self.workspace, _only_row(data, "find", "Find")[0])
+
+
+class BusinessInfoSheet(Sheet):
+    group, title = "businessinfo", "Company information"
+    hint = "Your business name and contact details, printed on invoices and customer statements. One row."
+    tables = (("business", "Company", ("Business name", "Address", "Phone", "Email")),)
+    result_headers = ("Printed as",)
+
+    def compute(self, data):
+        row = _only_row(data, "business", "Company")
+        return [(", ".join(str(v).strip() for v in row if str(v).strip()),)]
+
+
+class OpeningBalancesSheet(Sheet):
+    group, title = "openingbalances", "Opening balances"
+    hint = ("For a new company: what each bank, asset, credit card and loan account stood at on your start date. "
+            "Type owed amounts as positive numbers. Enter opening balances posts one entry against your equity "
+            "account. Enter unpaid invoices and bills separately, so they can be paid later.")
+    tables = (("start", "Start", ("Date", "Equity account")), ("balances", "Balance", ("Account", "Balance")))
+    result_headers = ("Account", "Balance")
+
+    def compute(self, data):
+        return [tuple(r[:2]) for r in data.get("balances", []) if str(r[0]).strip()]
+
+    def enter(self, data):
+        from aera.ui import sales
+        rows = [(r[0], (list(r) + [""])[1]) for r in data.get("balances", []) if str(r[0]).strip()]
+        count = sales.opening_balances(self.workspace, *_only_row(data, "start", "Start"), rows)
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
+        return f"Posted opening balances ({count} lines)."
