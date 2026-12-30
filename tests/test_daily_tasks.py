@@ -9,7 +9,8 @@ from aera.company_records import update_group
 from aera.storage import CompanyStore
 from aera.ui import entry_service, sales, services
 from aera.ui.worksheet_logic import (CopyDocumentSheet, MemorizedSheet, PayBillsSheet, WriteOffSheet,
-                                     BusinessInfoSheet, OpeningBalancesSheet, ReceivePaymentsSheet, SearchSheet)
+                                     BusinessInfoSheet, OpeningBalancesSheet, ReceivePaymentsSheet, SearchSheet,
+                                     DiscountSheet, SalesReceiptSheet)
 
 
 class Tests(unittest.TestCase):
@@ -101,3 +102,40 @@ class MoreTests(unittest.TestCase):
         self.assertEqual((self.net("BANK"), self.net("LIABILITY"), self.net("EQUITY")), (D(1000), D(-250), D(-750)))
         with self.assertRaises(ValueError):
             OpeningBalancesSheet(self.ws).enter(data)
+
+
+class TermsTests(unittest.TestCase):
+    setUp, net, account = base.Tests.setUp, base.Tests.net, Tests.account
+
+    def invoice(self, amount, **more):
+        party = next(p for p in services.list_parties(self.ws) if p["kind"] == "customer")
+        number = itemized_documents.approve_document(CompanyStore(self.ws.path), dict({
+            "kind": "AR", "party_id": party["id"], "posted_on": "2026-03-01", "tax_rate": "0",
+            "lines": [{"description": "Work", "quantity": "1", "unit_price": amount,
+                       "account_id": self.account("INCOME")}]}, **more))
+        services.post_document(self.ws, number)
+        return number, party
+
+    def save(self, group, table, rows):
+        update_group(CompanyStore(self.ws.path), group, dict, lambda _c: ({table: rows}, None))
+
+    def test_terms_give_due_date_and_discount(self):
+        number, _party = self.invoice("200.00", terms="2% 10 Net 30")
+        doc, _book = sales._document(self.ws, number)
+        self.assertEqual(doc["details"]["due_date"], "2026-03-31")
+        late = {"discount": [[number, "2026-03-12", self.name("EXPENSE")]]}
+        with self.assertRaises(ValueError):
+            DiscountSheet(self.ws).give(late)
+        DiscountSheet(self.ws).give({"discount": [[number, "2026-03-11", self.name("EXPENSE")]]})
+        self.assertEqual((self.net("RECEIVABLE"), self.net("EXPENSE")), (D(196), D(4)))
+
+    def test_credit_limit_and_products(self):
+        _number, party = self.invoice("80.00")
+        self.save("creditlimits", "limits", [[party["name"], "100", "slow payer"]])
+        with self.assertRaises(ValueError):
+            self.invoice("30.00")
+        self.save("creditlimits", "limits", [])
+        self.save("products", "products", [["Widget", "25.00", self.name("INCOME")]])
+        SalesReceiptSheet(self.ws).record({"sale": [["Cash sales", "2026-03-02", self.name("BANK"), "", ""]],
+                                           "lines": [["widget", "", "2", "", ""]]})
+        self.assertEqual(self.net("BANK"), D(50))

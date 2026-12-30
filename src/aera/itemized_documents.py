@@ -492,6 +492,11 @@ def approve_document(store, fields, *, draft_id=None, doc_id=None):
         draft = get_draft(store, draft_id)
         if doc_id is None and fields.get("kind") and draft.get("kind") != fields.get("kind"):
             raise ItemizedError("An invoice draft cannot become a bill, or the reverse.")
+    from aera import terms
+    if not str(fields.get("due_date") or "").strip():
+        implied = terms.due_date(fields.get("terms"), fields.get("posted_on"))
+        if implied:
+            fields = dict(fields, due_date=implied)
     normalized, details, totals = _normalized(store, fields, book=book, exclude_draft=draft_id,
                                               existing_doc=existing_doc)
     if draft_id is not None:
@@ -507,6 +512,10 @@ def approve_document(store, fields, *, draft_id=None, doc_id=None):
             inventory_posting.validate_document(store, prospective)
         except inventory_posting.InventoryPostingError as error:
             raise ItemizedError(str(error)) from None
+
+    if normalized["kind"] == "AR":
+        _check_credit_limit(store, book, normalized["party_id"], Decimal(totals["total"]),
+                            existing_doc["id"] if existing_doc is not None else None)
 
     def mutate(current):
         current = current if isinstance(current, ReceivablesBook) else ReceivablesBook()
@@ -531,6 +540,19 @@ def approve_document(store, fields, *, draft_id=None, doc_id=None):
         return current, target
 
     return update_group(store, "receivables", ReceivablesBook, mutate)
+
+
+def _check_credit_limit(store, book, party_id, total, replacing):
+    from aera import party_book, terms
+    name = next((p["name"] for p in party_book.list_parties(store) if p["id"] == party_id), "")
+    limit = terms.credit_limit(store, name)
+    if limit is None:
+        return
+    owed = sum((book.balance(d["id"]) for d in book.to_dict()["documents"]
+                if d["kind"] == "AR" and d["party"] == party_id and d["id"] != replacing), Decimal("0"))
+    if owed + total > limit:
+        raise ItemizedError(f"{name} has a credit limit of {limit:.2f} and already owes {owed:.2f}; this invoice "
+                            f"of {total:.2f} would pass it. Change the limit under Credit limits to allow it.")
 
 
 def void_document(store, doc_id, reason, on=""):

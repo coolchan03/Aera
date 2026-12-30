@@ -1701,6 +1701,11 @@ def _opening(sheet, data, values):
     return Result(tables={"start": [], "balances": []}, message=message)
 
 
+def _discount(sheet, data, values):
+    message = sheet.give(data)
+    return Result(tables={"discount": []}, message=message)
+
+
 def _extra(name, label, permission, run, fields=(), engine=False):
     return (_action(name, label, permission, engine, tables=True), list(fields), run)
 
@@ -1729,6 +1734,10 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("businessinfo", wl.BusinessInfoSheet),
     SheetScreen("openingbalances", wl.OpeningBalancesSheet, extra=[_extra(
         "enter", "Enter opening balances", "post", _opening, [], True)]),
+    SheetScreen("products", wl.ProductsSheet),
+    SheetScreen("creditlimits", wl.CreditLimitsSheet),
+    SheetScreen("discount", wl.DiscountSheet, extra=[_extra(
+        "give", "Give the discount", "post", _discount, [], True)]),
     SheetScreen("funds", wl.FundsSheet),
     SheetScreen("jobs", wl.JobCostsSheet),
     GroupScreen("group", wl.GroupCompaniesSheet), SheetScreen("close", wl.CloseChecklistSheet),
