@@ -433,7 +433,7 @@ class PeriodLockSheet(Sheet):
     def lock(self, data):
         """Lock the books through the entered date. Returns the date."""
         from aera import security
-        security.permit(self.workspace.path, "post")
+        security.permit(self.workspace.path, "accounts")  # managers and administrators close the books
         through = self.through(data)
         if through >= date.today():
             raise ValueError("Lock a period that has already ended.")
@@ -1073,6 +1073,7 @@ class BusinessInfoSheet(Sheet):
 
 class OpeningBalancesSheet(Sheet):
     group, title = "openingbalances", "Opening balances"
+    permission = "accounts"
     hint = ("For a new company: what each bank, asset, credit card and loan account stood at on your start date. "
             "Type owed amounts as positive numbers. Enter opening balances posts one entry against your equity "
             "account. Enter unpaid invoices and bills separately, so they can be paid later.")
@@ -1084,6 +1085,7 @@ class OpeningBalancesSheet(Sheet):
 
     def enter(self, data):
         from aera.ui import sales
+        sales.services.require(self.workspace, "accounts")
         rows = [(r[0], (list(r) + [""])[1]) for r in data.get("balances", []) if str(r[0]).strip()]
         count = sales.opening_balances(self.workspace, *_only_row(data, "start", "Start"), rows)
         update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))

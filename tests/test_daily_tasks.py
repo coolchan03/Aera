@@ -207,3 +207,14 @@ class ReconciliationReportTests(unittest.TestCase):
                                     ("2026-01-05", "One", "100.00"),
                                     ("2026-01-31", "Statement ending balance", "100.00"), ("", "Not cleared", ""),
                                     ("2026-01-09", "Two", "50.00")))
+
+    def test_an_ordinary_user_cannot_close_the_books_or_enter_opening_balances(self):
+        from aera import security
+        from aera.ui.worksheet_logic import OpeningBalancesSheet, PeriodLockSheet
+        security.sign_in(self.ws.path, {"username": "clerk", "role": "user"})
+        self.addCleanup(security.sign_out_all)
+        with self.assertRaises(PermissionError):
+            PeriodLockSheet(self.ws).lock({"lock": [["2026-01-31"]]})
+        with self.assertRaises(PermissionError):
+            OpeningBalancesSheet(self.ws).enter({"start": [["2026-01-01", self.name("EQUITY")]],
+                                                 "balances": [[self.name("BANK"), "1"]]})
