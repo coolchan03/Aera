@@ -24,6 +24,8 @@ ZERO = Decimal("0")
 SS_RATE, MEDICARE_RATE, FUTA_RATE = Decimal("0.062"), Decimal("0.0145"), Decimal("0.006")
 CREDIT_REDUCTION = {"CA": Decimal("0.015")}  # Schedule A (Form 940) 2026
 NEC_THRESHOLD = Decimal("2000")
+# Indexed from 2027 (Rev. Proc. 2026-35, as reported; confirm against the 1099 instructions).
+NEC_THRESHOLDS = {2026: NEC_THRESHOLD, 2027: Decimal("2100")}
 PDF_FOLDER = Path(__file__).resolve().parent / "tax_form_pdfs"
 
 
@@ -283,12 +285,15 @@ def form_w3(runs):
 def nec_totals(payments, flagged, year=YEAR, withheld=()):
     """payments: (vendor id, "YYYY-MM-DD", amount). Vendors marked for 1099 whose payments in the
     year reach the threshold. Card and third-party network payments must not be included."""
+    if year not in NEC_THRESHOLDS:
+        raise TaxFormError(f"Aera has no 1099 threshold for {year}.")
+    threshold = NEC_THRESHOLDS[year]
     totals = defaultdict(lambda: ZERO)
     for vendor, day, amount in payments:
         if vendor in flagged and str(day).startswith(f"{year}-"):
             totals[vendor] += Decimal(amount)
     # A vendor tax was withheld from gets a 1099 whatever the total.
-    return {vendor: total for vendor, total in totals.items() if total >= NEC_THRESHOLD or vendor in withheld}
+    return {vendor: total for vendor, total in totals.items() if total >= threshold or vendor in withheld}
 
 
 # --- filling the official PDFs ------------------------------------------------------------------

@@ -1662,6 +1662,15 @@ class GroupScreen(SheetScreen):
         return super().run(ws, action, values, tables, user)
 
 
+def _record_receipt(sheet, data, values):
+    message = sheet.record(data)
+    return Result(tables={"sale": [], "lines": []}, message=message)
+
+
+def _charge(sheet, data, values):
+    return Result(message=sheet.charge(data))
+
+
 def _extra(name, label, permission, run, fields=(), engine=False):
     return (_action(name, label, permission, engine, tables=True), list(fields), run)
 
@@ -1672,6 +1681,10 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("mileage", wl.MileageSheet, extra=[_extra(
         "reimburse", "Post reimbursement", "post", _reimburse,
         [_field("expense", "Expense account"), _field("paid_from", "Paid from account")], True)]),
+    SheetScreen("salesreceipt", wl.SalesReceiptSheet, extra=[_extra(
+        "record", "Record sales receipt", "post", _record_receipt, [], True)]),
+    SheetScreen("financecharge", wl.FinanceChargeSheet, extra=[_extra(
+        "charge", "Charge late customers", "post", _charge, [], True)]),
     SheetScreen("funds", wl.FundsSheet),
     SheetScreen("jobs", wl.JobCostsSheet),
     GroupScreen("group", wl.GroupCompaniesSheet), SheetScreen("close", wl.CloseChecklistSheet),

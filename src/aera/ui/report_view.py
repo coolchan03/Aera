@@ -22,6 +22,16 @@ REPORTS = (
     ("cash_flow", "Cash Flow"),
     ("by_customer", "Sales by Customer"),
     ("by_vendor", "Purchases by Vendor"),
+    ("profit_and_loss_vs_last_year", "Profit and Loss vs Year Before"),
+    ("balance_sheet_vs_last_year", "Balance Sheet vs Year Before"),
+    ("cash_basis_profit_and_loss", "Profit and Loss, Cash Basis"),
+    ("ar_aging", "Accounts Receivable Aging"),
+    ("ap_aging", "Accounts Payable Aging"),
+    ("open_invoices", "Open Invoices"),
+    ("open_bills", "Unpaid Bills"),
+    ("customer_statements", "Customer Statements"),
+    ("customer_statement", "Statement for One Customer"),
+    ("journal", "Journal"),
     ("unemployment", "State Unemployment by Quarter"),
     ("federal_deposits", "Federal Payroll Deposits"),
     ("tip_credit", "Employer Tip Credit (Form 8846)"),
@@ -215,7 +225,9 @@ def _profit_and_loss(splits, types, start, end, names, title):
     pnl = reports.profit_and_loss(splits, types, start, end, source_revision=0)
     rows = [["Section", "Account", "Amount"]]
     rows += [["Income", _label(a, names), _money(f.amount)] for a, f in sorted(pnl.income.items())]
+    rows.append(["Total income", "", _money(sum((f.amount for f in pnl.income.values()), Decimal("0")))])
     rows += [["Expense", _label(a, names), _money(f.amount)] for a, f in sorted(pnl.expenses.items())]
+    rows.append(["Total expenses", "", _money(sum((f.amount for f in pnl.expenses.values()), Decimal("0")))])
     rows.append(["Net income", "", _money(pnl.net_income)])
     return ReportResult("profit_and_loss", title, tuple(rows))
 
@@ -253,7 +265,10 @@ def _balance_sheet(splits, types, end, names, title):
     rows = [["Section", "Account", "Amount"]]
     for section, figures in (("Asset", bs.assets), ("Liability", bs.liabilities), ("Equity", bs.equity)):
         rows += [[section, _label(a, names), _money(f.amount)] for a, f in sorted(figures.items())]
+        if section == "Liability":
+            rows.append(["Total liabilities", "", _money(bs.total_liabilities)])
     rows.append(["Current earnings", "", _money(bs.current_earnings)])
+    rows.append(["Total equity", "", _money(bs.total_equity + bs.current_earnings)])
     rows.append(["Total assets", "", _money(bs.total_assets)])
     rows.append(["Total liabilities and equity", "",
                  _money(bs.total_liabilities + bs.total_equity + bs.current_earnings)])

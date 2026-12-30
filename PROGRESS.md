@@ -953,3 +953,12 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Ninth pass (2026-12-29): 2027 withholding for IA, MA (draft Circular M), MO, NE, OR, RI; CT, DE, KS, PA, UT, WI on
   unchanged rules; other states only through the per-employee "Use 2026 state rules" choice; 2027 program rates.
   Full Linux run: 2318 passed, 85 skipped, none failed. Native GnuCash tests did not run.
+
+## Bookkeeping reports pass (2026-12-30)
+- Added reports (desktop, web, Android): AR and AP aging, open invoices, unpaid bills, customer statements,
+  journal, profit and loss and balance sheet against the year before, cash-basis profit and loss.
+- Cash basis counts invoices and bills when paid, in proportion per line. Invoices never posted to the ledger are
+  left out and counted in the title.
+- Mileage accepts two half-year rates ("0.725/0.76"). The 2026 midyear rate, the 2027 rate (0.765) and the 2027
+  1099 threshold ($2,100) come from secondary reports; check them against the IRS notices.
+- Added sales receipts, finance charges, a one-customer statement and section totals; released as 1.0.0-pre11.
