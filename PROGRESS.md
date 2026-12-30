@@ -978,3 +978,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 15: bank review actions checked against the ledger; own-account category refused; 1.0.0-pre25.
 - Pass 17: order conversion guards; bank feed message; 1.0.0-pre26.
 - Pass 18: inventory flows checked; sales tax on estimates; 1.0.0-pre27.
+- Pass 19: budget account names and comparison scope; 1.0.0-pre28.

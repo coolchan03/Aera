@@ -195,7 +195,8 @@ class BudgetsPage(QWidget):
         budget = services.budget_book(ws).get(name, version)
         self.name_edit.setText(name)
         self.lines.setRowCount(0)
-        for (account, period), amount in sorted(budget.lines.items()):
+        labels = services.budget_account_labels(ws)
+        for account, period, amount in sorted((labels.get(a, a), p, v) for (a, p), v in budget.lines.items()):
             self._add_line_row(account, period, str(amount))
         if show_notice:
             self.notice.setText(f"Loaded version {version} into the editor. Saving creates a new version.")
