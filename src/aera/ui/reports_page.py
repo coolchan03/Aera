@@ -114,7 +114,8 @@ class ReportsPage(QWidget):
 
     def _sync_controls(self):
         ledger = self.kind.currentData() == "general_ledger"
-        self.account.setEnabled(ledger or self.kind.currentData() in ("customer_statement", "printed_invoice", "packing_slip"))
+        self.account.setEnabled(ledger or self.kind.currentData() in ("customer_statement", "printed_invoice", "packing_slip",
+                                                             "printed_order"))
         self.columns.setEnabled(not ledger and self.kind.currentData() not in ("by_customer", "by_vendor", "unemployment",
                                                                        "federal_deposits", "tip_credit", "form_figures", *services.BOOK_REPORTS, "state_programs",
                                                                        "state_wage_detail", "sales_tax_figures", "backup_withholding", "bank_duplicates")

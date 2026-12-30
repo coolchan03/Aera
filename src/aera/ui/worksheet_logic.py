@@ -977,6 +977,113 @@ class WriteOffSheet(Sheet):
         return f"Wrote off {amount:.2f} on {number}."
 
 
+class PaySalesTaxSheet(Sheet):
+    group, title = "paysalestax", "Pay sales tax"
+    hint = ("Records what you paid the tax agency out of a sales tax account. Load fills in what that account owes "
+            "now; change the amount to what you actually paid. File the return with the agency yourself.")
+    load_label, load_ask = "Load what is owed", "Sales tax account name"
+    tables = (("payment", "Payment", ("Date", "Sales tax account", "Paid from account", "Amount")),)
+    result_headers = ("Sales tax account", "Owed now")
+
+    def compute(self, data):
+        out = []
+        for row in data.get("payment", []):
+            name = str((list(row) + [""] * 4)[1]).strip()
+            if name:
+                out.append((name, f"{book_links.balance(self.workspace, name):.2f}"))
+        return out
+
+    def from_books(self, data, answer=""):
+        from datetime import date
+        owed = book_links.balance(self.workspace, answer)
+        if owed <= 0:
+            raise ValueError(f"{answer} owes nothing now.")
+        return {"payment": [[date.today().isoformat(), str(answer).strip(), "", f"{owed:.2f}"]]}
+
+    def pay(self, data):
+        from aera.ui import entry_service, sales
+        sales._can_post(self.workspace)
+        day, tax_name, bank_name, amount = (str(v).strip() for v in
+                                            (list(_only_row(data, "payment", "Payment")) + [""] * 4)[:4])
+        tax = sales._account(self.workspace, tax_name, ("LIABILITY",), "Sales tax account")
+        bank = sales._account(self.workspace, bank_name, ("BANK", "CASH", "CREDIT"), "Paid from")
+        value, owed = _money(amount, "Amount"), book_links.balance(self.workspace, tax_name)
+        if not 0 < value <= owed:
+            raise ValueError(f"Pay more than zero and no more than the {owed:.2f} that {tax_name} owes.")
+        entry_service.post_command(self.workspace, entry_service.new_split_command(
+            self.workspace, day, f"Sales tax payment: {tax_name}", [(tax, value, ""), (bank, -value, "")]))
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
+        return f"Recorded a sales tax payment of {value:.2f}."
+
+
+class DepositsSheet(Sheet):
+    group, title = "deposits", "Make deposits"
+    hint = ("For money you hold before taking it to the bank. Receive it into an account such as Undeposited funds, "
+            "then Load it here, remove what is not in this deposit, fill in the date and bank account, and Make "
+            "the deposit. It posts one entry, matching one line on your bank statement.")
+    load_label, load_ask = "Load money waiting", "Holding account name (for example Undeposited funds)"
+    tables = (("deposit", "Deposit", ("Date", "Holding account", "Bank account")),
+              ("items", "Money in this deposit", ("Entry ID", "Received", "Description", "Amount")))
+    result_headers = ("Items", "Deposit total")
+
+    def _waiting(self, holding):
+        """{entry id: (date, description, amount)} received into the holding account and not yet deposited."""
+        from uuid import UUID, uuid5
+        from aera.ui import entry_service
+        account = book_links.account_id(self.workspace, holding)
+        postings = entry_service.saved_postings(self.workspace)
+        ids = {p["command_id"] for p in postings}
+        reversal = lambda i: str(uuid5(UUID(i), "reversal"))
+        made = load_state(CompanyStore(self.workspace.path)).get("made_deposits") or {}
+        out = {}
+        for posting in postings:
+            key = posting["command_id"]
+            used = made.get(key)
+            if reversal(key) in ids or (used and reversal(used) not in ids):
+                continue
+            amount = sum((Decimal(v) for a, v in posting["splits"] if a == account), Decimal("0"))
+            if amount > 0 and not str(posting.get("description", "")).startswith("Reversal of "):
+                out[key] = (posting["posted_on"], posting.get("description", ""), amount)
+        return out
+
+    def compute(self, data):
+        items = [r for r in data.get("items", []) if str(r[0]).strip()]
+        total = sum((_money((list(r) + [""] * 4)[3], "Amount") for r in items), Decimal("0"))
+        return [(str(len(items)), f"{total:.2f}")] if items else []
+
+    def from_books(self, data, answer=""):
+        from datetime import date
+        waiting = self._waiting(answer)
+        if not waiting:
+            raise ValueError(f"Nothing is waiting in {answer}.")
+        return {"deposit": [[date.today().isoformat(), str(answer).strip(), ""]],
+                "items": [[key, day, text, f"{amount:.2f}"] for key, (day, text, amount)
+                          in sorted(waiting.items(), key=lambda kv: kv[1][0])]}
+
+    def make(self, data):
+        from aera.ui import entry_service, sales
+        sales._can_post(self.workspace)
+        day, holding_name, bank_name = (str(v).strip() for v in
+                                        (list(_only_row(data, "deposit", "Deposit")) + [""] * 3)[:3])
+        holding = book_links.account_id(self.workspace, holding_name)
+        bank = sales._account(self.workspace, bank_name, ("BANK", "CASH"), "Bank account")
+        if bank == holding:
+            raise ValueError("The bank account must differ from the holding account.")
+        waiting = self._waiting(holding_name)
+        chosen = [str(r[0]).strip() for r in data.get("items", []) if str(r[0]).strip()]
+        if not chosen or len(chosen) != len(set(chosen)) or any(key not in waiting for key in chosen):
+            raise ValueError("Load the money waiting again: an item is missing, listed twice or already deposited.")
+        total = sum((waiting[key][2] for key in chosen), Decimal("0"))
+        command = entry_service.new_split_command(self.workspace, day, f"Deposit of {len(chosen)} item(s)",
+                                                  [(bank, total, ""), (holding, -total, "")])
+        entry_service.post_command(self.workspace, command)
+        store = CompanyStore(self.workspace.path)
+        update_group(store, "made_deposits", dict,
+                     lambda current: ({**current, **{key: command.command_id for key in chosen}}, None))
+        update_group(store, self.group, dict, lambda _c: ({}, None))
+        return f"Deposited {total:.2f} from {len(chosen)} item(s)."
+
+
 class MemorizedSheet(Sheet):
     group, title = "memorized", "Memorized transactions"
     hint = ("Things you enter on a schedule. What to repeat is an invoice number, a bill number, or the "

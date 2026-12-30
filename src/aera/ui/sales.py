@@ -336,7 +336,7 @@ def pay_bills(workspace, chosen, day, pay_from, kind="AP"):
     """Pay several bills from one account. chosen: [(bill number, amount or "" for all that is open)]."""
     _can_post(workspace)
     paid_on = str(date.fromisoformat(str(day).strip()))
-    account = _account(workspace, pay_from, ("BANK", "CASH", "CREDIT") if kind == "AP" else ("BANK", "CASH"),
+    account = _account(workspace, pay_from, ("BANK", "CASH", "CREDIT") if kind == "AP" else ("BANK", "CASH", "ASSET"),
                        "Pay from" if kind == "AP" else "Deposit to")
     store = CompanyStore(workspace.path)
     links = arap_posting.read_links(store)

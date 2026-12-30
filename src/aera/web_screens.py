@@ -1698,6 +1698,16 @@ def _pay_bills(sheet, data, values):
     return Result(tables={"payment": [], "bills": []}, message=message)
 
 
+def _pay_sales_tax(sheet, data, values):
+    message = sheet.pay(data)
+    return Result(tables={"payment": []}, message=message)
+
+
+def _make_deposit(sheet, data, values):
+    message = sheet.make(data)
+    return Result(tables={"deposit": [], "items": []}, message=message)
+
+
 def _receive(sheet, data, values):
     message = sheet.receive(data)
     return Result(tables={"payment": [], "invoices": []}, message=message)
@@ -1733,6 +1743,10 @@ SCREENS = {screen.key: screen for screen in (
         "enter", "Enter what is due", "post", _enter_due, [], True)]),
     SheetScreen("paybills", wl.PayBillsSheet, extra=[_extra(
         "pay", "Pay these bills", "post", _pay_bills, [], True)]),
+    SheetScreen("paysalestax", wl.PaySalesTaxSheet, extra=[_extra(
+        "pay", "Record the payment", "post", _pay_sales_tax, [], True)]),
+    SheetScreen("deposits", wl.DepositsSheet, extra=[_extra(
+        "make", "Make the deposit", "post", _make_deposit, [], True)]),
     SheetScreen("writeoff", wl.WriteOffSheet, extra=[_extra(
         "write", "Write off", "post", _write_off, [], True)]),
     SheetScreen("receivepayments", wl.ReceivePaymentsSheet, extra=[_extra(

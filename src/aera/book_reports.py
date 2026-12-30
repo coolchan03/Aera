@@ -226,6 +226,37 @@ def printed_document(document, payments_total, credits_total, business, contact)
     return rows, 3
 
 
+def printed_order(order, lines, business, contact):
+    """An estimate or purchase order to print or send. order: the saved order row; lines: its line rows."""
+    number, kind, party, total = (str(v).strip() for v in list(order)[:4])
+    rate = str((list(order) + [""] * 9)[7]).strip()
+    rows = [["Description", "Quantity", "Unit price", "Amount"]]
+
+    def note(text, amount=""):
+        rows.append([text, "", "", amount])
+
+    note(f"From: {business}")
+    who = [contact.get("name", party), contact.get("address", ""), contact.get("email", ""), contact.get("phone", "")]
+    note(("Prepared for: " if kind == "estimate" else "To: ") + ", ".join(v for v in who if v))
+    note(f"{'Estimate' if kind == 'estimate' else 'Purchase order'} {number}")
+    if lines:
+        subtotal = ZERO
+        for line in lines:
+            _number, item, description, _account, quantity, price = (str(v).strip() for v in list(line)[:6])
+            amount = (Decimal(quantity) * Decimal(price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            subtotal += amount
+            rows.append([description or item, quantity, _money(price), _money(amount)])
+    else:
+        subtotal = Decimal(total.replace(",", ""))
+    if kind == "estimate" and rate and Decimal(rate):
+        tax = (subtotal * Decimal(rate) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        note("Subtotal", _money(subtotal))
+        note(f"Tax ({rate}%)", _money(tax))
+        subtotal += tax
+    note("Total", _money(subtotal))
+    return rows, 3
+
+
 def by_item(book, kind, start, end):
     """What was sold (AR) or bought (AP), by product or description, before discounts, tax and credits."""
     totals, names = {}, {}

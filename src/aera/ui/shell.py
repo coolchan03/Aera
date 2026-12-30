@@ -87,6 +87,8 @@ NAV = (
     ("Copy invoice or bill", "copydoc", "duplicate a transaction"),
     ("Memorized transactions", "memorized", "scheduled invoices, bills and entries"),
     ("Pay bills", "paybills", "pay several bills at once"),
+    ("Pay sales tax", "paysalestax", "record sales tax paid to the agency"),
+    ("Make deposits", "deposits", "deposit money you are holding"),
     ("Receive payments", "receivepayments", "one payment across several invoices"),
     ("Products and services", "products", "usual prices and accounts"),
     ("Price levels", "pricelevels", "discounts and markups by customer"),
@@ -110,7 +112,7 @@ NAV_GROUPS = (
     ("Transactions", ("transactions", "accounts", "checks", "attachments", "mileage")),
     ("Import inbox", ("banking", "rules")),
     ("Customers and vendors", ("parties", "documents", "salesreceipt", "financecharge", "copydoc", "memorized",
-                               "paybills", "writeoff", "receivepayments", "search",
+                               "paybills", "writeoff", "receivepayments", "deposits", "paysalestax", "search",
                                "businessinfo", "openingbalances", "products", "pricelevels", "creditlimits",
                                "discount", "orders")),
     ("Payroll", ("employees", "employerrates", "openingpayroll", "dewithholding", "payroll", "taxforms", "taxes")),
@@ -1127,7 +1129,21 @@ class MainWindow(QMainWindow):
         self.refresh_chrome()
         self.open_page("home")
         recovery.offer_on_open(self, workspace)
+        self._scheduled_backup(workspace)
         return True
+
+    def _scheduled_backup(self, workspace):
+        """Take the company's scheduled backup when it is due. A failure is reported, never hidden."""
+        if workspace.demo:
+            return
+        try:
+            if services.read_backup_schedule(workspace).get("external_folder"):
+                if services.run_backup_schedule(workspace).get("ran"):
+                    self.statusBar().showMessage("Scheduled backup taken.", 20000)
+        except PermissionError:
+            pass  # this user's role may not take backups
+        except (ValueError, OSError) as error:
+            self.show_message(f"The scheduled backup did not run: {error}")
 
     # --- appearance and settings --------------------------------------
     def set_theme(self, theme):

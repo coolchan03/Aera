@@ -14,8 +14,8 @@ from aera.ui import services
 VARIANCE_COLUMNS = ("Account", "Period", "Budget", "Actual", "Variance (actual - budget)", "Percent",
                     "Budget version")
 LINE_COLUMNS = ("Account", "Period (YYYY-MM)", "Amount")
-SIGN_NOTE = ("Sign: amounts are in ledger sign, debit positive. Variance is actual minus budget, so a "
-             "positive variance means more debit (or less credit) than budgeted.")
+SIGN_NOTE = ("Type income and expense budgets as positive amounts. Variance is actual minus budget: above zero "
+             "means more income, or more spending, than budgeted. Other accounts are debit positive.")
 NO_BUDGETS = "No budgets saved yet. Enter lines below, name the budget and save to create version 1."
 NO_POSTINGS = "No saved postings yet, so actuals are zero for every line. Budget lines are still shown."
 
