@@ -1,12 +1,14 @@
 """Ties the worksheet screens to the books: reading account balances and job costs from posted entries,
 and posting accrual releases and mileage reimbursements. No Qt here."""
 from decimal import Decimal
+from uuid import UUID, uuid5
 
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera.ui import entry_service, services
 
 POSTED_GROUP = "worksheet_posted"
+POSTED_IDS = "worksheet_posted_ids"
 
 
 def _chart(workspace):
@@ -145,7 +147,15 @@ def company_balances(workspace, names, credentials=None):
 
 
 def already_posted(workspace, key):
-    return key in (load_state(CompanyStore(workspace.path)).get(POSTED_GROUP) or [])
+    """True while the entry posted under this key is in the books: not voided and not deleted."""
+    state = load_state(CompanyStore(workspace.path))
+    if key not in (state.get(POSTED_GROUP) or []):
+        return False
+    command_id = (state.get(POSTED_IDS) or {}).get(key)
+    if command_id is None:  # posted before the entry was recorded with its key
+        return True
+    saved = {p["command_id"] for p in entry_service.saved_postings(workspace)}
+    return command_id in saved and str(uuid5(UUID(command_id), "reversal")) not in saved
 
 
 def post_once(workspace, key, posted_on, description, debit_account, credit_account, amount):
@@ -165,10 +175,12 @@ def _post_command_once(workspace, key, command):
     services.require(workspace, "post")
     store = CompanyStore(workspace.path)
 
+    done = already_posted(workspace, key)
+
     def claim(current):
-        if key in current:
+        if key in current and done:
             raise ValueError("That was already posted.")
-        return list(current) + [key], None
+        return [k for k in current if k != key] + [key], None
 
     update_group(store, POSTED_GROUP, list, claim)
     try:
@@ -176,3 +188,4 @@ def _post_command_once(workspace, key, command):
     except (ValueError, PermissionError):
         update_group(store, POSTED_GROUP, list, lambda current: ([k for k in current if k != key], None))
         raise
+    update_group(store, POSTED_IDS, dict, lambda current: ({**current, key: command.command_id}, None))
