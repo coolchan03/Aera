@@ -1,4 +1,4 @@
-Aera 1.0.0-pre34 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre35 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,7 +13,6 @@ Aera 1.0.0-pre34 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre33**
-- Ready for the new year: web report dates and tax year boxes now follow today's date instead of staying on 2026.
-- Fixed: the employer payroll tax estimate for 2027 crashed.
-- Unemployment return worksheets on desktop open on the last finished quarter.
+**New since 1.0.0-pre34**
+- Banking: an Unmatch button undoes a match to the wrong entry. The entry stays in your books. Reconciled lines,
+  and lines whose entry was made from them, stay as they are.

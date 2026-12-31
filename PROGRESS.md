@@ -986,3 +986,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 23: one-time postings can be redone after a void or delete; 1.0.0-pre32.
 - Pass 24: bank lines released when their entry is voided or deleted; 1.0.0-pre33.
 - Pass 25: year rollover defaults and the 2027 tax estimate crash; 1.0.0-pre34.
+- Pass 26: Unmatch for bank lines; 1.0.0-pre35.

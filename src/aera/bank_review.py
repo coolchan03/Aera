@@ -292,6 +292,25 @@ def match(store, provider_id, command_id):
     _save(store, new)
 
 
+def unmatch(store, provider_id):
+    """Undo a match. The entry stays in the books; only the link to the bank line is removed."""
+    security.permit(store.path, "records")
+    book = _book(store)
+    try:
+        item = book.line(provider_id)
+    except BankLineError as error:
+        raise BankReviewError(str(error)) from None
+    if item.status == "posted":
+        raise BankReviewError("This line's entry was made from it. Void the entry to review the line again. "
+                              "Nothing was changed.")
+    if item.status != "matched":
+        raise BankReviewError("Only a matched line can be unmatched. Nothing was changed.")
+    history = load_state(store).get("reconciliation") or ReconciliationHistory()
+    if any(provider_id in r.cleared_ids for r in history.records(book.bank_account_id)):
+        raise BankReviewError("This line was cleared in a reconciliation and stays matched. Nothing was changed.")
+    _save(store, book.release(provider_id))
+
+
 def release_dead_entries(store, deleted=()):
     """Put back under review the lines whose entry was voided or deleted, so they can be entered again. Lines
     already cleared in a reconciliation stay as they are. Returns how many were released."""

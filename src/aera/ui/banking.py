@@ -657,7 +657,7 @@ class BankingPage(QWidget):
                                ("Import bank file...", self._on_import_file),
                                ("Edit line...", self._on_edit_line),
                                ("Categorise...", self._on_categorise),
-                               ("Match to entry...", self._on_match), ("Post line", self._on_post),
+                               ("Match to entry...", self._on_match), ("Unmatch", self._on_unmatch), ("Post line", self._on_post),
                                ("Deposit net of fee...", self._on_net_of_fee),
                                ("Reconcile...", self._on_reconcile), ("Loan payment...", self._on_loan_payment),
                                ("Statement page...", self._on_statement_page), ("Imports...", self._on_imports),
@@ -1261,6 +1261,15 @@ class BankingPage(QWidget):
     def do_match(self, provider_id, command_id):
         self._attempt(bank_review.match, self._store(), provider_id, command_id,
                       done="Line matched to the existing entry. No new posting was made.")
+
+    def _on_unmatch(self):
+        try:
+            provider_id = self.selected_provider_id()
+        except BankReviewError as error:
+            self._show(str(error))
+            return
+        self._attempt(bank_review.unmatch, self._store(), provider_id,
+                      done="Line unmatched. The entry stays in the books.")
 
     def _on_post(self):
         try:
