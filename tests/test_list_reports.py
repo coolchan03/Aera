@@ -20,7 +20,9 @@ class Tests(unittest.TestCase):
         self.assertEqual((balances[bank[1]], balances[income[1]]), ("80.00", "80.00"))
         contacts = services.run_report(self.ws, "customer_contacts", "2026-01-01", "2026-12-31")
         self.assertIn(("Ada Co", "", "ada@example.test", "", "Active"), [tuple(r) for r in contacts.rows])
-        for result in (accounts, contacts):
+        trail = services.run_report(self.ws, "audit_trail", "2000-01-01", "2999-12-31")
+        self.assertIn(("journal posted", "2026-05-01", "Sale", "80.00"), [tuple(r[2:]) for r in trail.rows])
+        for result in (accounts, contacts, trail):
             for fmt in report_view.EXPORT_FORMATS:
                 self.assertTrue(report_view.export_report(result, fmt))
 

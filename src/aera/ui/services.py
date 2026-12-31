@@ -761,6 +761,33 @@ def contact_list(workspace, kind):
     return report_view.ReportResult(kind, title, tuple(rows), amount_columns=0)
 
 
+def audit_trail(workspace, start, end):
+    """Every change to the ledger and chart of accounts made between two dates: when, who and what."""
+    import json
+    from decimal import Decimal
+    from aera.postings import read_postings
+    from aera.ui import report_view
+    store = CompanyStore(workspace.path)
+    entries = {p["command_id"]: p for p in read_postings(store)}
+    names = read_accounts(workspace)["names"]
+    rows = [("Changed (UTC)", "Who", "What", "Entry date", "Description", "Amount")]
+    for event in store.audit_events():
+        when = str(event["occurred_at"])
+        if not start <= when[:10] <= end:
+            continue
+        details = json.loads(event["details"] or "{}")
+        entry = entries.get(details.get("command_id"))
+        description = entry["description"] if entry else (names.get(details.get("account_id")) or "")
+        amount = (f"{sum((Decimal(v) for _a, v in entry['splits'] if Decimal(v) > 0), Decimal('0')):.2f}"
+                  if entry else "")
+        rows.append((when[:19].replace("T", " "), event["actor"], str(event["action"]).replace(".", " "),
+                     entry["posted_on"] if entry else str(details.get("posted_on", "")), description, amount))
+    if len(rows) == 1:
+        return report_view.ReportResult("audit_trail", "Audit Trail", (), "no data",
+                                        "Nothing was changed between those dates.")
+    return report_view.ReportResult("audit_trail", f"Audit Trail, changes {start} to {end}", tuple(rows))
+
+
 def account_list(workspace, end):
     """Every account with its number, type and balance on a date, each balance on its normal side."""
     from decimal import Decimal
@@ -1059,6 +1086,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
     if kind in ("customer_contacts", "vendor_contacts"):
         return contact_list(workspace, kind)
+    if kind == "audit_trail":
+        return audit_trail(workspace, start, end)
     if kind == "account_list":
         return account_list(workspace, end)
     if kind == "vendors_1099":

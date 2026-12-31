@@ -30,6 +30,9 @@ class Tests(unittest.TestCase):
                 sales.cancel_receipt(self.ws, number, "2026-03-01")
             self.assertEqual(sales.cancel_receipt(self.ws, number, "2026-03-03"), (number, total))
             self.assertEqual(self.totals(), {})
+            for kind in ("cash_basis_profit_and_loss", "profit_and_loss"):
+                report = services.run_report(self.ws, kind, "2026-01-01", "2026-12-31")
+                self.assertEqual([r[-1] for r in report.rows if r and r[0] == "Net income"], ["0.00"], kind)
             with self.assertRaisesRegex(ValueError, "already"):
                 sales.cancel_receipt(self.ws, number, "2026-03-04")
 

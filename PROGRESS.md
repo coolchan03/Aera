@@ -1004,3 +1004,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 42: opening balances re-entry after void; no matching to voided entries; 1.0.0-pre50.
 - Pass 43: account and contact list reports; 1.0.0-pre51.
 - Pass 44: refund account fix; cancel a sales receipt; 1.0.0-pre52.
+- Pass 45: Audit Trail report; 1.0.0-pre53.

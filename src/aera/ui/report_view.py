@@ -46,6 +46,7 @@ REPORTS = (
     ("inventory_valuation", "Inventory Valuation"),
     ("reconciliation_report", "Bank Reconciliation"),
     ("journal", "Journal"),
+    ("audit_trail", "Audit Trail"),
     ("unemployment", "State Unemployment by Quarter"),
     ("federal_deposits", "Federal Payroll Deposits"),
     ("tip_credit", "Employer Tip Credit (Form 8846)"),
