@@ -899,7 +899,7 @@ class ItemizedDocs(Screen):
                 _field("due_date", "Due date (YYYY-MM-DD)"), _field("terms", "Terms"),
                 _field("discount", "Discount", "0.00"), _field("tax_rate", "Tax rate %", "0"),
                 _field("tax_account", "Tax account (when tax is above zero)", "", ["", *[labels[a["account_id"]] for a in tax]]),
-                _field("memo", "Memo"),
+                _field("memo", "Memo"), _field("vendor_ref", "Bill number from the vendor (bills only)"),
                 _field("draft_id", "Draft ID (set by Open draft; blank = new draft)"),
                 _field("doc_id", "Approved document ID (set by Open document; blank = new)"),
                 _field("void_reason", "Reason to void selected document"),
@@ -1048,7 +1048,7 @@ class ItemizedDocs(Screen):
                 "terms": str(values.get("terms", "") or "").strip(),
                 "discount": str(values.get("discount", "") or "0.00").strip(),
                 "tax_rate": str(values.get("tax_rate", "") or "0").strip(), "tax_account": tax_id,
-                "memo": str(values.get("memo", "") or "").strip(), "class_name": "", "project": "", "location": "",
+                "memo": str(values.get("memo", "") or "").strip(), "vendor_ref": str(values.get("vendor_ref", "") or "").strip(), "class_name": "", "project": "", "location": "",
                 "lines": lines}
 
     def _saved_lines(self, ws, lines):
@@ -1073,7 +1073,7 @@ class ItemizedDocs(Screen):
             "document_number": data.get("document_number", ""), "date": data.get("posted_on", ""),
             "due_date": data.get("due_date", ""), "terms": data.get("terms", ""),
             "discount": data.get("discount", "0.00"), "tax_rate": data.get("tax_rate", "0"),
-            "tax_account": tax_label, "memo": data.get("memo", ""),
+            "tax_account": tax_label, "memo": data.get("memo", ""), "vendor_ref": data.get("vendor_ref", ""),
             "draft_id": data.get("draft_id", "") if draft else "", "doc_id": "" if draft else data.get("id", ""),
             "void_reason": "", "void_date": _today(),
         }

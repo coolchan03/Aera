@@ -346,6 +346,17 @@ def _normalized(store, fields, *, book, exclude_draft=None, existing_doc=None):
             raise ItemizedError("The tax account must be an active, non-group liability, asset or expense "
                                 "account from the chart.")
 
+    vendor_ref = _text(fields.get("vendor_ref", ""), "Bill number from the vendor", 100) if kind == "AP" else ""
+    if vendor_ref:
+        own = existing_doc["id"] if existing_doc is not None else None
+        single = state.get("bill_references") or {}
+        for doc in book.to_dict()["documents"]:
+            theirs = single.get(doc["id"]) or (doc.get("details") or {}).get("vendor_ref", "")
+            if (doc["id"] != own and doc["kind"] == "AP" and doc["party"] == party_id
+                    and theirs.casefold() == vendor_ref.casefold()):
+                raise ItemizedError(f"This vendor's number {vendor_ref} is already on bill {doc['id']} of "
+                                    f"{doc['posted_on']} for {doc['total']}.")
+
     number_text = str(fields.get("document_number") or "").strip()
     if existing_doc is not None:
         if number_text and number_text != existing_doc["id"]:
@@ -369,11 +380,13 @@ def _normalized(store, fields, *, book, exclude_draft=None, existing_doc=None):
     }
     if opening:
         details["opening"] = True
+    if vendor_ref:
+        details["vendor_ref"] = vendor_ref
     normalized = {
         "kind": kind, "party_id": party_id, "document_number": document_number, "posted_on": posted_on,
         "due_date": due_date, "terms": terms, "lines": lines, "discount": _cents_text(numbers["discount"]),
         "tax_rate": _plain(numbers["tax_rate"]), "tax_account": tax_account, "class_name": class_name,
-        "project": project, "location": location, "memo": memo,
+        "project": project, "location": location, "memo": memo, "vendor_ref": vendor_ref,
     }
     return normalized, details, preview({"kind": kind, "lines": lines, "discount": normalized["discount"],
                                          "tax_rate": normalized["tax_rate"]})

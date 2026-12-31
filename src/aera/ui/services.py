@@ -1146,7 +1146,13 @@ def list_documents(workspace, kind=None):
         return []
     from aera.company_records import load_state
     store = CompanyStore(workspace.path)
-    references = load_state(store).get("bill_references") or {}
+    state = load_state(store)
+    references = dict(state.get("bill_references") or {})
+    book = state.get("receivables")
+    for doc in book.to_dict()["documents"] if book is not None else ():
+        number = (doc.get("details") or {}).get("vendor_ref")  # itemized bills keep it with the bill
+        if number:
+            references[doc["id"]] = number
     return [dict(row, reference=references.get(row["id"], ""))
             for row in party_book.list_documents(store, kind)]
 
