@@ -136,6 +136,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-31 pass 44: Windows native suite passed on pre51. Refunds now leave the account the payment went
   into; added cancelling a sales receipt.
 
+- 2026-12-31 pass 45: Windows native suite passed on pre52. Cash-basis profit after a cancelled receipt nets to
+  zero; sales reports take credits off. Added the Audit Trail report.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -146,7 +149,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Undoing an invoice or bill payment that was entered by mistake.
+- Vendor credits applied across bills; audit history for list records.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

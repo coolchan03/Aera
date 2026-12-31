@@ -1,4 +1,4 @@
-Aera 1.0.0-pre52 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre53 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,7 +13,6 @@ Aera 1.0.0-pre52 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre51**
-- New: Cancel a sales receipt. It refunds the money and reverses the sale and its sales tax in one step.
-- Fixed: refunding a sales receipt took the money from the default bank account instead of the account it was
-  deposited to. If you refunded one, check both accounts.
+**New since 1.0.0-pre52**
+- New report: Audit Trail, listing each change to the ledger and chart of accounts, when and by whom. It does
+  not cover edits to customer, vendor or other list records.
