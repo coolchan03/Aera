@@ -2,6 +2,7 @@
 posting commands. No Qt here. Every posted figure still goes through CompanyService.post, which runs
 validate_posting; these checks exist so the screens can refuse early and name the problem next to the row.
 """
+from aera import amounts
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -20,8 +21,8 @@ class EntryError(ValueError):
 
 
 def parse_amount(text):
-    """Positive amount typed by a user: digits with at most two decimals. Commas and blanks are not accepted."""
-    value = (text or "").strip()
+    """Positive amount typed by a user: digits with at most two decimals. Commas are accepted only between thousands; blanks are not accepted."""
+    value = amounts.plain(text or "")
     if not value:
         raise EntryError("Enter an amount.")
     if not AMOUNT_TEXT.fullmatch(value):

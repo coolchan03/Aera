@@ -1,4 +1,4 @@
-Aera 1.0.0-pre53 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre54 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,6 @@ Aera 1.0.0-pre53 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre52**
-- New report: Audit Trail, listing each change to the ledger and chart of accounts, when and by whom. It does
-  not cover edits to customer, vendor or other list records.
+**New since 1.0.0-pre53**
+- Amount boxes now accept "1,200.00" and "$1,200" on the register, invoices, bills, payments and worksheets.
+- Fixed: some worksheets read a mistyped "1,5" as 15. A comma anywhere but between thousands is now refused.

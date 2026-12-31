@@ -69,10 +69,11 @@ class RegisterRulesTests(unittest.TestCase):
             register_view(self.postings, BANK, NAMES, sort="secret")
 
     def test_amount_parsing_refuses_bad_text(self):
-        for bad in ("", "abc", "1,000.00", "-5", "0", "1.234"):
+        for bad in ("", "abc", "1,00.00", "1,5", "-5", "0", "1.234"):
             with self.assertRaises(EntryError, msg=bad):
                 parse_amount(bad)
         self.assertEqual(parse_amount("1000.5"), Decimal("1000.5"))
+        self.assertEqual(parse_amount("1,000.00"), Decimal("1000.00"))  # thousands separators, as QuickBooks takes
 
     def test_one_line_entry_needs_exactly_one_side(self):
         with self.assertRaises(EntryError):

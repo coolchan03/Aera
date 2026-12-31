@@ -3,6 +3,7 @@
 Both are ordinary invoices in the books: a receipt is an invoice paid in full the same day, and a finance
 charge is a new invoice to the customer who is late. So they show in statements, aging, sales by customer,
 sales tax figures and cash-basis reports without anything special."""
+from aera import amounts
 import io
 import csv
 import uuid
@@ -382,7 +383,7 @@ def pay_bills(workspace, chosen, day, pay_from, kind="AP"):
     for number, amount in chosen:
         doc, book = _document(workspace, number)
         balance = book.balance(doc["id"])
-        value = Decimal(str(amount).replace(",", "").strip()) if str(amount).strip() else balance
+        value = Decimal(amounts.plain(amount)) if str(amount).strip() else balance
         if doc["kind"] != kind:
             raise ValueError(f"{doc['id']} is not {'a bill' if kind == 'AP' else 'an invoice'}.")
         if doc["id"] not in links:
@@ -474,7 +475,7 @@ def opening_balances(workspace, day, equity_account, rows):
         if account in seen:
             raise ValueError(f"{name} is listed twice.")
         seen.add(account)
-        value = Decimal(str(amount).replace(",", "").strip() or "0")
+        value = Decimal(amounts.plain(amount) or "0")
         if types[account] in ("CREDIT", "LIABILITY"):
             value = -value
         if value:

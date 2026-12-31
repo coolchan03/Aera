@@ -7,6 +7,7 @@ settlement rules); this module adds no balance arithmetic.
 Parties are stored in the "parties" record group; documents and payments in "receivables".
 Every refusal raises RecordError with a message the UI shows verbatim, and nothing is saved.
 """
+from aera import amounts
 import json
 import re
 import uuid
@@ -174,7 +175,7 @@ def _amount_problems(amount):
     if not str(amount or "").strip():
         return ["amount is missing"]
     try:
-        value = Decimal(str(amount).strip())
+        value = Decimal(amounts.plain(amount))
     except (InvalidOperation, ValueError):
         return ["amount must be a number"]
     if not value.is_finite():
@@ -198,7 +199,7 @@ def _date_problems(value):
 
 
 def _amount(text):
-    return Decimal(str(text).strip())
+    return Decimal(amounts.plain(text))
 
 
 def _next_doc_id(book, kind):
@@ -297,7 +298,7 @@ def record_deposit(store, party_id, gross, merchant_fee, posted_on):
         problems.append("a deposit needs a customer that exists in this company")
     problems.extend(_amount_problems(gross))
     try:
-        fee = Decimal(str(merchant_fee).strip() or "0")
+        fee = Decimal(amounts.plain(merchant_fee) or "0")
         if not fee.is_finite() or fee < 0:
             problems.append("merchant fee must be zero or positive")
         elif problems == [] and fee > _amount(gross):

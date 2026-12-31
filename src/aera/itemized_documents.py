@@ -5,6 +5,7 @@ itemized document carries extra details (lines, discount, tax, terms) inside tha
 Drafts and void records live in the same book but never enter balances, aging or reports.
 Native posting is done by aera.arap_posting; nothing here imports Qt or writes a ledger.
 """
+from aera import amounts
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from fractions import Fraction
@@ -43,7 +44,7 @@ class ItemizedError(ValueError):
 def _decimal(value, label):
     if isinstance(value, bool):
         raise ItemizedError(f"{label} must be a number.")
-    text = str(value if value is not None else "").strip()
+    text = amounts.plain(value if value is not None else "")
     if not text:
         raise ItemizedError(f"{label} is missing.")
     try:

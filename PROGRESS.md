@@ -1005,3 +1005,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 43: account and contact list reports; 1.0.0-pre51.
 - Pass 44: refund account fix; cancel a sales receipt; 1.0.0-pre52.
 - Pass 45: Audit Trail report; 1.0.0-pre53.
+- Pass 46: consistent amount entry; 1.0.0-pre54.
