@@ -1001,3 +1001,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 39: checks post to the ledger when a bank account is given; 1.0.0-pre47.
 - Pass 40: general ledger for all accounts; 1.0.0-pre48.
 - Pass 41: memorized entries skip voided ones; 1.0.0-pre49.
+- Pass 42: opening balances re-entry after void; no matching to voided entries; 1.0.0-pre50.

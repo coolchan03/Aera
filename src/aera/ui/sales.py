@@ -459,7 +459,10 @@ def opening_balances(workspace, day, equity_account, rows):
         raise ValueError("Type at least one balance.")
     if total:
         lines.append((equity, -total, ""))
-    if any(p.get("description") == "Opening balances" for p in entry_service.saved_postings(workspace)):
+    postings = entry_service.saved_postings(workspace)
+    ids = {p["command_id"] for p in postings}
+    if any(p.get("description") == "Opening balances" and _reversal_id(p["command_id"]) not in ids
+           for p in postings):
         raise ValueError("Opening balances were already entered. Void that entry first to enter them again.")
     entry_service.post_command(workspace, entry_service.new_split_command(workspace, str(date.fromisoformat(
         str(day).strip())), "Opening balances", lines))
