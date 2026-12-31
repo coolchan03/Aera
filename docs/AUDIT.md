@@ -109,6 +109,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-31 pass 34: budgets (fill from actuals; two silent entry errors fixed). Cash-flow forecasts and
   multi-user permissions not yet re-audited.
 
+- 2026-12-31 pass 35: forecasts (quiet months now counted). Role permissions reviewed; no change. The "user"
+  role can post and record write-offs and finance charges: limiting those is a question put to the user.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -119,7 +122,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Cash-flow forecasts; multi-user sign-in permissions.
+- Fixed assets, loans and leases schedules against the ledger; multi-user sign-in permissions.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

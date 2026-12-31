@@ -1,4 +1,4 @@
-Aera 1.0.0-pre42 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre43 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,7 +13,6 @@ Aera 1.0.0-pre42 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre41**
-- Budgets: fill a new budget from a year's actual income and expenses, with a percentage change.
-- Fixed: on the web, an amount typed with a comma (1,200) was saved as 1. It is now refused.
-- Fixed: a budget line repeated with a stray space replaced the first one without saying so.
+**New since 1.0.0-pre42**
+- Fixed: customer and vendor forecasts left out months with no invoice or bill, which made the monthly figure too
+  high. Those months now count as zero. Load the history again to get the corrected figures.
