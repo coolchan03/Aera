@@ -2,7 +2,9 @@
 import unittest
 
 import test_sales_and_statements as base
+from aera import itemized_documents
 from aera.party_book import RecordError
+from aera.storage import CompanyStore
 from aera.ui import services
 
 
@@ -22,6 +24,21 @@ class Tests(unittest.TestCase):
         rows = {r["id"]: r["reference"] for r in services.list_documents(self.ws, "AP")}
         self.assertEqual(rows[first], "INV-7")
         self.assertEqual(sum(1 for r in rows.values() if r), 2)
+
+    def test_itemized_bills_share_the_same_check(self):
+        services.save_party(self.ws, {"kind": "vendor", "name": "Paper Co"})
+        vendor = next(p["id"] for p in services.list_parties(self.ws) if p["name"] == "Paper Co")
+        cost = next(i for i, _n, t in self.accounts if t == "EXPENSE")
+        store = CompanyStore(self.ws.path)
+        fields = {"kind": "AP", "party_id": vendor, "posted_on": "2026-05-01", "vendor_ref": "A-1",
+                  "lines": [{"description": "Paper", "quantity": "1", "unit_price": "9.00", "account_id": cost}]}
+        first = itemized_documents.approve_document(store, fields)
+        self.assertEqual([r["reference"] for r in services.list_documents(self.ws, "AP")], ["A-1"])
+        itemized_documents.approve_document(store, fields, doc_id=first)  # editing it is not a duplicate
+        with self.assertRaisesRegex(itemized_documents.ItemizedError, first):
+            itemized_documents.approve_document(store, fields)
+        with self.assertRaisesRegex(RecordError, first):
+            services.create_document(self.ws, "AP", vendor, "9.00", "2026-05-02", reference="a-1")
 
 
 if __name__ == "__main__":

@@ -996,3 +996,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 34: budget drafted from actuals, two budget entry bugs; 1.0.0-pre42.
 - Pass 35: forecast history counts quiet months as zero; 1.0.0-pre43.
 - Pass 36: vendor bill number with duplicate refusal; 1.0.0-pre44.
+- Pass 37: vendor bill number on itemized bills; 1.0.0-pre45.

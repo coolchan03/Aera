@@ -172,6 +172,10 @@ class ItemizedDocumentDialog(QDialog):
         extras.addWidget(self.location)
         form.addRow("Class / project / location", extras)
         form.addRow("Memo", self.memo)
+        self.vendor_ref = QLineEdit()
+        self.vendor_ref.setAccessibleName("Bill number from the vendor")
+        if self.kind_code == "AP":
+            form.addRow("Bill number from the vendor", self.vendor_ref)
 
         self.lines = QTableWidget(0, len(LINE_HEADERS))
         self.lines.setHorizontalHeaderLabels(list(LINE_HEADERS))
@@ -342,7 +346,7 @@ class ItemizedDocumentDialog(QDialog):
                 "discount": details.get("discount", "0.00"), "tax_rate": details.get("tax_rate", "0"),
                 "tax_account": details.get("tax_account", ""), "class_name": details.get("class_name", ""),
                 "project": details.get("project", ""), "location": details.get("location", ""),
-                "memo": details.get("memo", ""),
+                "memo": details.get("memo", ""), "vendor_ref": details.get("vendor_ref", ""),
             }
             self._load_fields(fields)
             self.document_number.setEnabled(False)
@@ -373,6 +377,7 @@ class ItemizedDocumentDialog(QDialog):
         self.project.setText(fields.get("project", "") or "")
         self.location.setText(fields.get("location", "") or "")
         self.memo.setText(fields.get("memo", "") or "")
+        self.vendor_ref.setText(fields.get("vendor_ref", "") or "")
         self.lines.blockSignals(True)
         self.lines.setRowCount(0)
         for line in fields.get("lines", []):
@@ -425,7 +430,7 @@ class ItemizedDocumentDialog(QDialog):
         if self.read_only:
             for widget in (self.kind, self.party, self.document_number, self.date, self.due_date, self.terms,
                            self.discount, self.tax_rate, self.tax_account, self.class_name, self.project,
-                           self.location, self.memo, self.lines, self.add_line_button, self.remove_line_button):
+                           self.location, self.memo, self.vendor_ref, self.lines, self.add_line_button, self.remove_line_button):
                 widget.setEnabled(False)
             self.lines.setEditTriggers(QAbstractItemView.NoEditTriggers)
             for button in (self.save_button, self.approve_button, self.post_button):
@@ -525,6 +530,7 @@ class ItemizedDocumentDialog(QDialog):
             "tax_account": self.tax_account.currentData() or "", "class_name": self.class_name.text().strip(),
             "project": self.project.text().strip(), "location": self.location.text().strip(),
             "memo": self.memo.text().strip(),
+            "vendor_ref": self.vendor_ref.text().strip() if self.kind_code == "AP" else "",
         }
 
     def _line_changed(self, item=None):
