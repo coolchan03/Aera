@@ -74,6 +74,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-30 pass 23: lease, loan, accrual and mileage postings can be posted again after a void or delete.
   Entries posted before this version stay marked as posted.
 
+- 2026-12-31 pass 24: voiding or deleting an entry releases its bank line (unless reconciled). There is still no
+  Unmatch button for a wrong match whose entry is correct.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -84,7 +87,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Invoice and bill voiding/editing after payments; loan statement review after a void.
+- Invoice and bill voiding/editing after payments; an Unmatch action on bank lines.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

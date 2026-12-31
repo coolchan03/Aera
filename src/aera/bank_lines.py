@@ -167,6 +167,11 @@ class BankLineBook:
             raise BankLineError(f"{self._name(item)} is {item.status}; only categorised lines can be posted")
         return self._replace(provider_id, status="posted", command_id=command_id)
 
+    def release(self, provider_id):
+        """Back to review: the entry the line was matched to or posted as no longer stands."""
+        self.line(provider_id)
+        return self._replace(provider_id, status="unmatched", command_id=None, category_account_id=None)
+
     def edit_line(self, provider_id, *, date=None, amount=None, description=None):
         """Correct the date, amount or description of a line still to review.
 
