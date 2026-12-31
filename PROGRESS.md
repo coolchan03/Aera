@@ -1000,3 +1000,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 38: vendor bill number printed and searchable; 1.0.0-pre46.
 - Pass 39: checks post to the ledger when a bank account is given; 1.0.0-pre47.
 - Pass 40: general ledger for all accounts; 1.0.0-pre48.
+- Pass 41: memorized entries skip voided ones; 1.0.0-pre49.

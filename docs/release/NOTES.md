@@ -1,4 +1,4 @@
-Aera 1.0.0-pre48 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre49 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,5 +13,6 @@ Aera 1.0.0-pre48 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre47**
-- Reports: General Ledger, All Accounts, with each account's opening balance, entries and closing balance.
+**New since 1.0.0-pre48**
+- Fixed: a memorized journal entry could repeat an entry you had voided. It now repeats the newest one that
+  still stands, with its job, project, class and fund.
