@@ -18,6 +18,7 @@ REPORTS = (
     ("profit_and_loss", "Profit and Loss"),
     ("balance_sheet", "Balance Sheet"),
     ("general_ledger", "General Ledger"),
+    ("general_ledger_all", "General Ledger, All Accounts"),
     ("trial_balance", "Trial Balance"),
     ("cash_flow", "Cash Flow"),
     ("by_customer", "Sales by Customer"),
@@ -132,6 +133,8 @@ def build_report(kind, postings, *, start, end, types, names, demo, account=None
             return _trial_balance(splits, end, names, title, types or {}, signed)
         if kind == "general_ledger":
             return _general_ledger(splits, account, start, end, names, title, postings)
+        if kind == "general_ledger_all":
+            return _general_ledger_all(splits, start, end, names, title, postings)
         if not types:
             return _unavailable(kind, title, NO_TYPES_REASON)
         if kind == "profit_and_loss":
@@ -269,6 +272,24 @@ def _general_ledger(splits, account, start, end, names, title, postings):
     rows.append(["", "Closing balance", "", "", _money(gl.closing_balance)])
     ids.append("")
     return ReportResult("general_ledger", title, tuple(rows), ids=tuple(ids), amount_columns=2)
+
+
+def _general_ledger_all(splits, start, end, names, title, postings):
+    """Every account with a balance brought forward or an entry in the period, one block each."""
+    described = {p["command_id"]: p.get("description", "") for p in postings}
+    rows = [["Account", "Date", "Description", "Amount", "Balance"]]
+    for account in sorted({s.account for s in splits}, key=lambda a: str(_label(a, names)).casefold()):
+        gl = reports.general_ledger(splits, account, start, end, source_revision=0)
+        if not gl.lines and not gl.opening_balance:
+            continue
+        name = _label(account, names)
+        rows.append([name, "", "Opening balance", "", _money(gl.opening_balance)])
+        rows += [["", line.date, described.get(line.transaction_id, ""), _money(line.amount),
+                  _money(line.running_balance)] for line in gl.lines]
+        rows.append([name, "", "Closing balance", "", _money(gl.closing_balance)])
+    if len(rows) == 1:
+        return ReportResult("general_ledger_all", title, (), "no data", "No account has activity by this date.")
+    return ReportResult("general_ledger_all", title, tuple(rows), amount_columns=2)
 
 
 def _profit_and_loss(splits, types, start, end, names, title):
