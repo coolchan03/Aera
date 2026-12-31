@@ -119,6 +119,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 - 2026-12-31 pass 38: vendor's bill number on the printed bill and in Search.
 
+- 2026-12-31 pass 39: Windows native suite passed on pre46. Checks can now post to the ledger and void reverses
+  the posting. Attachments and entry tags not yet re-audited.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -129,7 +132,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Attachments, entry tags and checks against the ledger.
+- Attachments and entry tags against the ledger.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

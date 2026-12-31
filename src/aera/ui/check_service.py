@@ -6,6 +6,7 @@ from aera import checks
 from aera.check_flow import CheckBook, CheckDraft
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
+from aera.ui import services
 
 
 _ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
@@ -139,8 +140,47 @@ def book(workspace):
 
 
 def save(workspace, check_book):
-    data = {"book": check_book.to_json()}
-    update_group(CompanyStore(workspace.path), "check_book", dict, lambda _c: (data, data))
+    text = check_book.to_json()
+    update_group(CompanyStore(workspace.path), "check_book", dict,
+                 lambda current: ({**current, "book": text}, None))
+
+
+def record(workspace, check_book, pay_from=""):
+    """Keep a written check. With pay_from, also post the payment: the check's account is debited and the bank
+    account credited. Without it nothing is posted. The check is saved only if the posting succeeds."""
+    voucher = check_book.vouchers[-1]
+    if not str(pay_from or "").strip():
+        save(workspace, check_book)
+        return ""
+    from aera.ui import entry_service, sales
+    services.require(workspace, "post")
+    bank = sales._account(workspace, pay_from, ("BANK", "CASH", "CREDIT"), "Pay from")
+    other = sales._account(workspace, voucher.voucher_lines[0][0], ("EXPENSE", "ASSET", "LIABILITY", "EQUITY"),
+                           "Expense account")
+    command = entry_service.new_split_command(
+        workspace, voucher.date, f"Check {voucher.number}: {voucher.payee}",
+        [(other, voucher.amount, voucher.memo or ""), (bank, -voucher.amount, "")])
+    entry_service.post_command(workspace, command)
+    save(workspace, check_book)
+    update_group(CompanyStore(workspace.path), "check_book", dict, lambda current: (
+        {**current, "posted": {**(current.get("posted") or {}), str(voucher.number): command.command_id}}, None))
+    return command.command_id
+
+
+def _reverse_posting(workspace, number, reason):
+    """Reverse the entry a check posted, unless it posted none or was already reversed by hand."""
+    from uuid import UUID, uuid5
+    from aera.ui import entry_service
+    saved = load_state(CompanyStore(workspace.path)).get("check_book") or {}
+    command_id = (saved.get("posted") or {}).get(str(number))
+    if not command_id:
+        return
+    postings = {p["command_id"]: p for p in entry_service.saved_postings(workspace)}
+    if command_id not in postings or str(uuid5(UUID(command_id), "reversal")) in postings:
+        return
+    day = max(date.today().isoformat(), postings[command_id]["posted_on"])
+    entry_service.post_command(workspace, entry_service.reversal_for(
+        workspace, command_id, day, f"Void check {number}: {reason}"))
 
 
 def rows(workspace):
@@ -168,7 +208,9 @@ def void(workspace, number, reason):
     current = book(workspace)
     if current is None:
         raise ValueError("There are no checks.")
-    save(workspace, current.void_check(int(number), "administrator", reason, "desktop"))
+    voided = current.void_check(int(number), "administrator", reason, "desktop")  # refuses before anything posts
+    _reverse_posting(workspace, int(number), reason)
+    save(workspace, voided)
 
 
 def positive_pay(workspace):

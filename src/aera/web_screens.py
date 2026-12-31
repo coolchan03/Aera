@@ -412,12 +412,14 @@ class Rules(Screen):
 
 class Checks(Screen):
     key, title = "checks", "Checks"
-    hint = ("Printing records the check but posts nothing: enter the payment in the register. Alignment with your "
-            "check stock is not guaranteed; test on plain paper.")
+    hint = ("Fill in Pay from to post the payment as the check is printed. Leave it empty if the payment is already "
+            "in the books, for example from Pay bills. Alignment with your check stock is not guaranteed; test on "
+            "plain paper.")
 
     def fields(self, ws):
         return [_field("payee", "Payee"), _field("amount", "Amount"), _field("date", "Date", _today()),
                 _field("memo", "Memo"), _field("account", "Expense account", "Operating expenses"),
+                _field("pay_from", "Pay from (bank account; empty posts nothing)"),
                 _field("first_number", "First check number", "1001"), _field("offset_x", "Move right (mm)", "0"),
                 _field("offset_y", "Move down (mm)", "0")]
 
@@ -435,7 +437,7 @@ class Checks(Screen):
                 memo=values.get("memo", ""), account=values.get("account", ""),
                 first_number=values.get("first_number", "1001"), offset_x=values.get("offset_x", 0),
                 offset_y=values.get("offset_y", 0))
-            check_service.save(ws, book)
+            check_service.record(ws, book, values.get("pay_from", ""))
             number = book.vouchers[-1].number
             return Result(message=f"Check {number} recorded.", file=_file(f"check-{number}.pdf", pdf))
         if action == "export":

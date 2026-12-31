@@ -108,8 +108,8 @@ class SbomTests(unittest.TestCase):
         self.assertEqual(props["aera:android-compileSdk"], "34")
         self.assertEqual(props["aera:android-minSdk"], "26")
         self.assertEqual(props["aera:android-targetSdk"], "34")
-        self.assertEqual(props["aera:android-versionCode"], "43")
-        self.assertEqual(props["aera:android-versionName"], "0.43.0")
+        self.assertEqual(props["aera:android-versionCode"], "44")
+        self.assertEqual(props["aera:android-versionName"], "0.44.0")
 
     def test_sbom_check_fails_when_file_differs_or_is_missing(self):
         with tempfile.TemporaryDirectory() as folder:

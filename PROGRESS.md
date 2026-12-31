@@ -998,3 +998,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 36: vendor bill number with duplicate refusal; 1.0.0-pre44.
 - Pass 37: vendor bill number on itemized bills; 1.0.0-pre45.
 - Pass 38: vendor bill number printed and searchable; 1.0.0-pre46.
+- Pass 39: checks post to the ledger when a bank account is given; 1.0.0-pre47.

@@ -18,10 +18,13 @@ class ChecksPage(QWidget):
         self.window = window
         self.payee, self.amount, self.memo = QLineEdit(), QLineEdit(), QLineEdit()
         self.day, self.account_name = QLineEdit(date.today().isoformat()), QLineEdit("Operating expenses")
+        self.pay_from = QLineEdit()
+        self.pay_from.setPlaceholderText("Bank account name; leave empty to post nothing")
         self.first_number, self.offset_x, self.offset_y = QLineEdit("1001"), QLineEdit("0"), QLineEdit("0")
         form = QFormLayout()
         for label, widget in (("Payee", self.payee), ("Amount", self.amount), ("Date", self.day),
                               ("Memo", self.memo), ("Expense account", self.account_name),
+                              ("Pay from (posts the payment)", self.pay_from),
                               ("First check number", self.first_number), ("Move right (mm)", self.offset_x),
                               ("Move down (mm)", self.offset_y)):
             form.addRow(label, widget)
@@ -37,7 +40,8 @@ class ChecksPage(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
-        note = QLabel("Printing records the check but posts nothing: enter the payment in the register. "
+        note = QLabel("Fill in Pay from to post the payment as the check is printed. Leave it empty if the payment "
+                      "is already in the books, for example from Pay bills. "
                       "Alignment with your check stock is not guaranteed; test on plain paper.")
         note.setWordWrap(True)
         layout = QVBoxLayout(self)
@@ -119,7 +123,12 @@ class ChecksPage(QWidget):
         except (ValueError, PermissionError, OSError) as error:
             self.notice.setText(f"Not printed: {error or 'check the amount'}")
             return False
-        check_service.save(self.window.workspace, book)  # only after the file exists
+        try:
+            check_service.record(self.window.workspace, book, self.pay_from.text())  # only after the file exists
+        except (ValueError, PermissionError) as error:
+            Path(path).unlink(missing_ok=True)  # a check that was not recorded must not be printed
+            self.notice.setText(f"Not recorded, and no check file was kept: {error}")
+            return False
         self.refresh()
         self.notice.setText(f"Check {book.vouchers[-1].number} saved to {path}.")
         return True
