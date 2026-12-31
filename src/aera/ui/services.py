@@ -1860,6 +1860,19 @@ def restore_backup_to(folder, destination):
 
 # --- taxes (estimate only; aera.tax_estimate over the draft table in aera.tax_rules) ---
 
+def default_tax_year(today=None):
+    """This year, kept within the years there are tax tables for."""
+    return min(max((today or date.today()).year, 2026), 2027)
+
+
+def last_completed_quarter(today=None):
+    """(year, quarter) of the quarter whose return is due next."""
+    today = today or date.today()
+    quarter = (today.month - 1) // 3
+    year = today.year if quarter else today.year - 1
+    return default_tax_year(date(year, 1, 1)), quarter or 4
+
+
 def tax_estimate(year, wages_text):
     """Employer payroll tax estimate for a year from comma-separated wages per employee. Raises
     TaxEstimateError for bad input or a year with no draft table; nothing is saved."""
