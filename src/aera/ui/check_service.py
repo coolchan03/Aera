@@ -1,4 +1,5 @@
 """Writing checks without Qt: amount in words, the page, the numbered register and voiding."""
+from aera import amounts
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -192,7 +193,7 @@ def rows(workspace):
 def write(workspace, *, payee, amount, day, memo, account, first_number, offset_x=0, offset_y=0):
     """(the next check book, its PDF). Nothing is saved until the caller has kept the PDF."""
     try:
-        value = Decimal(str(amount).replace(",", "").strip())
+        value = Decimal(amounts.plain(amount))
     except InvalidOperation:
         raise ValueError("check the amount") from None
     offsets = float(offset_x or 0), float(offset_y or 0)

@@ -139,6 +139,10 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-31 pass 45: Windows native suite passed on pre52. Cash-basis profit after a cancelled receipt nets to
   zero; sales reports take credits off. Added the Audit Trail report.
 
+- 2026-12-31 pass 46: Windows native suite passed on pre53. CSV and XLSX exports already block formula
+  injection. Made typed amounts consistent (thousands separators accepted, misplaced commas refused); the
+  register test that expected "1,000.00" to be refused was changed with the rule.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.

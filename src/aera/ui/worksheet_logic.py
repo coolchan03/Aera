@@ -1,4 +1,5 @@
 """What the worksheet screens work out, with no Qt, so the desktop and web apps share it."""
+from aera import amounts
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
@@ -11,7 +12,7 @@ from aera.ui import book_links, services
 
 def _money(value, name):
     try:
-        number = Decimal(str(value).replace(",", "").strip())
+        number = Decimal(amounts.plain(value))
     except InvalidOperation:
         raise ValueError(f"{name}: {value!r} is not a number") from None
     if not number.is_finite():

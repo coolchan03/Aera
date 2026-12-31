@@ -8,6 +8,7 @@ creates nothing. Nothing here keeps a second ledger.
 Reconciliation records the controlled-engine result in the existing ReconciliationHistory. It does not write
 GnuCash's native reconcile flags: that is not wired in the native worker.
 """
+from aera import amounts
 import os
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
@@ -409,7 +410,7 @@ def post_net_of_fee(store, service, provider_id, *, gross, clearing_account, fee
     if item.status not in ("unmatched", "categorised"):
         raise refuse(f"Line is {item.status}.")
     try:
-        total = Decimal(str(gross).replace(",", "").strip())
+        total = Decimal(amounts.plain(gross))
         fee = total - item.amount
         if not total.is_finite() or item.amount <= 0 or fee <= 0 or total != total.quantize(Decimal("0.01")):
             raise refuse("Give the gross receipts, more than the deposit on this line, in cents.")

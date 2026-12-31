@@ -2,6 +2,7 @@
 
 Widgets call these functions only. Posting and reading go through CompanyService and CompanyStore.
 """
+from aera import amounts
 import dataclasses
 import os
 import sqlite3
@@ -1287,7 +1288,7 @@ def pay_bill_with_backup_withholding(workspace, doc_id, amount, posted_on, accou
     if doc is None or doc["kind"] != "AP":
         raise party_book.RecordError("Backup withholding applies to a vendor bill.")
     try:
-        gross = Decimal(str(amount).strip())
+        gross = Decimal(amounts.plain(amount))
         withheld = backup_withholding.withheld_on(gross)
     except InvalidOperation:
         raise party_book.RecordError(f"{amount!r} is not an amount.") from None
@@ -1397,7 +1398,7 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id, expense_acco
         arap_posting.set_write_off_account(store, identity, expense_account)
     try:
         arap_posting.post_adjustment(workspace.service, workspace.path, doc_id, identity, kind,
-                                     str(amount).strip(), str(posted_on).strip(), actor=POST_ACTOR,
+                                     amounts.plain(amount), str(posted_on).strip(), actor=POST_ACTOR,
                                      payment_id=payment_id)
     except (ValueError, PermissionError) as error:
         update_group(store, "receivables", book_type, lambda _c: (book_type.from_dict(saved), None))
