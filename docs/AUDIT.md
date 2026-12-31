@@ -106,6 +106,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   "Other account" columns. Web screen actions checked for role permissions. Dispatch that workflow on the working
   branch after any change to the engines or reports.
 
+- 2026-12-31 pass 34: budgets (fill from actuals; two silent entry errors fixed). Cash-flow forecasts and
+  multi-user permissions not yet re-audited.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -116,7 +119,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Budgets and forecasts against the ledger; multi-user sign-in permissions.
+- Cash-flow forecasts; multi-user sign-in permissions.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

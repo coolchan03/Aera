@@ -4,8 +4,11 @@ Saving, versioning and variance come from aera.ui.services (aera.budgets over th
 records). Actuals are the sums of saved postings per account and month, in ledger sign. This widget
 only lays out the controls, the tables and the notice.
 """
+from datetime import date
+
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera.budgets import BudgetError
@@ -71,8 +74,11 @@ class BudgetsPage(QWidget):
         self.load_button = QPushButton("Load version into editor")
         self.load_button.clicked.connect(lambda _checked=False: self.load_selected_version())
 
+        self.fill_button = QPushButton("Fill from a year's actuals...")
+        self.fill_button.clicked.connect(self._on_fill)
+
         editor_actions = QHBoxLayout()
-        for button in (self.add_line, self.remove_line, self.load_button):
+        for button in (self.add_line, self.remove_line, self.load_button, self.fill_button):
             editor_actions.addWidget(button)
         editor_actions.addStretch(1)
 
@@ -200,6 +206,28 @@ class BudgetsPage(QWidget):
             self._add_line_row(account, period, str(amount))
         if show_notice:
             self.notice.setText(f"Loaded version {version} into the editor. Saving creates a new version.")
+
+    def _on_fill(self):
+        year, ok = QInputDialog.getText(self, "Fill from actuals", "Year to copy (the budget is for the next one):",
+                                        text=str(date.today().year - 1))
+        if not ok:
+            return
+        percent, ok = QInputDialog.getText(self, "Fill from actuals", "Change in percent (0 to copy as is):",
+                                           text="0")
+        if ok:
+            self.fill_from_actuals(year, percent)
+
+    def fill_from_actuals(self, year, percent="0"):
+        """Replace the editor lines with a draft from that year's actuals. Nothing is saved."""
+        try:
+            rows = services.budget_rows_from_actuals(self.window.workspace, year, percent)
+        except BudgetError as error:
+            self.notice.setText(str(error))
+            return
+        self.lines.setRowCount(0)
+        for row in rows:
+            self._add_line_row(*row)
+        self.notice.setText(f"Filled {len(rows)} lines. Check them, name the budget and save.")
 
     def _rows(self):
         rows = []

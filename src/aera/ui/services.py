@@ -1734,13 +1734,14 @@ def save_budget_rows(workspace, name, rows, reason=""):
     _permit(workspace, "records")
     lines = {}
     for account, period, amount in rows:
+        account, period = str(account).strip(), str(period).strip()
         try:
             value = Decimal(amount.strip())
         except (InvalidOperation, AttributeError):
             raise BudgetError(f"amount {amount!r} for {account} {period} is not a number") from None
         if (account, period) in lines:
             raise BudgetError(f"{account} {period} is listed twice")
-        lines[(account.strip(), period.strip())] = value
+        lines[(account, period)] = value
     named = {}
     for (account, period), value in lines.items():  # actuals are matched by account id
         identity = _budget_account(workspace, account)
@@ -1786,6 +1787,35 @@ def period_actuals(workspace):
         key = (split.account, split.date[:7])
         totals[key] = totals.get(key, Decimal("0")) + split.amount
     return totals
+
+
+def budget_rows_from_actuals(workspace, year, percent="0"):
+    """Draft lines for the year after `year`: each income and expense account's monthly actuals, changed by
+    percent, as (account, "YYYY-MM", amount text). Nothing is saved."""
+    from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+    from aera.budgets import BudgetError
+    if workspace is None:
+        raise BudgetError("No company is open.")
+    try:
+        year = int(str(year).strip())
+        factor = 1 + Decimal(str(percent).strip().rstrip("%").strip() or "0") / 100
+    except (ValueError, InvalidOperation):
+        raise BudgetError("Give the year as YYYY and the change as a percentage, such as 5 or -10.") from None
+    if not factor.is_finite() or factor < 0:
+        raise BudgetError("The change cannot be less than -100 percent.")
+    types = company_types(workspace)[0]
+    labels = budget_account_labels(workspace)
+    rows = []
+    for (account, period), amount in period_actuals(workspace).items():
+        if period[:4] != str(year) or types.get(account) not in ("INCOME", "EXPENSE"):
+            continue
+        value = -amount if types[account] == "INCOME" else amount
+        value = (value * factor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if value:
+            rows.append((labels.get(account, account), f"{year + 1}{period[4:]}", str(value)))
+    if not rows:
+        raise BudgetError(f"There are no posted income or expense entries in {year}.")
+    return sorted(rows, key=lambda row: (row[0].lower(), row[1]))
 
 
 def _income_as_positive(row):
