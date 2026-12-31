@@ -12,7 +12,7 @@ import os
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
-from uuid import NAMESPACE_URL, uuid5
+from uuid import UUID, NAMESPACE_URL, uuid5
 
 from aera import list_status, security
 from aera.bank_lines import BankLineBook, BankLineError, empty_book
@@ -292,6 +292,31 @@ def match(store, provider_id, command_id):
     _save(store, new)
 
 
+def release_dead_entries(store, deleted=()):
+    """Put back under review the lines whose entry was voided or deleted, so they can be entered again. Lines
+    already cleared in a reconciliation stay as they are. Returns how many were released."""
+    book = read_book(store)
+    if book is None:
+        return 0
+    saved = {p["command_id"] for p in read_postings(CompanyStore(store.path))}
+    history = load_state(store).get("reconciliation") or ReconciliationHistory()
+    cleared = {i for r in history.records(book.bank_account_id) for i in r.cleared_ids} if book.bank_account_id else set()
+
+    def dead(command_id):
+        return command_id in deleted or str(uuid5(UUID(command_id), "reversal")) in saved
+    gone = [line.provider_id for line in book.lines
+            if line.command_id and line.status in ("matched", "posted") and line.provider_id not in cleared
+            and dead(line.command_id)]
+    for provider_id in gone:
+        book = book.release(provider_id)
+    if gone:
+        # A line entered again needs a new entry ID, or the old receipt answers and nothing is posted.
+        update_group(store, "bank_line_releases", dict, lambda current: (
+            {**current, **{i: current.get(i, 0) + 1 for i in gone}}, None))
+        _save(store, book)
+    return len(gone)
+
+
 def post_line(store, service, provider_id, *, actor):
     """Post one categorised line through the engine boundary and record it. Returns the receipt."""
     security.permit(store.path, "post")
@@ -317,7 +342,9 @@ def post_line(store, service, provider_id, *, actor):
     position = next(i for i, line in enumerate(book.lines, start=1) if line.provider_id == provider_id)
     row = ImportRow(position, {"date": item.date, "payee": item.description,
                                "amount": format(item.amount, "f")}, item.fingerprint)
-    batch_id = str(uuid5(NAMESPACE_URL, f"aera-bank-lines:{metadata['company_id']}"))
+    again = (load_state(CompanyStore(path)).get("bank_line_releases") or {}).get(provider_id)
+    batch_id = str(uuid5(NAMESPACE_URL, f"aera-bank-lines:{metadata['company_id']}"
+                         + (f":{provider_id}:{again}" if again else "")))
     try:
         (command,) = build_commands([ReviewedRow(row, "new", item.category_account_id)],
                                     metadata["company_id"], metadata.get("currency", "USD"),

@@ -7,6 +7,7 @@ from dataclasses import replace
 from uuid import uuid4
 
 from aera import list_status
+from aera import bank_review
 from aera.import_posting import reverse_batch
 from aera.models import PostingCommand, SplitInput
 from aera.postings import post_and_record, read_postings
@@ -36,9 +37,12 @@ def post_command(workspace, command):
         raise PostingRefused("Posting needs the native GnuCash engine, which is not configured "
                              "(AERA_GNUCASH_PYTHON). Nothing was posted.")
     try:
-        return post_and_record(workspace.service, workspace.path, command, actor=ACTOR)
+        receipt = post_and_record(workspace.service, workspace.path, command, actor=ACTOR)
     except (ValueError, PermissionError) as error:
         raise PostingRefused(f"Posting refused: {error}. Nothing was posted.") from error
+    if command.description.startswith("Reversal of "):
+        bank_review.release_dead_entries(CompanyStore(workspace.path))
+    return receipt
 
 
 def company_currency(workspace):
@@ -170,8 +174,10 @@ def delete_posting(workspace, command_id, *, reason):
     check_change_allowed(workspace)
     _saved, native_id = _saved_native_id(workspace, command_id)
     try:
-        return workspace.service.delete_transaction(
+        receipt = workspace.service.delete_transaction(
             workspace.path, command_id=str(uuid4()), transaction_id=native_id, reason=reason,
             expected_generation=CompanyStore(workspace.path).read().generation, actor=CHANGE_ACTOR, approved=True)
     except (ValueError, PermissionError) as error:
         raise PostingRefused(f"Change refused: {error}") from None
+    bank_review.release_dead_entries(CompanyStore(workspace.path), deleted=(command_id,))
+    return receipt
