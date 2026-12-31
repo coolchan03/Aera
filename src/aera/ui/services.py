@@ -1144,13 +1144,31 @@ def list_documents(workspace, kind=None):
     from aera import party_book
     if workspace is None:
         return []
-    return party_book.list_documents(CompanyStore(workspace.path), kind)
+    from aera.company_records import load_state
+    store = CompanyStore(workspace.path)
+    references = load_state(store).get("bill_references") or {}
+    return [dict(row, reference=references.get(row["id"], ""))
+            for row in party_book.list_documents(store, kind)]
 
 
-def create_document(workspace, kind, party_id, amount, posted_on):
+def create_document(workspace, kind, party_id, amount, posted_on, reference=""):
+    """reference is the other side's own number (a vendor's invoice number). One vendor's number is accepted
+    on one bill only, so the same bill is not entered and paid twice."""
     _permit(workspace, "records")
     from aera import party_book
-    return party_book.create_document(_records_store(workspace), kind, party_id, amount, posted_on)
+    from aera.company_records import update_group
+    reference = str(reference or "").strip()
+    if reference and kind == "AP":
+        same = next((r for r in list_documents(workspace, "AP") if r["party_id"] == party_id
+                     and r["reference"].casefold() == reference.casefold()), None)
+        if same is not None:
+            raise party_book.RecordError(f"This vendor's number {reference} is already on bill {same['id']} "
+                                         f"of {same['posted_on']} for {same['total']}.")
+    made = party_book.create_document(_records_store(workspace), kind, party_id, amount, posted_on)
+    if reference:
+        update_group(_records_store(workspace), "bill_references", dict,
+                     lambda current: ({**current, made: reference}, None))
+    return made
 
 
 def record_payment(workspace, doc_id, amount, posted_on):

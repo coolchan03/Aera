@@ -1,4 +1,4 @@
-Aera 1.0.0-pre43 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre44 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,6 @@ Aera 1.0.0-pre43 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre42**
-- Fixed: customer and vendor forecasts left out months with no invoice or bill, which made the monthly figure too
-  high. Those months now count as zero. Load the history again to get the corrected figures.
+**New since 1.0.0-pre43**
+- Bills: enter the vendor's own bill number. The same number cannot be entered twice for one vendor. This is on
+  the single-amount bill form; itemized bills do not have the field yet.
