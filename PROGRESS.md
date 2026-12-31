@@ -989,3 +989,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 26: Unmatch for bank lines; 1.0.0-pre35.
 - Pass 27: report date periods; audited voiding/editing linked invoices, bills and payments (refused, tested). 1.0.0-pre36.
 - Pass 28: sales reports vs credit notes and write-offs; 1.0.0-pre37.
+- Pass 29: report export layout; positive pay formula guard; 1.0.0-pre38.

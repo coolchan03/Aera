@@ -88,6 +88,10 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-31 pass 28: sales and purchase reports vs credits. Credit notes and returns now reduce sales by customer,
   item and rep; write-offs and discounts taken do not. A posted invoice is cancelled with a full credit note.
 
+- 2026-12-31 pass 29: exported every report in all formats on the test company (no failures). PDF money columns
+  right-aligned with bold totals; spreadsheet column widths, bold headings and two decimals; positive pay payee
+  names cannot run as formulas. HTML export is still unstyled.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -98,7 +102,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Printing and layout of exported reports.
+- HTML export styling; payroll screens against the accounting ledger.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

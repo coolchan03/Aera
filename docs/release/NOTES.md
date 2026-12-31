@@ -1,4 +1,4 @@
-Aera 1.0.0-pre37 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre38 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,7 +13,8 @@ Aera 1.0.0-pre37 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre36**
-- Fixed: Sales by Sales Rep and Sales by Item now take off credit notes and returns.
-- Fixed: bad debt write-offs no longer reduce Sales by Customer, and early-payment discounts no longer reduce
-  Purchases by Vendor. They are already shown as their own entries in the profit and loss.
+**New since 1.0.0-pre37**
+- PDF reports: amounts line up on the right, totals are bold, and rows with long names read correctly.
+- Spreadsheet exports: readable column widths, a frozen bold heading row and two decimals.
+- The positive pay file from the Checks screen can no longer carry a payee name that a spreadsheet would run as a
+  formula.
