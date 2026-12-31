@@ -597,7 +597,7 @@ async function show(panel){
   }else if(panel==='budgets'){
    const d=await api('GET','/api/budgets?path='+p);
    let rows='';for(const b of d){rows+='<tr><td>'+esc(b.name)+'</td><td>'+esc(b.version)+'</td><td>'+esc(b.created_by)+'</td><td>'+esc(b.reason)+'</td><td>'+esc(b.lines)+'</td><td><button onclick="showVariance('+hq(b.name)+','+hq(b.version)+')">Variance</button></td></tr>';}
-   main.innerHTML='<div class="panel"><h2>Budgets</h2><table><tr><th>Name</th><th>Version</th><th>By</th><th>Reason</th><th>Lines</th><th></th></tr>'+rows+'</table></div><div class="panel"><h2>Save budget</h2><div class="row"><div><label>Name</label><input id="bg-name"></div><div><label>Reason</label><input id="bg-reason"></div></div><div><label>Rows: one per line as account name, period (YYYY-MM), amount (income and expense as positive amounts)</label><textarea id="bg-rows" rows="3" style="width:100%"></textarea></div><p><button class="primary" onclick="saveBudget()">Save budget</button></p><p id="bg-msg" class="error"></p></div>'+'<div class="panel"><h2>Budget variance</h2><div id="bv-out" class="data"></div></div>';
+   main.innerHTML='<div class="panel"><h2>Budgets</h2><table><tr><th>Name</th><th>Version</th><th>By</th><th>Reason</th><th>Lines</th><th></th></tr>'+rows+'</table></div><div class="panel"><h2>Save budget</h2><div class="row"><div><label>Name</label><input id="bg-name"></div><div><label>Reason</label><input id="bg-reason"></div></div><div><label>Rows: one per line as account name, period (YYYY-MM), amount (income and expense as positive amounts)</label><textarea id="bg-rows" rows="3" style="width:100%"></textarea></div><p><button class="primary" onclick="saveBudget()">Save budget</button></p><div class="row"><div><label>Or start from the actuals of year</label><input id="bg-year" inputmode="numeric"></div><div><label>Change in percent</label><input id="bg-pct" inputmode="decimal" value="0"></div></div><p><button onclick="fillBudget()">Fill the rows above from actuals</button></p><p id="bg-msg" class="error"></p></div>'+'<div class="panel"><h2>Budget variance</h2><div id="bv-out" class="data"></div></div>';
   }else if(panel==='attachments'){
    const posts=await api('GET','/api/postings?path='+p);
    const atts=await api('GET','/api/attachments?path='+p);
@@ -1054,13 +1054,18 @@ async function correctDeposit(){
  const reason=got.reason;
  try{const d=await api('POST','/api/documents/deposit-correction',{path:state.path,deposit_id:$('dp-id').value,reason:reason}); $('dp-plan').innerHTML=pretty(d);}catch(e){$('dp-plan').textContent=e.message;}
 }
+async function fillBudget(){
+ try{const d=await api('GET','/api/budgets/from-actuals?path='+encodeURIComponent(state.path)+'&year='+encodeURIComponent($('bg-year').value)+'&percent='+encodeURIComponent($('bg-pct').value));
+  $('bg-rows').value=d.map(r=>r.join(', ')).join(String.fromCharCode(10));$('bg-msg').textContent='';}catch(e){$('bg-msg').textContent=e.message;}
+}
 async function saveBudget(){
  try{
   const rows=[];
   for(const line of $('bg-rows').value.split(String.fromCharCode(10))){
    if(!line.trim()){continue;}
    const parts=line.split(',').map(x=>x.trim());
-   rows.push({account:parts[0]||'',period:parts[1]||'',amount:parts[2]||''});
+   const amount=parts.length>2?parts.pop():'';const period=parts.length>1?parts.pop():'';
+   rows.push({account:parts.join(', '),period:period,amount:amount});
   }
   await api('POST','/api/budgets',{path:state.path,name:$('bg-name').value,reason:$('bg-reason').value,rows:rows});
   show('budgets');
@@ -1453,6 +1458,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/banking/simplefin":
             self._require(session, "records")
             return _json(self, 200, services.simplefin_status(ws))
+        if route == "/api/budgets/from-actuals":
+            return _json(self, 200, services.budget_rows_from_actuals(
+                ws, params.get("year", [""])[0], params.get("percent", ["0"])[0]))
         if route == "/api/budgets/variance":
             name = params.get("name", [""])[0]
             version = params.get("version", [None])[0]
