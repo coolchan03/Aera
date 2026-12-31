@@ -143,6 +143,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   injection. Made typed amounts consistent (thousands separators accepted, misplaced commas refused); the
   register test that expected "1,000.00" to be refused was changed with the rule.
 
+- 2026-12-31 pass 47: postings already record the signed-in user; period lock now does too. Two outdated
+  messages corrected. Windows native suite passed on pre54.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
