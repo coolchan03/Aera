@@ -555,7 +555,7 @@ async function show(panel){
    let lines='';
    for(const l of shownLines){const waiting=open.includes(l);const out=String(l.amount).startsWith('-');
     const pick=(waiting||l.status==='excluded')?'<input type="checkbox" class="pick" value="'+esc(l.provider_id)+'" data-status="'+l.status+'" aria-label="Select '+esc(l.description)+' '+esc(l.date)+'">':'';
-    lines+='<tr><td>'+pick+'</td><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(num(out?String(l.amount).slice(1):''))+'</td><td>'+esc(num(out?'':l.amount))+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='excluded'?'Excluded':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button>'+(out?'':' <button onclick="netLine('+hq(l.provider_id)+')">Net of fee</button>')+' <button onclick="exclude(['+hq(l.provider_id)+'],true)">Exclude</button>':l.status==='excluded'?'<button onclick="exclude(['+hq(l.provider_id)+'],false)">Restore</button>':'')+'</td></tr>';}
+    lines+='<tr><td>'+pick+'</td><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(num(out?String(l.amount).slice(1):''))+'</td><td>'+esc(num(out?'':l.amount))+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='excluded'?'Excluded':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button>'+(out?'':' <button onclick="netLine('+hq(l.provider_id)+')">Net of fee</button>')+' <button onclick="exclude(['+hq(l.provider_id)+'],true)">Exclude</button>':l.status==='excluded'?'<button onclick="exclude(['+hq(l.provider_id)+'],false)">Restore</button>':l.status==='matched'?'<button onclick="unmatchLine('+hq(l.provider_id)+')">Unmatch</button>':'')+'</td></tr>';}
    const ready=open.filter(l=>l.status==='categorised').length;const banks=accts.choices.filter(c=>['BANK','CASH','CREDIT','ASSET'].includes(c.type));
    const bankOpts=banks.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===bankId?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
    const watch=st.watch&&(st.watch.problem||st.watch.reconciled_changes)?'<p class="warning">'+esc(st.watch.problem||st.watch.reconciled_changes+' reconciled transaction(s) changed since the last reconciliation.')+'</p>':'';
@@ -790,6 +790,9 @@ async function netLine(id){
   const got=await ask('Deposit net of fee','The bank gets this line, the fee goes to the expense account and the clearing account is credited the full amount.',[{name:'gross',label:'Gross receipts in this deposit'},{name:'clearing',label:'Clearing account (undeposited funds)',options:list},{name:'fee',label:'Merchant fee expense',options:list}],'Post');if(!got)return;
   await api('POST','/api/banking/net-of-fee',{path:state.path,provider_id:id,gross:got.gross,clearing:got.clearing,fee:got.fee});show('banking');
  }catch(e){$('bk-lmsg').textContent=e.message;}
+}
+async function unmatchLine(id){
+ try{await api('POST','/api/banking/unmatch',{path:state.path,provider_id:id});await show('banking');toast('Unmatched. The entry stays in the books.');}catch(e){$('bk-lmsg').textContent=e.message;}
 }
 async function matchLine(id){
  try{
@@ -2068,6 +2071,11 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             bank_review.post_net_of_fee(CompanyStore(ws.path), ws.service, body.get("provider_id", ""),
                                         gross=body.get("gross", ""), clearing_account=body.get("clearing", ""),
                                         fee_account=body.get("fee", ""), actor=session["username"])
+            return _json(self, 200, {"ok": True})
+        if route == "/api/banking/unmatch":
+            self._require(session, "records")
+            from aera import bank_review
+            bank_review.unmatch(CompanyStore(ws.path), body.get("provider_id", ""))
             return _json(self, 200, {"ok": True})
         if route == "/api/banking/match":
             self._require(session, "records")
