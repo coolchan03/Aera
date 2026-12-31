@@ -1,4 +1,4 @@
-Aera 1.0.0-pre39 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre40 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,7 +13,5 @@ Aera 1.0.0-pre39 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre38**
-- Fixed: the screen for paying what payroll owes left out Medicare and state income tax withheld.
-- Fixed: reversing a pay run now undoes the entry that was posted, even if the payroll accounts were changed
-  afterwards.
+**New since 1.0.0-pre39**
+- HTML report exports are now formatted for reading and printing: ruled tables, amounts on the right, bold totals.

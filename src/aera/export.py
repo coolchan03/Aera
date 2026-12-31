@@ -37,13 +37,24 @@ def _logo_tag(logo):
             f'src="data:image/{kind};base64,{base64.b64encode(logo).decode("ascii")}">')
 
 
+_HTML_STYLE = ("<style>body{font-family:sans-serif;margin:2em}table{border-collapse:collapse}"
+               "th,td{border:1px solid #999;padding:4px 8px;text-align:left;vertical-align:top}"
+               "th{background:#ddd}.n{text-align:right}.t{font-weight:bold}"
+               "@media print{body{margin:0}thead{display:table-header-group}}</style>")
+
+
 def to_html(rows, title, *, logo=b""):
     head, body = rows[0], rows[1:]
     cell = lambda tag, value: f"<{tag}>{html.escape(str(value))}</{tag}>"
-    lines = [f"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>{html.escape(title)}</title></head><body>",
+    lines = [f"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>{html.escape(title)}</title>" + _HTML_STYLE
+             + "</head><body>",
              _logo_tag(logo) + f"<h1>{html.escape(title)}</h1><table>",
-             "<tr>" + "".join(cell("th", h) for h in head) + "</tr>"]
-    lines += ["<tr>" + "".join(cell("td", v) for v in row) + "</tr>" for row in body]
+             "<thead><tr>" + "".join(cell("th", h) for h in head) + "</tr></thead>"]
+    for row in body:
+        total = ' class="t"' if _is_total(row, len(row) - 1) else ""
+        cells = "".join(f'<td class="n">{html.escape(str(v))}</td>' if i and _is_amount(str(v)) else cell("td", v)
+                        for i, v in enumerate(row))
+        lines.append(f"<tr{total}>{cells}</tr>")
     lines.append("</table></body></html>")
     return "\n".join(lines)
 

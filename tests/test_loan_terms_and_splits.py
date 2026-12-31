@@ -140,6 +140,15 @@ class BankReviewSplitTests(unittest.TestCase):
             with self.assertRaisesRegex(bank_review.BankReviewError, "already matched"):
                 services.bank_split_loan_payment(ws, loan_line, "L-1", **accounts)
 
+            # Voided, the payment is no longer made: the line goes back to review and can be entered again, once.
+            services.void_posting(ws, line.command_id, "2027-02-02", "Wrong loan")
+            self.assertEqual(bank_review.read_book(CompanyStore(ws.path)).line(loan_line).status, "unmatched")
+            again = services.bank_split_loan_payment(ws, loan_line, "L-1", **accounts)
+            self.assertEqual((again["status"], again["number"]), ("posted", 1))
+            owed = sum(D(v) for p in entry_service.saved_postings(ws) for a, v in p["splits"]
+                       if a == accounts["loan_account"])
+            self.assertEqual(owed, D("990.07"))
+
 
 if __name__ == "__main__":
     unittest.main()
