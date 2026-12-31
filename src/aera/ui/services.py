@@ -745,6 +745,45 @@ def printed_invoice(workspace, choice):
                                     logo=logo_bytes(workspace))
 
 
+def contact_list(workspace, kind):
+    """Names and contact details of the customers or vendors, inactive ones marked."""
+    from aera import list_status
+    from aera.ui import report_view
+    wanted, title = (("customer", "Customer Contact List") if kind == "customer_contacts"
+                     else ("vendor", "Vendor Contact List"))
+    inactive = list_status.inactive(_records_store(workspace), "parties")
+    rows = [("Name", "Phone", "Email", "Address", "Status")]
+    rows += [(p["name"], p.get("phone", ""), p.get("email", ""), p.get("address", ""),
+              "Inactive" if p["id"] in inactive else "Active")
+             for p in list_parties(workspace) if p["kind"] == wanted]
+    if len(rows) == 1:
+        return report_view.ReportResult(kind, title, (), "no data", f"No {wanted}s yet.")
+    return report_view.ReportResult(kind, title, tuple(rows), amount_columns=0)
+
+
+def account_list(workspace, end):
+    """Every account with its number, type and balance on a date, each balance on its normal side."""
+    from decimal import Decimal
+    from aera.ui import report_view
+    data = read_accounts(workspace)
+    codes = {a["account_id"]: a.get("code", "") for a in (data.get("chart") or {}).get("accounts", ())}
+    totals = {}
+    for posting in data["postings"]:
+        if posting["posted_on"] <= end:
+            for account, value in posting["splits"]:
+                totals[account] = totals.get(account, Decimal("0")) + Decimal(value)
+    rows = [("Number", "Account", "Type", "Balance")]
+    for account, name in sorted(data["names"].items(), key=lambda i: (codes.get(i[0], ""), i[1].casefold())):
+        kind = str(data["types"].get(account, "")).upper()
+        if not kind or kind == "ROOT":
+            continue
+        value = totals.get(account, Decimal("0"))
+        if kind in ("LIABILITY", "EQUITY", "INCOME", "PAYABLE", "CREDIT") and value:
+            value = -value
+        rows.append((codes.get(account, ""), name, kind.title(), f"{value:.2f}"))
+    return report_view.ReportResult("account_list", f"Account List as of {end}", tuple(rows))
+
+
 def vendors_1099(workspace, start, end):
     """What was paid to each vendor marked for a 1099, and whether their W-9 is on file. Card payments are
     reported by the card company, so check how each was paid before filing."""
@@ -1018,6 +1057,10 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
+    if kind in ("customer_contacts", "vendor_contacts"):
+        return contact_list(workspace, kind)
+    if kind == "account_list":
+        return account_list(workspace, end)
     if kind == "vendors_1099":
         return vendors_1099(workspace, start, end)
     if kind == "positive_pay":

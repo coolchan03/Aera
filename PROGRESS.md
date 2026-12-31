@@ -1002,3 +1002,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 40: general ledger for all accounts; 1.0.0-pre48.
 - Pass 41: memorized entries skip voided ones; 1.0.0-pre49.
 - Pass 42: opening balances re-entry after void; no matching to voided entries; 1.0.0-pre50.
+- Pass 43: account and contact list reports; 1.0.0-pre51.
