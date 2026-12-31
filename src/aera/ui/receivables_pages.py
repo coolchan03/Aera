@@ -444,12 +444,15 @@ class DocumentsPage(QWidget):
         self.doc_date = QLineEdit(date.today().isoformat())
         self.doc_amount = QLineEdit()
         self.doc_amount.setPlaceholderText("0.00")
+        self.doc_reference = QLineEdit()
+        self.doc_reference.setPlaceholderText("Optional")
         create_button = QPushButton("Create")
         create_button.clicked.connect(self.create_document)
         create_form.addRow("Type", self.doc_kind)
         create_form.addRow("Party", self.doc_party)
         create_form.addRow("Date (YYYY-MM-DD)", self.doc_date)
         create_form.addRow("Amount", self.doc_amount)
+        create_form.addRow("Vendor's bill number", self.doc_reference)
         create_form.addRow(create_button)
         self.create_notice = QLabel()
         self.create_notice.setWordWrap(True)
@@ -604,7 +607,7 @@ class DocumentsPage(QWidget):
         rows = services.list_documents(ws)
         extras = itemized_documents.list_extras(CompanyStore(ws.path))
         previous = self.table.currentRow()
-        _fill(self.table, [(r["id"], r["label"], names.get(r["party_id"], r["party_id"]), r["posted_on"],
+        _fill(self.table, [(r["id"], r["label"] + (f" (no. {r['reference']})" if r["reference"] else ""), names.get(r["party_id"], r["party_id"]), r["posted_on"],
                             r["total"], r["balance"], r["status"], r["ledger"],
                             extras.get(r["id"], {}).get("due_date", ""),
                             extras.get(r["id"], {}).get("lifecycle_label", "")) for r in rows])
@@ -649,12 +652,13 @@ class DocumentsPage(QWidget):
         try:
             doc_id = services.create_document(self._workspace(), self.doc_kind.currentData(),
                                               self.doc_party.currentData(), self.doc_amount.text(),
-                                              self.doc_date.text())
+                                              self.doc_date.text(), reference=self.doc_reference.text())
         except RecordError as error:
             self._show(self.create_notice, f"Not created: {error}")
             return
         self._show(self.create_notice, f"Created {doc_id}. {LEDGER_NOTE.capitalize()} until posted.")
         self.doc_amount.clear()
+        self.doc_reference.clear()
         self.refresh()
         self.window.refresh_receivables()
 
