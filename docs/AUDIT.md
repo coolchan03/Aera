@@ -85,6 +85,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-31 pass 27: report date periods (desktop, web). Posted invoices, bills and payments cannot be voided or
   edited from the journal; a credit note or refund is the way, and tests cover it. No one-step "Void invoice" yet.
 
+- 2026-12-31 pass 28: sales and purchase reports vs credits. Credit notes and returns now reduce sales by customer,
+  item and rep; write-offs and discounts taken do not. A posted invoice is cancelled with a full credit note.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -95,7 +98,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- One-step void of an unpaid posted invoice; printing and layout of exported reports.
+- Printing and layout of exported reports.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

@@ -257,12 +257,35 @@ def printed_order(order, lines, business, contact):
     return rows, 3
 
 
-def by_item(book, kind, start, end):
-    """What was sold (AR) or bought (AP), by product or description, before discounts, tax and credits."""
-    totals, names = {}, {}
+def sales_credits(doc, write_offs=()):
+    """Credit notes and returns on a document. Bad debt write-offs and early-payment discounts are left out:
+    they are booked to their own account and the sale or purchase still happened."""
+    return sum((Decimal(amount) for credit_id, amount in doc["credits"] if credit_id not in write_offs), ZERO)
+
+
+def _before_tax(doc):
+    details = doc.get("details") or {}
+    return (Decimal(details["subtotal"]) - Decimal(details.get("discount") or "0") if details.get("lines")
+            else Decimal(doc["total"]))
+
+
+def _credited_before_tax(doc, write_offs):
+    """The before-tax part of a document's credit notes."""
+    credited = sales_credits(doc, write_offs)
+    if not credited:
+        return ZERO
+    return (_before_tax(doc) * credited / Decimal(doc["total"])).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def by_item(book, kind, start, end, write_offs=()):
+    """What was sold (AR) or bought (AP), by product or description, before discounts and tax. Credit notes
+    and returns on those documents are taken off in one line."""
+    totals, names, credited = {}, {}, ZERO
     for doc in book.to_dict()["documents"]:
         if doc["kind"] != kind or not start <= doc["posted_on"] <= end or (doc.get("details") or {}).get("opening"):
             continue
+        if (doc.get("details") or {}).get("lines"):
+            credited += _credited_before_tax(doc, write_offs)
         for line in (doc.get("details") or {}).get("lines", []):
             label = str(line.get("item_id") or line.get("description") or "(no description)").strip()
             key = names.setdefault(label.casefold(), label)
@@ -273,19 +296,20 @@ def by_item(book, kind, start, end):
     for key in sorted(totals, key=str.casefold):
         quantity, amount = totals[key]
         rows.append([key, f"{quantity.normalize():f}", _money(amount)])
-    rows.append(["Total", "", _money(sum((a for _q, a in totals.values()), ZERO))])
+    if credited:
+        rows.append(["Less credit notes and returns", "", _money(-credited)])
+    rows.append(["Total", "", _money(sum((a for _q, a in totals.values()), ZERO) - credited)])
     return rows, 2
 
 
-def by_rep(book, reps, start, end):
-    """Invoices before tax by the customer's sales rep. None when there are no invoices."""
+def by_rep(book, reps, start, end, write_offs=()):
+    """Invoices before tax, less credit notes and returns, by the customer's sales rep. None when there are no invoices."""
     totals = {}
     for doc in book.to_dict()["documents"]:
         details = doc.get("details") or {}
         if doc["kind"] != "AR" or not start <= doc["posted_on"] <= end or details.get("opening"):
             continue
-        amount = (Decimal(details["subtotal"]) - Decimal(details.get("discount") or "0") if details.get("lines")
-                  else Decimal(doc["total"]))
+        amount = _before_tax(doc) - _credited_before_tax(doc, write_offs)
         rep = reps.get(doc["party"]) or "(no sales rep)"
         totals[rep] = totals.get(rep, ZERO) + amount
     if not totals:
