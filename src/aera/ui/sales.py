@@ -399,12 +399,14 @@ def search(workspace, text):
     for p in parties:
         if match(p["name"], p.get("email"), p.get("phone"), p.get("address")):
             found.append((p["kind"].title(), "", p["name"], ""))
-    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    state = load_state(CompanyStore(workspace.path))
+    book, numbers = state.get("receivables"), state.get("bill_references") or {}
     for d in (book.to_dict()["documents"] if book else []):
         details = d.get("details") or {}
         lines = details.get("lines", [])
         name = names.get(d["party"], d["party"])
         if match(d["id"], name, d["total"], details.get("memo"), details.get("document_number"),
+                 details.get("vendor_ref"), numbers.get(d["id"]),
                  *[line.get("description") for line in lines]):
             found.append(("Invoice" if d["kind"] == "AR" else "Bill", d["posted_on"], f"{d['id']} {name}",
                           f"{Decimal(d['total']):.2f}"))
