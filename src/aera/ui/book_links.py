@@ -1,5 +1,6 @@
 """Ties the worksheet screens to the books: reading account balances and job costs from posted entries,
 and posting accrual releases and mileage reimbursements. No Qt here."""
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid5
 
@@ -87,13 +88,30 @@ def owner_entries(workspace):
     return rows
 
 
-def monthly_history(workspace):
-    """(customer or vendor, YYYY-MM, total invoiced or billed)."""
+def monthly_history(workspace, today=None):
+    """(customer or vendor, YYYY-MM, total invoiced or billed). Every month from the party's first one up to
+    last month (or the newest invoice or bill) is listed, with zero where there was none, so that an average
+    of the rows is an average per month."""
     totals = {}
     for d in _documents(workspace):
         key = (d["name"], d["posted_on"][:7])
         totals[key] = totals.get(key, Decimal("0")) + Decimal(d["total"])
-    return [(name, month, total) for (name, month), total in sorted(totals.items())]
+    if not totals:
+        return []
+    today = today or date.today()
+    last_complete = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    end = max([last_complete] + [month for _name, month in totals])
+    first = {}
+    for name, month in totals:
+        first[name] = min(month, first.get(name, month))
+    rows = []
+    for name, month in sorted(first.items()):
+        year, number = int(month[:4]), int(month[5:])
+        while month <= end:
+            rows.append((name, month, totals.get((name, month), Decimal("0"))))
+            year, number = (year + 1, 1) if number == 12 else (year, number + 1)
+            month = f"{year:04d}-{number:02d}"
+    return rows
 
 
 def company_balances(workspace, names, credentials=None):

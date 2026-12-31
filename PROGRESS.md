@@ -994,3 +994,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 31: loan payment void and re-entry verified; HTML export styling; 1.0.0-pre40.
 - Pass 32: undo the latest bank reconciliation; 1.0.0-pre41.
 - Pass 34: budget drafted from actuals, two budget entry bugs; 1.0.0-pre42.
+- Pass 35: forecast history counts quiet months as zero; 1.0.0-pre43.
