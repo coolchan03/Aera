@@ -2,6 +2,8 @@
 from dataclasses import dataclass, replace, field
 from decimal import Decimal, ROUND_HALF_UP
 
+from aera.export import _runs_as_formula
+
 
 class CheckError(ValueError):
     pass
@@ -73,7 +75,8 @@ def positive_pay_csv(register):
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(["account", "check_number", "issue_date", "amount", "payee", "status"])
     for c in register.checks:
-        writer.writerow([register.account, c.number, c.date, f"{c.amount:.2f}", c.payee, c.status])
+        payee = "'" + c.payee if _runs_as_formula(c.payee) else c.payee
+        writer.writerow([register.account, c.number, c.date, f"{c.amount:.2f}", payee, c.status])
     return buffer.getvalue()
 
 

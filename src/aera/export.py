@@ -81,12 +81,30 @@ def to_xlsx(rows, title, *, amount_columns=1):
         for cell in sheet[sheet.max_row]:
             if isinstance(cell.value, str) and cell.value.startswith("="):
                 cell.data_type = "s"  # shown as typed, never calculated
+    from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+    sheet.freeze_panes = "A2"
+    for column in range(len(rows[0])):
+        longest = max((len(str(row[column])) for row in rows if column < len(row)), default=0)
+        sheet.column_dimensions[get_column_letter(column + 1)].width = min(max(longest + 2, 10), 60)
+    for row in sheet.iter_rows(min_row=2):
+        for cell in row:
+            if isinstance(cell.value, float):
+                cell.number_format = "#,##0.00"
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
 
 
 PDF_AMOUNTS_PER_TABLE = 6
+
+
+def _is_total(row, labels):
+    """A total or result line, printed in bold."""
+    return any(str(value).startswith(("Total", "Net income", "Closing balance", "Balance due"))
+               for value in row[:labels])
 
 
 def to_pdf(rows, title, *, amount_columns=1, logo=b""):
@@ -100,7 +118,9 @@ def to_pdf(rows, title, *, amount_columns=1, logo=b""):
     except ImportError as error:
         raise ExportDependencyError("reportlab is required for PDF export") from error
     styles = getSampleStyleSheet()
-    cell = lambda value: Paragraph(html.escape(str(value)), styles["BodyText"])
+    from reportlab.lib.styles import ParagraphStyle
+    left = styles["BodyText"]
+    right = ParagraphStyle("Amount", parent=left, alignment=2)  # money columns line up on the right
     width = len(rows[0])
     labels = max(width - amount_columns, 0)
     story = [Paragraph(html.escape(title), styles["Title"])]
@@ -112,11 +132,15 @@ def to_pdf(rows, title, *, amount_columns=1, logo=b""):
         story.insert(0, Image(io.BytesIO(logo), width=width_px * scale, height=height_px * scale, hAlign="LEFT"))
     for first in range(labels, width, PDF_AMOUNTS_PER_TABLE):
         keep = list(range(labels)) + list(range(first, min(first + PDF_AMOUNTS_PER_TABLE, width)))
-        table = Table([[cell(row[i]) for i in keep] for row in rows], repeatRows=1)
-        amounts = len(keep) - labels
+        def cell(row, column, index):
+            text = html.escape(str(row[column]))
+            if index and _is_total(row, labels):
+                text = f"<b>{text}</b>"
+            return Paragraph(text, right if column >= labels else left)
+        table = Table([[cell(row, i, index) for i in keep] for index, row in enumerate(rows)], repeatRows=1)
         table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
                                    ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
-                                   ("ALIGN", (-amounts, 0), (-1, -1), "RIGHT")]))
+                                   ("VALIGN", (0, 0), (-1, -1), "TOP")]))
         story += [table, Spacer(1, 12)]
     buffer = io.BytesIO()
     SimpleDocTemplate(buffer, pagesize=letter, title=title).build(story)
