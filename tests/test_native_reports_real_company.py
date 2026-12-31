@@ -88,14 +88,15 @@ class NativeRealCompanyReportTests(unittest.TestCase):
             # Trial balance as of 2026-12-31: debit positive, credit negative; sums to zero.
             tb = services.run_report(workspace, "trial_balance", start, end)
             self.assertEqual(tb.state, "ok", tb.reason)
-            tb_rows = {row[0]: row[1] for row in tb.rows[1:]}
-            self.assertEqual(tb_rows[f"Operating bank"], "362.15")
-            self.assertEqual(tb_rows["Equipment"], "200.00")
-            self.assertEqual(tb_rows["Loans payable"], "-15.00")
-            self.assertEqual(tb_rows["Opening equity"], "-200.00")
-            self.assertEqual(tb_rows["Sales"], "-475.25")
-            self.assertEqual(tb_rows["Operating expenses"], "128.10")
-            self.assertEqual(sum(Decimal(v) for v in tb_rows.values()), Decimal("0.00"))
+            self.assertEqual(list(tb.rows[0]), ["Account", "Debit", "Credit"])
+            tb_rows = {row[0]: (row[1], row[2]) for row in tb.rows[1:]}
+            self.assertEqual(tb_rows["Operating bank"], ("362.15", ""))
+            self.assertEqual(tb_rows["Equipment"], ("200.00", ""))
+            self.assertEqual(tb_rows["Loans payable"], ("", "15.00"))
+            self.assertEqual(tb_rows["Opening equity"], ("", "200.00"))
+            self.assertEqual(tb_rows["Sales"], ("", "475.25"))
+            self.assertEqual(tb_rows["Operating expenses"], ("128.10", ""))
+            self.assertEqual(tb_rows["Total"][0], tb_rows["Total"][1])
 
             # Profit and loss for 2026: income shown positive, expenses positive.
             pnl = services.run_report(workspace, "profit_and_loss", start, end)
@@ -121,12 +122,13 @@ class NativeRealCompanyReportTests(unittest.TestCase):
             # General ledger for the bank account, 2026 only; opening carries the 2025 receipt.
             gl = services.run_report(workspace, "general_ledger", start, end, account=bank)
             self.assertEqual(gl.state, "ok", gl.reason)
-            self.assertEqual(gl.rows[1], ["", "Opening balance", "", "50.00"])
-            amounts = [row[2] for row in gl.rows[2:-1]]
-            balances = [row[3] for row in gl.rows[2:-1]]
+            self.assertEqual(list(gl.rows[0]), ["Date", "Description", "Other account", "Amount", "Balance"])
+            self.assertEqual(list(gl.rows[1]), ["", "Opening balance", "", "", "50.00"])
+            amounts = [row[3] for row in gl.rows[2:-1]]
+            balances = [row[4] for row in gl.rows[2:-1]]
             self.assertEqual(amounts, ["300.00", "-80.00", "125.25", "-33.10"])
             self.assertEqual(balances, ["350.00", "270.00", "395.25", "362.15"])
-            self.assertEqual(gl.rows[-1], ["", "Closing balance", "", "362.15"])
+            self.assertEqual(list(gl.rows[-1]), ["", "Closing balance", "", "", "362.15"])
 
             # Cash flow 2026 (direct method): opening cash 50.00 from 2025, operating activity only.
             cf = services.run_report(workspace, "cash_flow", start, end)
