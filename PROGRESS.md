@@ -988,3 +988,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 25: year rollover defaults and the 2027 tax estimate crash; 1.0.0-pre34.
 - Pass 26: Unmatch for bank lines; 1.0.0-pre35.
 - Pass 27: report date periods; audited voiding/editing linked invoices, bills and payments (refused, tested). 1.0.0-pre36.
+- Pass 28: sales reports vs credit notes and write-offs; 1.0.0-pre37.

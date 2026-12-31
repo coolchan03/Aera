@@ -776,14 +776,21 @@ def positive_pay(workspace, start, end):
     return report_view.ReportResult("positive_pay", f"Positive Pay {start} to {end}", tuple(rows))
 
 
+def write_off_ids(workspace):
+    """Credit ids that are bad debt write-offs or discounts rather than credit notes."""
+    from aera.arap_posting import WRITE_OFF_GROUP
+    from aera.company_records import load_state
+    return set(load_state(CompanyStore(workspace.path)).get(WRITE_OFF_GROUP) or {})
+
+
 def sales_by_rep(workspace, start, end):
-    """Invoiced before tax, grouped by the sales rep on each customer's record."""
+    """Invoiced before tax less credit notes, grouped by the sales rep on each customer's record."""
     from aera import book_reports
     from aera.company_records import load_state
     from aera.ui import report_view
     book = load_state(CompanyStore(workspace.path)).get("receivables")
     reps = {p["id"]: str(p.get("sales_rep") or "").strip() for p in list_parties(workspace)}
-    rows = book_reports.by_rep(book, reps, start, end) if book else None
+    rows = book_reports.by_rep(book, reps, start, end, write_off_ids(workspace)) if book else None
     if not rows:
         return report_view.ReportResult("sales_by_rep", "Sales by Sales Rep", (), "no data",
                                         "No invoices in this period.")
@@ -957,7 +964,8 @@ def book_report(workspace, kind, start, end):
     elif kind in ("open_invoices", "open_bills"):
         rows, amounts = book_reports.open_documents(book, "AR" if kind == "open_invoices" else "AP", end, names)
     elif kind in ("sales_by_item", "purchases_by_item"):
-        rows, amounts = book_reports.by_item(book, "AR" if kind == "sales_by_item" else "AP", start, end)
+        rows, amounts = book_reports.by_item(book, "AR" if kind == "sales_by_item" else "AP", start, end,
+                                            write_off_ids(workspace))
     elif kind == "customer_statements":
         rows, amounts = book_reports.statements(book, start, end, names, links)
     elif kind == "journal":
@@ -1581,11 +1589,12 @@ def sales_by_customer(workspace, start, end, kind="by_customer"):
     from aera.ui import report_view
     names = {p["id"]: p["name"] for p in list_parties(workspace)}
     book = load_state(CompanyStore(workspace.path)).get("receivables")
-    totals = {}
+    from aera import book_reports
+    totals, written_off = {}, write_off_ids(workspace)
     for doc in (book.to_dict()["documents"] if book else []):
         if (doc["kind"] == ("AR" if kind == "by_customer" else "AP") and start <= doc["posted_on"] <= end
                 and not (doc.get("details") or {}).get("opening")):
-            net = Decimal(doc["total"]) - sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0"))
+            net = Decimal(doc["total"]) - book_reports.sales_credits(doc, written_off)
             totals[doc["party"]] = totals.get(doc["party"], Decimal("0")) + net
     who, what, title = (("Customer", "Invoiced", "Sales by Customer") if kind == "by_customer"
                         else ("Vendor", "Billed", "Purchases by Vendor"))
