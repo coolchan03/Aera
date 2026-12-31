@@ -14,6 +14,10 @@ class Tests(unittest.TestCase):
         self.assertEqual(sheet["B2"].number_format, "#,##0.00")
         self.assertGreater(sheet.column_dimensions["A"].width, 30)
 
+    def test_html_amounts_line_up_and_totals_are_bold(self):
+        page = export.to_html([["Account", "Amount"], ["Total income", "5.00"]], "T")
+        self.assertIn('<tr class="t"><td>Total income</td><td class="n">5.00</td></tr>', page)
+
     def test_positive_pay_payee_cannot_run_as_a_formula(self):
         check = checks.Check(1, "2026-03-01", "=HYPERLINK(1)", Decimal("5.00"), "issued")
         text = checks.positive_pay_csv(checks.CheckRegister("Bank", 2, (check,)))
