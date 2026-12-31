@@ -92,6 +92,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   right-aligned with bold totals; spreadsheet column widths, bold headings and two decimals; positive pay payee
   names cannot run as formulas. HTML export is still unstyled.
 
+- 2026-12-31 pass 30: payroll postings vs ledger. Paying liabilities now includes Medicare and state income tax
+  withheld; reversing a run undoes the posted entry even if accounts were remapped.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -102,7 +105,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- HTML export styling; payroll screens against the accounting ledger.
+- HTML export styling; bank reconciliation undo; fixed asset and loan registers against the ledger.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.
