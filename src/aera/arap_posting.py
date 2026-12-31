@@ -555,7 +555,7 @@ def _credit_reversal_splits(store, doc, accounts, amount, adjustment_id=None):
     return splits
 
 
-def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, actor):
+def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, actor, payment_id=""):
     """Post a credit note (reverses part of the invoice or bill) or a refund (reverses part of a payment)."""
     from aera.company_records import load_state
     store = CompanyStore(path)
@@ -588,8 +588,16 @@ def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, a
             debit, credit = (("income", "receivable") if receivable else ("payable", "expense"))
         else:
             debit, credit = (("receivable", "bank") if receivable else ("bank", "payable"))
+        # A refund comes back out of wherever that payment went, not out of the default bank account.
+        chosen = dict(accounts)
+        if kind == "refund" and payment_id:
+            from aera import backup_withholding
+            went_to = (backup_withholding.account_for(store, payment_id)
+                       or (load_state(store).get(DEPOSIT_TO_GROUP) or {}).get(payment_id))
+            if went_to:
+                chosen["bank"] = went_to
         return _journal(command_id_for(company, f"{kind}:{doc_id}/{adjustment_id}"), company, on,
-                        f"{kind.title()} {adjustment_id} on {doc_id}", accounts[debit], accounts[credit], amount)
+                        f"{kind.title()} {adjustment_id} on {doc_id}", chosen[debit], chosen[credit], amount)
 
     return _post(service, path, key=f"{doc_id}/{adjustment_id}", kind=doc["kind"], doc_id=doc_id,
                  payment_id=adjustment_id, label=f"{kind} {adjustment_id}", make_command=make, actor=actor)

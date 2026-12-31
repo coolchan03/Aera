@@ -1368,7 +1368,8 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id, expense_acco
         arap_posting.set_write_off_account(store, identity, expense_account)
     try:
         arap_posting.post_adjustment(workspace.service, workspace.path, doc_id, identity, kind,
-                                     str(amount).strip(), str(posted_on).strip(), actor=POST_ACTOR)
+                                     str(amount).strip(), str(posted_on).strip(), actor=POST_ACTOR,
+                                     payment_id=payment_id)
     except (ValueError, PermissionError) as error:
         update_group(store, "receivables", book_type, lambda _c: (book_type.from_dict(saved), None))
         raise party_book.RecordError(str(error)) from None
