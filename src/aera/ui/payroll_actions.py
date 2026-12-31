@@ -8,7 +8,7 @@ from aera.payroll_run_store import load_pay_runs, save_pay_run
 from aera.storage import CompanyStore
 from aera.ui import book_links, entry_service, services
 
-LIABILITY_ROLES = ("withholding", "fica", "futa", "suta", "deductions", "net_pay")
+LIABILITY_ROLES = ("withholding", "state_withholding", "fica", "medicare", "futa", "suta", "deductions", "net_pay")
 
 
 def liabilities(workspace):
@@ -16,10 +16,11 @@ def liabilities(workspace):
     services.require(workspace, "payroll")
     mapping = services.payroll_accounts(workspace)
     _types, names, _cash = services.company_types(workspace)
-    out = []
+    out, listed = [], set()
     for role in LIABILITY_ROLES:
         account = mapping.get(role)
-        if account in names:
+        if account in names and account not in listed:  # one account can serve two roles
+            listed.add(account)
             owed = -sum((Decimal(v) for p in entry_service.saved_postings(workspace)
                          for a, v in p["splits"] if a == account), Decimal("0"))
             out.append((role, names[account], owed))
@@ -56,9 +57,13 @@ def reverse_run(workspace, run_id, posted_on, actor):
     day = date.fromisoformat(str(posted_on)).isoformat()
     if run.native_transaction_id:
         services.require(workspace, "post")
-        journal = payroll_v1.journal_for_run(run, services.payroll_accounts(workspace))
+        # Undo exactly what was posted; the payroll accounts may have been remapped since.
+        posted = next((p for p in entry_service.saved_postings(workspace)
+                       if p.get("native_transaction_id") == run.native_transaction_id), None)
+        lines = ([(account, Decimal(value)) for account, value in posted["splits"]] if posted else
+                 payroll_v1.journal_for_run(run, services.payroll_accounts(workspace)).lines)
         command = entry_service.new_split_command(
             workspace, day, f"Reversal of pay run {run_id} by {actor}",
-            [(account, -value, "") for account, value in journal.lines])
+            [(account, -value, "") for account, value in lines])
         entry_service.post_command(workspace, command)
     save_pay_run(store, replace(run, status="reversed"))
