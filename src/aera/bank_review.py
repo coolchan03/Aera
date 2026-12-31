@@ -275,9 +275,12 @@ def match(store, provider_id, command_id):
         raise BankReviewError(str(error)) from None
     if book.bank_account_id is None:
         raise BankReviewError("No bank account is chosen for this feed. Nothing was matched.")
-    entry = next((p for p in read_postings(CompanyStore(store.path)) if p["command_id"] == command_id), None)
+    postings = read_postings(CompanyStore(store.path))
+    entry = next((p for p in postings if p["command_id"] == command_id), None)
     if entry is None:
         raise BankReviewError("That entry is not in the saved postings. Nothing was matched.")
+    if str(uuid5(UUID(command_id), "reversal")) in {p["command_id"] for p in postings}:
+        raise BankReviewError("That entry was voided. Nothing was matched.")
     if any(line.command_id == command_id for line in book.lines if line.provider_id != provider_id):
         raise BankReviewError("That entry is already matched to another line. Nothing was matched.")
     bank_splits = [Decimal(value) for account, value in entry["splits"] if account == book.bank_account_id]
