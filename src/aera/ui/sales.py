@@ -98,6 +98,31 @@ def record_receipt(workspace, header, lines):
     return doc_id, total
 
 
+def cancel_receipt(workspace, number, day):
+    """Give a sales receipt's money back and take the sale out of income and sales tax, on one date. The receipt
+    stays in the books with its refund and credit note. Returns (document number, total)."""
+    _can_post(workspace)
+    doc, book = _document(workspace, str(number).strip())
+    payments = [payment[0] for payment in doc["payments"]]
+    if doc["kind"] != "AR" or not payments or not all(p.startswith("REC-") for p in payments):
+        raise ValueError(f"{doc['id']} is not a sales receipt.")
+    if doc["credits"] or doc["refunds"]:
+        raise ValueError(f"{doc['id']} has already been refunded or credited.")
+    if book.balance(doc["id"]):
+        raise ValueError(f"{doc['id']} is not fully paid; post its payment first.")
+    from aera import inventory_posting
+    if inventory_posting.linked_lines(doc):
+        raise ValueError(f"{doc['id']} sold stock items. Use Return items, then refund the payment.")
+    day = str(date.fromisoformat(str(day).strip()))
+    if day < doc["posted_on"]:
+        raise ValueError("The refund cannot be dated before the receipt.")
+    total = sum((Decimal(payment[1]) for payment in doc["payments"]), Decimal("0"))
+    for payment, amount, *_rest in doc["payments"]:
+        services.refund_document(workspace, doc["id"], payment, str(amount), day)
+    services.credit_document(workspace, doc["id"], f"{total:.2f}", day)
+    return doc["id"], total
+
+
 OPEN_COLUMNS = ("number", "date", "amount")
 
 

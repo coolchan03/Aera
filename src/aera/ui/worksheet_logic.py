@@ -905,6 +905,25 @@ class SalesReceiptSheet(Sheet):
         return f"Recorded sale {number} for {total:.2f}, paid and posted."
 
 
+class CancelReceiptSheet(Sheet):
+    group, title = "cancelreceipt", "Cancel a sales receipt"
+    hint = ("For a sales receipt that should not stand, such as a mistake or a full refund. It gives the money back "
+            "from the account it went into and takes the sale out of income and sales tax. The receipt stays on "
+            "file. Find its number under Invoices and bills or Search.")
+    tables = (("receipt", "Receipt", ("Receipt number", "Date of the refund")),)
+    result_headers = ("Item", "Amount")
+
+    def compute(self, data):
+        return []
+
+    def cancel(self, data):
+        from aera.ui import sales
+        number, day = (str(v).strip() for v in (list(_only_row(data, "receipt", "Receipt")) + [""] * 2)[:2])
+        number, total = sales.cancel_receipt(self.workspace, number, day)
+        update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
+        return f"Cancelled sales receipt {number} and gave back {total:.2f}."
+
+
 class FinanceChargeSheet(Sheet):
     group, title = "financecharge", "Late-payment finance charges"
     hint = ("Calculate lists invoices past due by more than the grace days and the charge on each. Charge then "

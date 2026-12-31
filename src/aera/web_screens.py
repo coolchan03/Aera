@@ -1705,6 +1705,11 @@ def _pay_sales_tax(sheet, data, values):
     return Result(tables={"payment": []}, message=message)
 
 
+def _cancel_receipt(sheet, data, values):
+    message = sheet.cancel(data)
+    return Result(tables={"receipt": []}, message=message)
+
+
 def _make_deposit(sheet, data, values):
     message = sheet.make(data)
     return Result(tables={"deposit": [], "items": []}, message=message)
@@ -1754,6 +1759,8 @@ SCREENS = {screen.key: screen for screen in (
         "enter", "Enter what is due", "post", _enter_due, [], True)]),
     SheetScreen("paybills", wl.PayBillsSheet, extra=[_extra(
         "pay", "Pay these bills", "post", _pay_bills, [], True)]),
+    SheetScreen("cancelreceipt", wl.CancelReceiptSheet, extra=[_extra(
+        "cancel", "Cancel the receipt", "post", _cancel_receipt, [], True)]),
     SheetScreen("paysalestax", wl.PaySalesTaxSheet, extra=[_extra(
         "pay", "Record the payment", "post", _pay_sales_tax, [], True)]),
     SheetScreen("deposits", wl.DepositsSheet, extra=[_extra(
