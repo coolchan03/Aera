@@ -311,6 +311,13 @@ def next_date(day, every, anchor):
     return date(year, month, min(anchor, last))
 
 
+def _reversal_id(command_id):
+    try:
+        return str(uuid.uuid5(uuid.UUID(command_id), "reversal"))
+    except ValueError:
+        return ""
+
+
 def enter_again(workspace, what, day):
     """Enter a memorized transaction dated day: an invoice or bill number, or the description of a journal
     entry (the latest entry with that description is repeated)."""
@@ -318,8 +325,10 @@ def enter_again(workspace, what, day):
     book = load_state(CompanyStore(workspace.path)).get("receivables")
     if any(d["id"].lower() == wanted.lower() for d in (book.to_dict()["documents"] if book else [])):
         return copy_document(workspace, wanted, day)
-    found = [p for p in entry_service.saved_postings(workspace)
-             if p.get("description", "").strip().lower() == wanted.lower()]
+    postings = entry_service.saved_postings(workspace)
+    ids = {p["command_id"] for p in postings}
+    found = [p for p in postings if p.get("description", "").strip().lower() == wanted.lower()
+             and _reversal_id(p["command_id"]) not in ids]  # never repeat an entry that was voided
     if not found:
         raise ValueError(f"There is no invoice, bill or journal entry called {wanted!r}.")
     last = max(found, key=lambda p: (p["posted_on"], p["command_id"]))
@@ -327,8 +336,12 @@ def enter_again(workspace, what, day):
     if any(types.get(a) in ("RECEIVABLE", "PAYABLE") for a, _v in last["splits"]):
         raise ValueError(f"{wanted!r} touches receivables or payables. Memorize the invoice or bill number instead.")
     lines = [(account, Decimal(value), "") for account, value in last["splits"]]
-    entry_service.post_command(workspace, entry_service.new_split_command(workspace, str(day), last["description"],
-                                                                          lines))
+    command = entry_service.new_split_command(workspace, str(day), last["description"], lines)
+    entry_service.post_command(workspace, command)
+    tags = (load_state(CompanyStore(workspace.path)).get("entry_tags") or {}).get(last["command_id"])
+    if tags:  # the job, project, class and fund go with it
+        update_group(CompanyStore(workspace.path), "entry_tags", dict,
+                     lambda current: ({**current, command.command_id: dict(tags)}, None))
     return last["description"]
 
 
