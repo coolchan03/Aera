@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "app_version": "1.0.0-pre45",
-  "android_version": "0.42.0 (versionCode 42)",
+  "app_version": "1.0.0-pre46",
+  "android_version": "0.43.0 (versionCode 43)",
   "updated": "2026-12-25",
   "status_legend": {
     "implemented_tested": "Built and covered by passing automated tests in the Linux verification environment (test doubles or synthetic fixtures unless stated). Platform limits are listed in gaps.",

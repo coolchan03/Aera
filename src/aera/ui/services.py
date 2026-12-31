@@ -735,6 +735,9 @@ def printed_invoice(workspace, choice):
     credits = sum((Decimal(a) for _i, a in document["credits"]), Decimal("0"))
     from aera.ui import sales
     business, letterhead = sales.business_info(workspace)
+    single = (load_state(CompanyStore(workspace.path)).get("bill_references") or {}).get(identity)
+    if single:  # a single-amount bill keeps the vendor's number beside the book
+        document = dict(document, details=dict(document.get("details") or {}, vendor_ref=single))
     rows, amounts = book_reports.printed_document(document, paid, credits, letterhead, contact)
     demo = " [DEMO]" if workspace.demo else ""
     return report_view.ReportResult("printed_invoice", f"{business}: {rows[3][0].split(',')[0]}{demo}",

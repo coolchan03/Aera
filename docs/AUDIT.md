@@ -117,6 +117,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 - 2026-12-31 pass 37: vendor's bill number on itemized bills (closes the pass 36 gap).
 
+- 2026-12-31 pass 38: vendor's bill number on the printed bill and in Search.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -127,7 +129,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Vendor's bill number on the printed bill and in Search.
+- Attachments, entry tags and checks against the ledger.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

@@ -206,6 +206,8 @@ def printed_document(document, payments_total, credits_total, business, contact)
     note(f"{word} {number}, dated {document['posted_on']}"
          + (f", due {details['due_date']}" if details.get("due_date") else "")
          + (f", terms {details['terms']}" if details.get("terms") else ""))
+    if document["kind"] == "AP" and details.get("vendor_ref"):
+        note(f"Vendor's bill number: {details['vendor_ref']}")
     total = Decimal(document["total"])
     if details.get("lines"):
         for line in details["lines"]:
