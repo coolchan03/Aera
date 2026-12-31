@@ -402,7 +402,7 @@ def _required(data):
 class PeriodLockSheet(Sheet):
     group, title = "period_lock", "Close and lock a period"
     hint = ("Enter the last day of the period. The preview lists what to look at first. Locking stops new "
-            "entries and edits dated on or before that day, and reopening is not offered.")
+            "entries and edits dated on or before that day. Only an administrator can reopen it, and must say why.")
     tables = (("lock", "Lock", ("Lock through (YYYY-MM-DD)",)),)
     result_headers = ("Check", "Figure")
 
@@ -460,7 +460,7 @@ class PeriodLockSheet(Sheet):
     def lock(self, data):
         """Lock the books through the entered date. Returns the date."""
         from aera import security
-        security.permit(self.workspace.path, "accounts")  # managers and administrators close the books
+        who = security.permit(self.workspace.path, "accounts")  # managers and administrators close the books
         through = self.through(data)
         if through >= date.today():
             raise ValueError("Lock a period that has already ended.")
@@ -468,7 +468,7 @@ class PeriodLockSheet(Sheet):
         snapshot = store.read()
         if snapshot.closed_through and through <= snapshot.closed_through:
             raise ValueError(f"Already locked through {snapshot.closed_through.isoformat()}.")
-        store.close_period(through, actor="Aera user", expected_generation=snapshot.generation)
+        store.close_period(through, actor=who or "Aera user", expected_generation=snapshot.generation)
         return through
 
 

@@ -1006,3 +1006,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 44: refund account fix; cancel a sales receipt; 1.0.0-pre52.
 - Pass 45: Audit Trail report; 1.0.0-pre53.
 - Pass 46: consistent amount entry; 1.0.0-pre54.
+- Pass 47: lock actor and outdated messages; 1.0.0-pre55.

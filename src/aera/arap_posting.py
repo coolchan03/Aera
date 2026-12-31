@@ -565,10 +565,9 @@ def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, a
         from aera import inventory_posting
         if inventory_posting.linked_lines(doc):
             raise ArapPostingError(
-                f"{doc_id} includes inventory items and this credit note is refused: Aera has no stock-return "
-                "flow yet, so stock, cost of goods sold and the ledger cannot be kept in step automatically. "
-                "Use Return items for goods a customer sends back; otherwise reverse with a manual journal "
-                "entry and adjust stock separately. Nothing was posted.")
+                f"{doc_id} includes inventory items and this credit note is refused, because it would leave stock "
+                "and cost of goods sold unchanged. Use Return items for goods sent back; otherwise reverse with a "
+                "manual journal entry and adjust stock separately. Nothing was posted.")
 
     def make(accounts, company):
         receivable = doc["kind"] == "AR"
