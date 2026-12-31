@@ -3,18 +3,18 @@
   "result": "passed",
   "exit_code": 0,
   "timed_out": false,
-  "duration_seconds": 2339.82,
-  "recorded_at_utc": "2026-12-31T21:36:33.001532+00:00",
+  "duration_seconds": 2445.39,
+  "recorded_at_utc": "2026-12-31T22:38:14.230441+00:00",
   "runner": {
     "os": "Windows",
     "arch": "X64",
-    "name": "GitHub Actions 1000007780",
+    "name": "GitHub Actions 1000007790",
     "image": "win25-vs2026"
   },
   "github": {
-    "run_id": "53037075536",
+    "run_id": "53044639845",
     "run_attempt": "1",
-    "head_sha": "b968e7e6bc37820cff764177d3fb110cfdf988d5",
+    "head_sha": "3920ae9cf1d34d595d86779a31d48f944d5c063b",
     "ref": "claude/inspiring-knuth-gom0cn"
   },
   "command": [
@@ -37,7 +37,7 @@
     "errors": 0,
     "subtests_passed": 867,
     "subtests_failed": 0,
-    "summary": "2488 passed, 4 skipped, 867 subtests passed in 2335.12s (0:38:55)"
+    "summary": "2488 passed, 4 skipped, 867 subtests passed in 2441.06s (0:40:41)"
   },
   "log_file": "build\\native-gate-logs\\pytest.log",
   "log_tail": [
@@ -75,6 +75,6 @@
     "........................................................................ [ 95%]",
     "........................................................................ [ 98%]",
     "...............................................                          [100%]",
-    "2488 passed, 4 skipped, 867 subtests passed in 2335.12s (0:38:55)"
+    "2488 passed, 4 skipped, 867 subtests passed in 2441.06s (0:40:41)"
   ]
 }
