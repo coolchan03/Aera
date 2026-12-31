@@ -2904,6 +2904,18 @@ def bank_reconcile(workspace, statement_date, beginning, ending, *, confirmed, a
                                         beginning=beginning, ending=ending, actor=actor, confirmed=confirmed)
 
 
+def bank_undo_reconciliation(workspace, *, actor):
+    from aera import bank_review
+    _permit(workspace, "reconcile")
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was changed.")
+    if not workspace.demo and workspace.service is None:
+        raise bank_review.BankReviewError("Undo needs the GnuCash engine, which is not configured "
+                                          "(AERA_GNUCASH_PYTHON). Nothing was changed.")
+    return bank_review.undo_reconciliation(CompanyStore(workspace.path),
+                                           None if workspace.demo else workspace.service, actor=actor)
+
+
 def budget_variance_payload(workspace, name, version=None):
     budget, rows = budget_variance(workspace, name, version)
     return {"name": budget.name, "version": budget.version, "rows": rows}

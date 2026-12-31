@@ -98,6 +98,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-31 pass 31: loan payment void and re-entry checked against the ledger (correct, now tested); HTML report
   exports styled. Gap: a saved bank reconciliation cannot be undone (needs an engine operation to clear flags).
 
+- 2026-12-31 pass 32: "Undo reconciliation" (newest one for the bank account), desktop and web. The GnuCash
+  worker path is tested only on Windows in the release run. The gap noted in pass 31 is closed.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -108,7 +111,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Undo the last bank reconciliation; budgets and forecasts against the ledger; multi-user sign-in permissions.
+- Budgets and forecasts against the ledger; multi-user sign-in permissions.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

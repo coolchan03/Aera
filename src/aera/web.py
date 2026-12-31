@@ -570,7 +570,7 @@ async function show(panel){
     '<div class="panel"><h2>Import bank statement (Excel, CSV, OFX, QFX, QIF or PDF)</h2><div class="row"><div><label>Bank or card account</label><select id="bk-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>File</label><input id="bk-file" type="file"></div></div><p><button class="primary" onclick="importBank()">Import</button></p><p class="note">For Excel and CSV you choose the header row and columns and see a preview before anything is saved.</p><p id="bk-imsg" class="error"></p></div>'+
     '<div class="panel"><h2>Reconcile</h2>'+
     '<div class="row"><div><label>Statement date</label><input id="bk-date" type="date"></div><div><label>Beginning balance</label><input id="bk-begin" inputmode="decimal"></div><div><label>Ending balance</label><input id="bk-end" inputmode="decimal"></div></div>'+
-    '<p><button onclick="bankPreview()">Preview reconciliation</button> <button onclick="voidCheck()">Void a check</button></p><div id="bk-preview" class="data"></div><p><button class="primary" onclick="bankConfirm()">Confirm reconciliation</button></p><p id="bk-msg" class="error"></p></div>';
+    '<p><button onclick="bankPreview()">Preview reconciliation</button> <button onclick="voidCheck()">Void a check</button></p><div id="bk-preview" class="data"></div><p><button class="primary" onclick="bankConfirm()">Confirm reconciliation</button> <button onclick="bankUndo()">Undo last reconciliation</button></p><p id="bk-msg" class="error"></p></div>';
    state.bankToken=null;
    if(open.length)bankEditPick();
    bankSimpleFinStatus();
@@ -808,6 +808,10 @@ async function matchLine(id){
   const got=await ask('Match to an entry','No new entry is made.',[{name:'entry',label:'Entry already in the books',options:found.map(x=>[x.command_id,x.posted_on+' '+x.description])}],'Match');if(!got)return;
   await api('POST','/api/banking/match',{path:state.path,provider_id:id,command_id:got.entry});show('banking');
  }catch(e){$('bk-lmsg').textContent=e.message;}
+}
+async function bankUndo(){
+ if(!await ask('Undo the last reconciliation?','Its transactions wait for a statement again. You can reconcile the statement afterwards.',[],'Undo reconciliation'))return;
+ try{const d=await api('POST','/api/banking/reconcile-undo',{path:state.path});await show('banking');toast('Reconciliation of '+d.statement_date+' undone.');}catch(e){$('bk-msg').textContent=e.message;}
 }
 async function bankPreview(){
  try{
@@ -2080,6 +2084,11 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                                         gross=body.get("gross", ""), clearing_account=body.get("clearing", ""),
                                         fee_account=body.get("fee", ""), actor=session["username"])
             return _json(self, 200, {"ok": True})
+        if route == "/api/banking/reconcile-undo":
+            self._require(session, "reconcile")
+            self._write_guard(ws)
+            day = services.bank_undo_reconciliation(ws, actor=session["username"])
+            return _json(self, 200, {"statement_date": day})
         if route == "/api/banking/unmatch":
             self._require(session, "records")
             from aera import bank_review

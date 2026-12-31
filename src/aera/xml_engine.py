@@ -574,6 +574,19 @@ class XmlEngine:
         book.book.removeChild(node)
         return self._done(book, transaction_id=transaction_id)
 
+    def unreconcile(self, payload, metadata, *, account_id, split_ids):
+        book, _view, _details = self._open(payload, metadata)
+        ids = set(split_ids)
+        wanted = {_text(s, "split:id"): s for t in book.transactions() for s in book.splits(t)
+                  if _text(s, "split:account") == account_id and _text(s, "split:id") in ids}
+        _require(ids and set(wanted) == ids, "A split to unreconcile does not belong to this account.")
+        for split in wanted.values():
+            book.put(split, "split:reconciled-state", "n", _SPLIT_ORDER)
+            holder = _kid(split, "split:reconcile-date")
+            if holder is not None:
+                split.removeChild(holder)
+        return self._done(book, account_id=account_id)
+
     def reconcile(self, payload, metadata, *, account_id, split_ids, statement_date, beginning, ending):
         book, _view, _details = self._open(payload, metadata)
         ids = list(split_ids)
