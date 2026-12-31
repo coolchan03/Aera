@@ -1860,6 +1860,36 @@ def restore_backup_to(folder, destination):
 
 # --- taxes (estimate only; aera.tax_estimate over the draft table in aera.tax_rules) ---
 
+PERIODS = (("this_month", "This month"), ("last_month", "Last month"), ("this_quarter", "This quarter"),
+           ("last_quarter", "Last quarter"), ("this_year_to_date", "This year to date"),
+           ("this_year", "This year"), ("last_year", "Last year"))
+
+
+def period_range(key, today=None, fiscal_start_month=1):
+    """(start, end) ISO dates for a named report period. Quarters and years follow the company's fiscal year."""
+    from datetime import timedelta
+    today = today or date.today()
+
+    def month(index):  # first day of the month counted as year * 12 + month - 1
+        return date(index // 12, index % 12 + 1, 1)
+    now = today.year * 12 + today.month - 1
+    in_year = (today.month - fiscal_start_month) % 12
+    year, quarter = now - in_year, now - in_year % 3
+    spans = {"this_month": (now, 1), "last_month": (now - 1, 1), "this_quarter": (quarter, 3),
+             "last_quarter": (quarter - 3, 3), "this_year_to_date": (year, 12), "this_year": (year, 12),
+             "last_year": (year - 12, 12)}
+    if key not in spans:
+        raise ValueError("Choose a period from the list.")
+    first, length = spans[key]
+    last = today if key == "this_year_to_date" else month(first + length) - timedelta(days=1)
+    return month(first).isoformat(), last.isoformat()
+
+
+def company_period_range(workspace, key):
+    fiscal = CompanyStore(workspace.path).read().metadata.get("fiscal_year_start_month", 1) if workspace else 1
+    return period_range(key, fiscal_start_month=fiscal)
+
+
 def default_tax_year(today=None):
     """This year, kept within the years there are tax tables for."""
     return min(max((today or date.today()).year, 2026), 2027)

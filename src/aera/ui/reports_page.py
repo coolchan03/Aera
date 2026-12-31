@@ -30,6 +30,14 @@ class ReportsPage(QWidget):
             self.kind.addItem(label, key)
         self.start = self._date(QDate(today.year(), 1, 1))
         self.end = self._date(today)
+        self.period = QComboBox()
+        self.period.addItem("Custom", "")
+        for key, label in services.PERIODS:
+            self.period.addItem(label, key)
+        self.period.setAccessibleName("Report dates")
+        self.period.currentIndexChanged.connect(lambda _index: self.choose_period())
+        for edit in (self.start, self.end):
+            edit.dateChanged.connect(lambda _date: self._dates_typed())
         self.columns = QComboBox()
         for key, label in COLUMN_CHOICES:
             self.columns.addItem(label, key)
@@ -41,7 +49,7 @@ class ReportsPage(QWidget):
         self.kind.currentIndexChanged.connect(lambda _index: self._sync_controls())
 
         controls = QHBoxLayout()
-        for label, widget in (("Report", self.kind), ("From", self.start), ("To", self.end),
+        for label, widget in (("Report", self.kind), ("Dates", self.period), ("From", self.start), ("To", self.end),
                               ("Columns", self.columns), ("Account", self.account)):
             caption = QLabel(label)
             caption.setBuddy(widget)
@@ -202,6 +210,22 @@ class ReportsPage(QWidget):
         self.formulas = list(template.formulas)
         self.template_name.setText(template.name)
         self.run()
+
+    def choose_period(self):
+        key = self.period.currentData()
+        if not key:
+            return
+        dates = services.company_period_range(self.window.workspace, key)
+        for edit, value in zip((self.start, self.end), dates):
+            edit.blockSignals(True)
+            edit.setDate(QDate.fromString(value, "yyyy-MM-dd"))
+            edit.blockSignals(False)
+        self.run()
+
+    def _dates_typed(self):
+        self.period.blockSignals(True)
+        self.period.setCurrentIndex(0)
+        self.period.blockSignals(False)
 
     def save_package(self, path, prepared_by, note):
         """One HTML or PDF file: cover, P&L, balance sheet, trial balance and the note."""
