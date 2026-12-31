@@ -115,11 +115,18 @@ class ReconciliationHistory:
         adjusted = None if adjusted_beginning is None else _dec(adjusted_beginning, "adjusted_beginning")
         start = None if beginning is None else _dec(beginning, "beginning")
         stamp = None if reconciled_at is None else _utc_moment(reconciled_at, "reconciled_at")
-        rec = ReconciliationRecord(len(self._records) + 1, account_id, statement_date,
+        rec = ReconciliationRecord(max((r.sequence for r in self._records), default=0) + 1, account_id, statement_date,
                                    ending, diff, tuple(cleared_ids), adjusted, tuple(dict(c) for c in changes),
                                    stamp, start)
         self._records.append(rec)
         return rec
+
+    def without_latest(self, account_id):
+        """A copy with the newest record of one account removed."""
+        latest = self.latest(account_id)
+        history = type(self)()
+        history._records = [r for r in self._records if r is not latest]
+        return history
 
     def records(self, account_id):
         return tuple(r for r in self._records if r.account_id == account_id)

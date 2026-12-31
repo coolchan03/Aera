@@ -772,7 +772,10 @@ def _write_native_reconciliation(store, service, book, cleared, statement_date, 
     if split_ids:
         command_id = str(uuid5(NAMESPACE_URL, "aera-native-recn:" + snapshot.metadata["company_id"] + ":"
                                + book.bank_account_id + ":" + statement_date + ":" + str(end) + ":" + str(native_begin)
-                               + ":" + ",".join(sorted(split_ids))))
+                               + ":" + ",".join(sorted(split_ids))
+                               # A statement redone after an undo is a new request, not a retry of the old one.
+                               + (f":again{_undone(store, book.bank_account_id)}"
+                                  if _undone(store, book.bank_account_id) else "")))
         try:
             receipt = service.reconcile_splits(store.path, command_id=command_id, account_id=book.bank_account_id,
                                                split_ids=split_ids, statement_date=statement_date,
@@ -787,6 +790,50 @@ def _write_native_reconciliation(store, service, book, cleared, statement_date, 
                                             changes=_record_changes(preview),
                                             reconciled_at=_utc_now(), beginning=begin)))
     return snapshot, receipt, tuple(changed)
+
+
+def _undone(store, account_id):
+    return sum(1 for row in load_state(store).get("reconciliation_undone") or [] if row["account_id"] == account_id)
+
+
+def undo_reconciliation(store, service, *, actor):
+    """Undo the newest reconciliation of the feed's bank account: its cleared entries lose the reconcile mark
+    and its lines wait for a statement again. Pass service=None where no ledger marks were written (the demo
+    company). Returns the statement date undone."""
+    security.permit(store.path, "reconcile")
+    book = _book(store)
+    history = load_state(store).get("reconciliation") or ReconciliationHistory()
+    latest = history.latest(book.bank_account_id) if book.bank_account_id else None
+    if latest is None:
+        raise BankReviewError("There is no reconciliation to undo. Nothing was changed.")
+    if service is not None:
+        entries = {p["command_id"]: p for p in read_postings(store)}
+        snapshot, native = service.inspect(store.path)
+        transactions = {t["id"]: t for t in native.details["transactions"]}
+        split_ids = []
+        for line in book.lines:
+            if line.provider_id not in latest.cleared_ids:
+                continue
+            entry = entries.get(line.command_id) or {}
+            for split in transactions.get(entry.get("native_transaction_id"), {}).get("splits", []):
+                if (split["account_id"] == book.bank_account_id and split["reconcile"] == "y"
+                        and split["reconciled_at"].startswith(latest.statement_date)):
+                    split_ids.append(split["id"])
+        if split_ids:
+            command_id = str(uuid5(NAMESPACE_URL, f"aera-undo-recn:{snapshot.metadata['company_id']}:"
+                                   f"{book.bank_account_id}:{latest.sequence}:{_undone(store, book.bank_account_id)}"))
+            try:
+                service.unreconcile_splits(store.path, command_id=command_id, account_id=book.bank_account_id,
+                                           split_ids=split_ids, expected_generation=snapshot.generation,
+                                           actor=actor, approved=True)
+            except (ValueError, PermissionError) as error:
+                raise BankReviewError(f"Undo refused: {error}. Nothing was changed.") from None
+    row = {"account_id": book.bank_account_id, "statement_date": latest.statement_date,
+           "ending": str(latest.ending_balance), "actor": actor, "undone_at": _utc_now()}
+    update_group(store, "reconciliation_undone", list, lambda rows: (list(rows) + [row], None))
+    update_group(store, "reconciliation", ReconciliationHistory,
+                 lambda h: (h.without_latest(book.bank_account_id), None))
+    return latest.statement_date
 
 
 def reconcile_account(store, statement_date, beginning, ending, *, audit_entries=None, confirmed=None):

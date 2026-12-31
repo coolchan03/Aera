@@ -992,3 +992,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 29: report export layout; positive pay formula guard; 1.0.0-pre38.
 - Pass 30: payroll liability payments and pay run reversal; 1.0.0-pre39.
 - Pass 31: loan payment void and re-entry verified; HTML export styling; 1.0.0-pre40.
+- Pass 32: undo the latest bank reconciliation; 1.0.0-pre41.

@@ -659,7 +659,8 @@ class BankingPage(QWidget):
                                ("Categorise...", self._on_categorise),
                                ("Match to entry...", self._on_match), ("Unmatch", self._on_unmatch), ("Post line", self._on_post),
                                ("Deposit net of fee...", self._on_net_of_fee),
-                               ("Reconcile...", self._on_reconcile), ("Loan payment...", self._on_loan_payment),
+                               ("Reconcile...", self._on_reconcile), ("Undo reconciliation...", self._on_undo_reconcile),
+                               ("Loan payment...", self._on_loan_payment),
                                ("Statement page...", self._on_statement_page), ("Imports...", self._on_imports),
                                ("Void a check...", self._on_void_check)):
             button = QPushButton(label)
@@ -1345,6 +1346,21 @@ class BankingPage(QWidget):
             self.do_reconcile(statement_date, begin, ending, confirmed=preview)
         except BankReviewError as error:
             self._show(str(error))
+
+    def _on_undo_reconcile(self):
+        if not self.confirm_undo():
+            return
+        try:
+            day = services.bank_undo_reconciliation(self.workspace, actor=ACTOR)
+        except (BankReviewError, PermissionError) as error:
+            self._show(str(error))
+            return
+        self.refresh()
+        self._show(f"Reconciliation of {day} undone. Its transactions wait for a statement again.")
+
+    def confirm_undo(self):
+        return QMessageBox.question(self, "Undo reconciliation", "Undo the most recent reconciliation of this "
+                                    "account? You can reconcile the statement again afterwards.") == QMessageBox.Yes
 
     def confirm_reconciliation(self, preview):
         """Show the changes, the adjusted beginning balance and the tie-out. True only on explicit confirmation."""

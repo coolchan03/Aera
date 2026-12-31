@@ -192,6 +192,18 @@ class GnuCashEngine:
             raise NativeEngineError("Native read-back does not show the requested reconciliation.")
         return result
 
+    def unreconcile(self, payload, metadata, *, account_id, split_ids):
+        """Clear the native reconcile flag on the named splits of one account. Read-back must show it."""
+        candidate = self._run("unreconcile", metadata, payload, account_id=account_id,
+                              reconcile={"split_ids": list(split_ids)})
+        result = self._verify_saved(candidate, metadata)
+        wanted = set(split_ids)
+        found = {split["id"]: split for transaction in result.details.get("transactions", ())
+                 for split in transaction["splits"] if split["id"] in wanted}
+        if set(found) != wanted or any(s["reconcile"] != "n" for s in found.values()):
+            raise NativeEngineError("Native read-back does not show the reconciliation undone.")
+        return result
+
     def post(self, payload, metadata, posting):
         if not isinstance(posting, ValidatedPosting):
             raise TypeError("Native posting requires a validated command.")

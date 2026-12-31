@@ -487,7 +487,7 @@ class CompanyStore:
             return result
 
     def publish_reconciliation(self, *, expected_generation, command_id, request_hash, native_payload,
-                               account_id, actor, split_count):
+                               account_id, actor, split_count, action="reconciliation.native_written"):
         """Publish one native reconciliation write. Same idempotency and generation rules as publish().
         The receipt keeps the reconciled account identity in its native_transaction_id field."""
         _revision(expected_generation)
@@ -513,7 +513,7 @@ class CompanyStore:
                                "WHERE singleton=1", (generation, self._stored_payload(before.metadata, native_payload), digest))
             connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
                                "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
-                               ("reconciliation.native_written", actor, _now(), generation, before.payload_hash,
+                               (action, actor, _now(), generation, before.payload_hash,
                                 digest, _json({"command_id": command_id, "account_id": account_id,
                                                "split_count": split_count, "request_hash": request_hash})))
             connection.execute("INSERT INTO receipts VALUES(?,?,?)",

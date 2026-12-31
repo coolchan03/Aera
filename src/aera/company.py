@@ -428,6 +428,35 @@ class CompanyService:
             native_payload=result.native_payload, account_id=account_id, actor=actor.strip(),
             split_count=len(split_ids))
 
+    def unreconcile_splits(self, path, *, command_id, account_id, split_ids, expected_generation, actor,
+                           approved=False, role=None):
+        """Clear the reconcile flag on splits of one native account, undoing a reconciliation. Idempotent by
+        command ID."""
+        actor = security.resolve_actor(path, "reconcile", actor, role=role)
+        _post_authority(approved, actor, expected_generation)
+        account_id = account_identity(account_id)
+        split_ids = sorted(account_identity(item) for item in split_ids)
+        if not split_ids or len(set(split_ids)) != len(split_ids):
+            raise ValueError("Undo needs at least one split, each named once.")
+        store = CompanyStore(company_path(path))
+        snapshot = store.read()
+        request = {"action": "unreconcile", "account_id": account_id, "split_ids": split_ids}
+        request_hash = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"),
+                                                 allow_nan=False).encode("utf-8")).hexdigest()
+        existing = store.get_receipt(command_id, request_hash)
+        if existing is not None:
+            return existing
+        if snapshot.generation != expected_generation:
+            raise RevisionConflict("Company changed; reload and validate again.")
+        result = self.engine.unreconcile(snapshot.native_payload, snapshot.metadata, account_id=account_id,
+                                         split_ids=split_ids)
+        if result.book.company_id != snapshot.metadata["company_id"]:
+            raise ValueError("Native worker returned a different company.")
+        return store.publish_reconciliation(
+            expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
+            native_payload=result.native_payload, account_id=account_id, actor=actor.strip(),
+            split_count=len(split_ids), action="reconciliation.undone")
+
     def edit_transaction(self, path, *, command_id, transaction_id, description, posted_on, splits, reason,
                          expected_generation, actor, approved=False, override_reconciled=False,
                          override_linked_documents=False, role=None):

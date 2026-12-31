@@ -66,6 +66,14 @@ class NativeBankReconcileTests(unittest.TestCase):
                                             beginning=beginning, ending=ending, actor=actor,
                                             audit_entries=[], confirmed=preview)
 
+    def test_undo_clears_the_native_marks_and_the_statement_can_be_redone(self):
+        self._post_line("nb-1", self.income.account_id)
+        self._native(statement_date="2026-03-31", beginning="0.00", ending="-10.00", actor="synthetic-test")
+        bank_review.undo_reconciliation(self.store, self.service, actor="synthetic-test")
+        self.assertEqual(self._bank_split_flag("nb-1"), "n")
+        self._native(statement_date="2026-03-31", beginning="0.00", ending="-10.00", actor="synthetic-test")
+        self.assertEqual(self._bank_split_flag("nb-1"), "y")
+
     def test_cleared_native_lines_are_marked_and_a_retry_adds_nothing(self):
         self._post_line("nb-1", self.income.account_id)
         result = self._native(statement_date="2026-03-31",
