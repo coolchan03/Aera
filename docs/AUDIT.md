@@ -77,6 +77,10 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-31 pass 24: voiding or deleting an entry releases its bank line (unless reconciled). There is still no
   Unmatch button for a wrong match whose entry is correct.
 
+- 2026-12-31 pass 25: year rollover. Web report dates and tax year defaults follow the date; the 2027 employer
+  tax estimate no longer crashes. Open: Delaware's 2027 state holidays are not in the deposit calendar, and the
+  official payroll forms are the 2026 ones.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.

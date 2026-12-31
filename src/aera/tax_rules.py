@@ -449,7 +449,12 @@ _TABLE = {
 _TABLE[2027] = replace(
     _TABLE[2026], year=2027, ss_wage_base=Decimal("192300"), income_tax_percentage_method=PERCENTAGE_ANNUAL_2027,
     futa_credit_reduction_states=(), futa_credit_reduction_rates={},
-    sources={"ss_wage_base": ("irs_pub15_2027",), "income_tax_percentage_method": ("irs_p15t_2027",)})
+    # The rates carried over are set by statute; every value the estimate shows keeps a citation.
+    sources={**{key: ("irs_pub15_2027",) for key in ("ss_rate_employee", "ss_rate_employer", "ss_wage_base",
+                "medicare_rate", "additional_medicare_rate", "additional_medicare_threshold", "futa_gross_rate",
+                "futa_wage_base", "futa_net_rate")},
+             "income_tax_percentage_method": ("irs_p15t_2027",),
+             "standard_withholding_and_w4_adjustments": ("irs_p15t_2027",)})
 SOURCES["irs_pub15_2027"] = {"url": "https://www.irs.gov/pub/irs-pdf/p15.pdf", "read_on": "2026-12-29",
                              "note": "Publication 15 (2027): social security wage base 192,300"}
 SOURCES["irs_p15t_2027"] = {"url": "https://www.irs.gov/pub/irs-pdf/p15t.pdf", "read_on": "2026-12-29",
