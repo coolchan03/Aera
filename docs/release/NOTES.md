@@ -1,4 +1,4 @@
-Aera 1.0.0-pre50 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre51 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,5 @@ Aera 1.0.0-pre50 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre49**
-- Fixed: after voiding the opening balances entry, they can now be entered again.
-- Fixed: a bank line can no longer be matched to a voided entry.
+**New since 1.0.0-pre50**
+- Reports: Account List (number, type and balance), Customer Contact List and Vendor Contact List.
