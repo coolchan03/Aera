@@ -101,6 +101,11 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2026-12-31 pass 32: "Undo reconciliation" (newest one for the bank account), desktop and web. The GnuCash
   worker path is tested only on Windows in the release run. The gap noted in pass 31 is closed.
 
+- 2026-12-31 pass 33: ran the Windows native engine suite (`windows-native-gate`), which the release workflow does
+  not run. Undo reconciliation passed on real GnuCash; one stale report test updated for the Debit/Credit and
+  "Other account" columns. Web screen actions checked for role permissions. Dispatch that workflow on the working
+  branch after any change to the engines or reports.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
