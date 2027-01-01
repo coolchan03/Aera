@@ -243,6 +243,80 @@ def bank_line_warning(lines):
             "beginning balance.")
 
 
+class TagKindsDialog(QDialog):
+    """The kinds of tag a company added to job, project, class, department, location and fund."""
+
+    def __init__(self, workspace, parent=None):
+        super().__init__(parent)
+        self.workspace = workspace
+        self.setWindowTitle("Kinds of tag")
+        self.name = QLineEdit()
+        self.name.setAccessibleName("Name of the kind of tag")
+        self.name.setPlaceholderText("For example Truck")
+        self.list = QListWidget()
+        self.list.setAccessibleName("Kinds of tag you added")
+        self.message = QLabel()
+        self.message.setWordWrap(True)
+        actions = QHBoxLayout()
+        for text, action in (("Add", self.add), ("Rename selected", self.rename),
+                             ("Stop using or use again", self.toggle)):
+            button = QPushButton(text)
+            button.setAutoDefault(False)
+            button.clicked.connect(lambda _checked=False, a=action: self._try(a))
+            actions.addWidget(button)
+        close = QDialogButtonBox(QDialogButtonBox.Close)
+        close.rejected.connect(self.reject)
+        intro = QLabel("Job, project, class, department, location and fund are always there. Kinds you add here get "
+                       "their own profit and loss report. Entries keep their tags when you rename a kind or stop using it.")
+        intro.setWordWrap(True)
+        layout = QVBoxLayout(self)
+        for widget in (intro, QLabel("Name"), self.name):
+            layout.addWidget(widget)
+        layout.addLayout(actions)
+        for widget in (self.list, self.message, close):
+            layout.addWidget(widget)
+        self.resize(480, 380)
+        self._fill()
+
+    def _fill(self):
+        row = self.list.currentRow()
+        self.list.clear()
+        for identity, name, active in services.own_tag_kinds(self.workspace):
+            item = QListWidgetItem(name if active else f"{name} (not in use)")
+            item.setData(Qt.UserRole, (identity, active))
+            self.list.addItem(item)
+        self.list.setCurrentRow(min(max(row, 0), self.list.count() - 1))
+
+    def _try(self, action):
+        try:
+            self.message.setText(action())
+        except (ValueError, PermissionError) as error:
+            self.message.setText(str(error))
+            return
+        self._fill()
+
+    def _selected(self):
+        item = self.list.currentItem()
+        if item is None:
+            raise ValueError("Select a kind of tag first.")
+        return item.data(Qt.UserRole)
+
+    def add(self):
+        services.add_tag_kind(self.workspace, self.name.text())
+        self.name.clear()
+        return "Added."
+
+    def rename(self):
+        services.change_tag_kind(self.workspace, self._selected()[0], name=self.name.text())
+        self.name.clear()
+        return "Renamed."
+
+    def toggle(self):
+        identity, active = self._selected()
+        services.change_tag_kind(self.workspace, identity, active=not active)
+        return "No longer in use." if active else "In use again."
+
+
 class RegisterPage(QWidget):
     def __init__(self, window, account_id=None):
         super().__init__()
@@ -295,6 +369,9 @@ class RegisterPage(QWidget):
         self.tags_button = QPushButton("Job and fund...")
         self.tags_button.setToolTip("Set the job, class, department, location or fund of the selected entry, or of its single lines")
         self.tags_button.clicked.connect(lambda _checked=False: self._on_tags())
+        self.tag_kinds_button = QPushButton("Kinds of tag...")
+        self.tag_kinds_button.setToolTip("Add your own kind of tag, such as Truck, or rename or stop using one you added")
+        self.tag_kinds_button.clicked.connect(lambda _checked=False: self._on_tag_kinds())
         self._rows = ()
 
         self.table = QTableWidget(0, len(COLUMNS))
@@ -363,6 +440,7 @@ class RegisterPage(QWidget):
         row_actions.addWidget(self.delete_button)
         row_actions.addWidget(self.void_button)
         row_actions.addWidget(self.tags_button)
+        row_actions.addWidget(self.tag_kinds_button)
         row_actions.addStretch(1)
         layout.addLayout(row_actions)
         layout.addWidget(self.table, 1)
@@ -551,9 +629,10 @@ class RegisterPage(QWidget):
 
     def _on_tags(self, values=None):
         """Set the job, project, class and fund of the selected entry and of its lines; values skips the form (tests)."""
-        from aera.ui.report_view import TAG_WORDS, posting_tags
+        from aera.ui.report_view import posting_tags
         self.row_error.setText("")
         ws = self.window.workspace
+        kinds = services.tag_kinds(ws)
         item = self._selected_entry()
         if item is None:
             self.row_error.setText("Select a posted entry first. Nothing was changed.")
@@ -566,22 +645,22 @@ class RegisterPage(QWidget):
             dialog.setWindowTitle("Job, department and fund")
             form = QFormLayout(dialog)
             edits = {}
-            for word in TAG_WORDS:
+            for word, name in kinds:
                 edits[word] = QLineEdit(current.get(word, ""))
-                edits[word].setAccessibleName(word.capitalize())
-                form.addRow(word.capitalize(), edits[word])
+                edits[word].setAccessibleName(name)
+                form.addRow(name, edits[word])
             lines = services.taggable_lines(ws, item.command_id)
             table = None
             if len(lines) > 1:  # with one line, the entry's own tags say it all
                 note = QLabel("Fill in a line below only where it differs from the whole entry.")
                 note.setWordWrap(True)
                 form.addRow(note)
-                headers = ["Account", "Amount", *(word.capitalize() for word in TAG_WORDS)]
+                headers = ["Account", "Amount", *(name for _word, name in kinds)]
                 table = QTableWidget(len(lines), len(headers))
                 table.setAccessibleName("Single lines of this entry")
                 table.setHorizontalHeaderLabels(headers)
                 for row, (_line, account, amount, tags) in enumerate(lines):
-                    for column, text in enumerate([account, amount, *(tags.get(word, "") for word in TAG_WORDS)]):
+                    for column, text in enumerate([account, amount, *(tags.get(word, "") for word, _name in kinds)]):
                         cell = QTableWidgetItem(text)
                         if column < 2:
                             cell.setFlags(cell.flags() & ~Qt.ItemIsEditable)
@@ -601,8 +680,8 @@ class RegisterPage(QWidget):
                 return
             values = {word: edit.text().strip() for word, edit in edits.items()}
             for row, (line, _account, _amount, tags) in enumerate(lines if table is not None else []):
-                typed = {word: table.item(row, 2 + n).text().strip() for n, word in enumerate(TAG_WORDS)}
-                if typed != {word: tags.get(word, "") for word in TAG_WORDS}:
+                typed = {word: table.item(row, 2 + n).text().strip() for n, (word, _name) in enumerate(kinds)}
+                if typed != {word: tags.get(word, "") for word, _name in kinds}:
                     by_line.append((line, typed))
         try:
             services.set_entry_tags(ws, item.command_id, **values)
@@ -612,6 +691,14 @@ class RegisterPage(QWidget):
             self.row_error.setText(str(error))
             return
         self.notice.setText("Saved. Job costs, funds and the reports by job, project, class, department, location and fund use it.")
+
+    def _on_tag_kinds(self):
+        """Add, rename or stop using the kinds of tag the company added."""
+        self.row_error.setText("")
+        if self.window.workspace is None:
+            self.row_error.setText("No company is open.")
+            return
+        TagKindsDialog(self.window.workspace, self).exec()
 
     def _on_delete(self):
         self.row_error.setText("")

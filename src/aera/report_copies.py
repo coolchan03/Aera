@@ -32,7 +32,7 @@ def saved(store):
 
 def keep(store, result, *, start, end, account, columns, note, actor, when):
     security.permit(store.path, "records")
-    if result.kind not in KINDS:
+    if result.kind not in KINDS and not result.kind.startswith("by_tag"):  # by_tag1: a kind of tag of the company's own
         raise CopyError("A copy of this report cannot be kept: payroll reports and printed documents are left out.")
     if not result.exportable:
         raise CopyError(result.reason or "The report has no rows to keep.")

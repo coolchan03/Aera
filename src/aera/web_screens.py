@@ -1647,9 +1647,9 @@ class ReportCopies(Screen):
 
     def fields(self, ws):
         from aera.report_copies import KINDS
-        from aera.ui.report_view import REPORTS
         year = _today()[:4]
-        return [_field("kind", "Report", "Profit and Loss", [label for key, label in REPORTS if key in KINDS]),
+        return [_field("kind", "Report", "Profit and Loss", [label for key, label in services.report_choices(ws)
+                                                             if key in KINDS or key.startswith("by_tag")]),
                 _field("start", "From (YYYY-MM-DD)", f"{year}-01-01"), _field("end", "To (YYYY-MM-DD)", _today()),
                 _field("account", "Account (general ledger and reconciliation only)", "",
                        ["", *sorted(name for _i, name in services.report_accounts(ws) if ": " not in name)]),
@@ -1667,8 +1667,7 @@ class ReportCopies(Screen):
 
     def run(self, ws, action, values, tables, user):
         if action == "keep":
-            from aera.ui.report_view import REPORTS
-            kind = next((key for key, label in REPORTS if label == values.get("kind")), "")
+            kind = next((key for key, label in services.report_choices(ws) if label == values.get("kind")), "")
             account = next((i for i, name in services.report_accounts(ws) if name == values.get("account")), None)
             made = services.keep_report(ws, kind, values.get("start", ""), values.get("end", ""), account=account,
                                         note=values.get("note", ""), actor=user or "web-user")
@@ -1688,14 +1687,16 @@ class EntryTags(Screen):
     key, title, view = "entrytags", "Job, department and fund on entries", "view"
     hint = ("Select an entry and give its job, project, class, department, location or fund. These win over [Job: name] "
             "style tags in the description. To split one entry between two jobs, select its single lines instead; a "
-            "line's own value wins over the entry's. Leave one empty to remove it.")
+            "line's own value wins over the entry's. Leave one empty to remove it. Add a kind of tag of your own, such "
+            "as Truck, with the last box.")
 
     def fields(self, ws):
-        from aera.ui.report_view import TAG_WORDS
-        return [_field(word, word.capitalize()) for word in TAG_WORDS]
+        return [*(_field(word, name) for word, name in services.tag_kinds(ws)), _field("kind", "Name for a kind of tag")]
 
     def tables(self, ws):
-        from aera.ui.report_view import TAG_WORDS, posting_tags
+        from aera.ui.report_view import posting_tags
+        kinds = services.tag_kinds(ws)
+        words, titles = [w for w, _n in kinds], [n for _w, n in kinds]
         types, names, _cash = services.company_types(ws)
         rows, lines = [], []
         for posting in reversed(services.tagged_postings(ws)[-200:]):
@@ -1705,28 +1706,43 @@ class EntryTags(Screen):
             if len(found) > 1:  # with one line, the entry's own tags say it all
                 lines += [(f"{posting['command_id']}:{line}", posting["posted_on"], posting.get("description", ""),
                            names.get(account) or account, value,
-                           *((posting.get("line_tags") or {}).get(line, {}).get(word, "") for word in TAG_WORDS))
+                           *((posting.get("line_tags") or {}).get(line, {}).get(word, "") for word in words))
                           for line, account, value in found]
             rows.append((posting["command_id"], posting["posted_on"], posting.get("description", ""),
-                         *(tags.get(word, "") for word in TAG_WORDS)))
+                         *(tags.get(word, "") for word in words)))
         return [_table("entries", "Latest 200 entries", ("Entry", "Date", "Description",
-                                                         *(word.capitalize() for word in TAG_WORDS)), rows),
+                                                         *titles), rows),
                 _table("lines", "Single lines of those entries", ("Line", "Date", "Description", "Account", "Amount",
-                                                                  *(word.capitalize() for word in TAG_WORDS)), lines)]
+                                                                  *titles), lines),
+                _table("kinds", "Kinds of tag you added", ("Id", "Name", "Status"),
+                       [(i, name, "In use" if active else "Not in use") for i, name, active in services.own_tag_kinds(ws)])]
 
     def actions(self, ws):
         return [_action("save", "Save for selected entry", "records", pick="entries"),
-                _action("saveline", "Save for selected line", "records", pick="lines")]
+                _action("saveline", "Save for selected line", "records", pick="lines"),
+                _action("addkind", "Add a kind of tag", "records"),
+                _action("renamekind", "Rename selected kind", "records", pick="kinds"),
+                _action("stopkind", "Stop using selected kind", "records", pick="kinds"),
+                _action("usekind", "Use selected kind again", "records", pick="kinds")]
 
     def run(self, ws, action, values, tables, user):
-        from aera.ui.report_view import TAG_WORDS
+        given = {word: values.get(word, "") for word, _name in services.tag_kinds(ws)}
         if action == "save":
-            services.set_entry_tags(ws, values.get("row", ""), **{w: values.get(w, "") for w in TAG_WORDS})
+            services.set_entry_tags(ws, values.get("row", ""), **given)
             return Result(message="Saved.")
         if action == "saveline":
             entry, _, line = str(values.get("row", "")).rpartition(":")
-            services.set_entry_tags(ws, entry, line=line, **{w: values.get(w, "") for w in TAG_WORDS})
+            services.set_entry_tags(ws, entry, line=line, **given)
             return Result(message="Saved for that line.")
+        if action == "addkind":
+            services.add_tag_kind(ws, values.get("kind", ""))
+            return Result(message="Added. It has its own profit and loss report.")
+        if action == "renamekind":
+            services.change_tag_kind(ws, values.get("row", ""), name=values.get("kind", ""))
+            return Result(message="Renamed.")
+        if action in ("stopkind", "usekind"):
+            services.change_tag_kind(ws, values.get("row", ""), active=action == "usekind")
+            return Result(message="Saved. Entries already tagged keep their tags.")
         return super().run(ws, action, values, tables, user)
 
 

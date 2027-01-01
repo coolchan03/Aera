@@ -161,6 +161,12 @@ class LoanAssetLeaseWebScreenTests(unittest.TestCase):
         names = [f["name"] for f in self.screen("group")[1]["fields"]]
         self.assertIn("company_password", names)
 
+    def test_a_kind_of_tag_of_its_own_is_offered_on_the_reports_page(self):
+        status, body = self.act("entrytags", "addkind", {"kind": "Truck"})
+        self.assertEqual(status, 200, body)
+        status, body = self.call("GET", f"/api/reports/tag-kinds?path={self.path}", token=self.admin)
+        self.assertEqual((status, body), (200, [{"kind": "by_tag1", "name": "Profit and Loss by Truck"}]))
+
     def test_property_purchase_tax_report_and_repair_check(self):
         values = {"land_id": "LAND", "building_id": "BLDG", "description": "Elm St", "acquisition_date": "2025-03-01",
                   "placed_in_service": "2025-03-01", "total_cost": "125000.00", "land_value": "25000",
