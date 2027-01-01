@@ -1017,3 +1017,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 56: "$" in saved lists; 1.0.0-pre63.
 - Pass 57: decimal commas refused everywhere typed or imported; 1.0.0-pre64.
 - Pass 58: refunded money no longer offered for deposit; 1.0.0-pre65.
+- Pass 59: search by amount; 1.0.0-pre66.
