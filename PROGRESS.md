@@ -1016,3 +1016,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 55: decimal commas in column-picking import; 1.0.0-pre62.
 - Pass 56: "$" in saved lists; 1.0.0-pre63.
 - Pass 57: decimal commas refused everywhere typed or imported; 1.0.0-pre64.
+- Pass 58: refunded money no longer offered for deposit; 1.0.0-pre65.

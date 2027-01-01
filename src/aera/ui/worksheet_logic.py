@@ -1055,6 +1055,7 @@ class DepositsSheet(Sheet):
         ids = {p["command_id"] for p in postings}
         reversal = lambda i: str(uuid5(UUID(i), "reversal"))
         made = load_state(CompanyStore(self.workspace.path)).get("made_deposits") or {}
+        given_back = self._refunded(account, postings, reversal)
         out = {}
         for posting in postings:
             key = posting["command_id"]
@@ -1062,8 +1063,27 @@ class DepositsSheet(Sheet):
             if reversal(key) in ids or (used and reversal(used) not in ids):
                 continue
             amount = sum((Decimal(v) for a, v in posting["splits"] if a == account), Decimal("0"))
+            amount -= given_back.get(key, Decimal("0"))
             if amount > 0 and not str(posting.get("description", "")).startswith("Reversal of "):
                 out[key] = (posting["posted_on"], posting.get("description", ""), amount)
+        return out
+
+    def _refunded(self, account, postings, reversal):
+        """{payment's entry id: what was refunded of it out of the holding account}."""
+        from aera import arap_posting
+        store = CompanyStore(self.workspace.path)
+        book = load_state(store).get("receivables")
+        links = arap_posting.read_links(store)
+        by_id = {p["command_id"]: p for p in postings}
+        out = {}
+        for doc in (book.to_dict()["documents"] if book else []):
+            for refund_id, payment_id, _amount in doc["refunds"]:
+                paid, back = links.get(f"{doc['id']}/{payment_id}"), links.get(f"{doc['id']}/{refund_id}")
+                if not paid or not back or back.command_id not in by_id or reversal(back.command_id) in by_id:
+                    continue
+                gone = -sum((Decimal(v) for a, v in by_id[back.command_id]["splits"] if a == account), Decimal("0"))
+                if gone > 0:
+                    out[paid.command_id] = out.get(paid.command_id, Decimal("0")) + gone
         return out
 
     def compute(self, data):
