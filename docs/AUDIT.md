@@ -182,6 +182,10 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 60: backup rotation now only counts and removes the same company's backups. Windows native
   suite passed on pre66.
 
+- 2027-01-01 pass 61: nothing to change. Random sales, bills, payments, credits, refunds, write-offs and
+  voids (100 runs): receivable and payable accounts matched aging, and cash and accrual profit agreed once
+  paid. Password change and backup restore read through.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
