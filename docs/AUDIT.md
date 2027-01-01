@@ -168,6 +168,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 55: column-picking import refused decimal commas. Left alone while PR #88 (another
   session) is open: credits, reconciliation, Taxora, state payroll.
 
+- 2027-01-01 pass 56: "$" amounts in the saved lists (credit limits, products, price levels).
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
