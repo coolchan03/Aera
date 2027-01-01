@@ -375,7 +375,7 @@ class ReportsPage(QWidget):
         the entries behind it."""
         from aera.ui.report_view import TAG_REPORTS
         if self.kind.currentData() in TAG_REPORTS and column is not None and column >= 2 \
-                and column < self.table.columnCount() - 1:
+                and column < self.table.columnCount() - 1 - len(self.column_formulas):
             header, account = self.table.horizontalHeaderItem(column), self.table.item(row, 1)
             if header and account:
                 start, end = (d.date().toString("yyyy-MM-dd") for d in (self.start, self.end))

@@ -3403,12 +3403,49 @@ def simplefin_revoke(workspace, *, credential_store=None):
     return (credential_store or simplefin_store.for_company(workspace.path)).revoke()
 
 
-def report_export(workspace, kind, start, end, account=None, fmt="csv", columns="total"):
+def calculation(text):
+    """(rows, columns) of calculated (label, formula) pairs from the web's JSON, within limits."""
+    import json
+    if not text:
+        return [], []
+    try:
+        data = json.loads(text)
+        parts = tuple([(str(label).strip(), str(expression).strip()) for label, expression in data.get(axis, [])]
+                      for axis in ("rows", "columns"))
+    except (AttributeError, TypeError, ValueError):
+        raise ValueError("The calculated rows and columns could not be read.") from None
+    pairs = parts[0] + parts[1]
+    if len(pairs) > 12 or any(not label or not expression or len(label) > 60 or len(expression) > 200
+                              for label, expression in pairs):
+        raise ValueError("At most 12 calculated rows and columns, each with a short label and formula.")
+    return parts
+
+
+def calculated(result, calc):
+    """result with the calculated rows, then the calculated columns, of calculation()."""
+    from aera.ui.report_view import apply_columns, apply_formulas
+    rows, columns = calc
+    return apply_columns(apply_formulas(result, rows), columns)
+
+
+def report_templates_list(workspace):
+    from aera.ui import report_templates
+    return [{"name": t.name, "kind": t.kind, "columns": t.columns, "calc": {"rows": [list(f) for f in t.formulas],
+             "columns": [list(f) for f in t.column_formulas]}} for t in report_templates.saved(CompanyStore(workspace.path))]
+
+
+def save_report_template(workspace, name, kind, columns, calc):
+    _permit(workspace, "records")
+    from aera.ui import report_templates
+    report_templates.save(CompanyStore(workspace.path), str(name), str(kind), str(columns), *calculation(calc))
+
+
+def report_export(workspace, kind, start, end, account=None, fmt="csv", columns="total", calc=""):
     """Export bytes for a report as (filename, base64 content)."""
     _permit(workspace, "export")
     import base64
     from aera.ui.report_view import export_report
-    result = run_report(workspace, kind, start, end, account=account, columns=columns)
+    result = calculated(run_report(workspace, kind, start, end, account=account, columns=columns), calculation(calc))
     payload = export_report(result, fmt)
     data = payload.encode("utf-8") if isinstance(payload, str) else payload
     name = f"{kind}-{end}.{fmt}"
