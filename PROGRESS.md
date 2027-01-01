@@ -1032,3 +1032,11 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
   (`evidence/windows-native-gate.json`).
 - Looked at on screen with synthetic data: desktop at 1366x800, web at 1366 and 820 pixels wide. No physical device.
 - Pass 65: PR #88 merged, audited; 1.0.0-pre70.
+
+## 2027-01-01 tags on single lines
+- Job, project, class, department, location and fund can be set on one income or expense line of an entry, on the desktop
+  register and the web. A line's value wins over the entry's. Job costs, funds, profit and loss by each, voids and
+  memorized entries follow it.
+- Linux suite, controlled ledger engine and synthetic companies: 2,508 passed, 86 skipped (native engine not present). The
+  native engine was not run for this change; it writes no ledger entries of its own. Looked at on the desktop and at 820
+  pixels wide on the web.

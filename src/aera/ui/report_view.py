@@ -69,11 +69,14 @@ _TAG = re.compile(r"\[(job|project|class|department|location|fund):\s*([^\]]+?)\
 TAG_WORDS = tuple(TAG_REPORTS.values())
 
 
-def posting_tags(posting):
+def posting_tags(posting, line=None):
     """The job, project, class, department, location and fund of one saved entry: tags set on the entry (the "tags" key that
-    services adds from the entry_tags records) win over [Job: x] style tags in its description."""
+    services adds from the entry_tags records) win over [Job: x] style tags in its description. With line, a position
+    in its splits, the tags of that one line, which win over the entry's."""
     found = {m.group(1).lower(): m.group(2) for m in _TAG.finditer(posting.get("description") or "")}
     found.update({word: value for word, value in (posting.get("tags") or {}).items() if value})
+    if line is not None:
+        found.update((posting.get("line_tags") or {}).get(line, {}))
     return found
 EXPORT_FORMATS = ("csv", "html", "xlsx", "pdf")
 COLUMN_CHOICES = (("total", "Total only"), ("year", "Years"), ("quarter", "Quarters"), ("month", "Months"))
@@ -342,10 +345,11 @@ def _by_tag(kind, postings, splits, types, start, end, names, title):
     word = TAG_REPORTS[kind]
     spelled, tags = {}, {}  # "Kitchen" and "kitchen" are one job; the first spelling is shown
     for posting in postings:
-        found = posting_tags(posting)
-        if word in found:
-            tags[posting["command_id"]] = spelled.setdefault(found[word].casefold(), found[word])
-    splits = [replace(s, dimensions={word: tags[s.transaction_id]} if s.transaction_id in tags else {})
+        for line in range(len(posting["splits"])):
+            found = posting_tags(posting, line)
+            if word in found:
+                tags[f"{posting['command_id']}:{line}"] = spelled.setdefault(found[word].casefold(), found[word])
+    splits = [replace(s, dimensions={word: tags[s.split_id]} if s.split_id in tags else {})
               for s in splits if start <= s.date <= end]
     if not any(s.dimensions for s in splits):
         return ReportResult(kind, title, (), "no data", f"No entry in this period is tagged. Give an entry a "

@@ -205,8 +205,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited.
-- Custom dimensions, and any dimension on a single line of an entry.
-- Configurable register columns.
+- Custom dimensions.
+- Register columns on the web (the desktop register lets you choose, move and resize them).
 - Scheduled backups run only when the desktop app opens the company (no background scheduler).
 - Encryption by default for company files; passwords are optional.
 - Plaid feeds. Positive pay is a generic list, not any bank's layout.

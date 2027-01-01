@@ -365,10 +365,11 @@ def enter_again(workspace, what, day):
     lines = [(account, Decimal(value), "") for account, value in last["splits"]]
     command = entry_service.new_split_command(workspace, str(day), last["description"], lines)
     entry_service.post_command(workspace, command)
-    tags = (load_state(CompanyStore(workspace.path)).get("entry_tags") or {}).get(last["command_id"])
-    if tags:  # the job, project, class and fund go with it
-        update_group(CompanyStore(workspace.path), "entry_tags", dict,
-                     lambda current: ({**current, command.command_id: dict(tags)}, None))
+    for group in ("entry_tags", "entry_line_tags"):  # the job, project, class and fund go with it
+        tags = (load_state(CompanyStore(workspace.path)).get(group) or {}).get(last["command_id"])
+        if tags:
+            update_group(CompanyStore(workspace.path), group, dict,
+                         lambda current, tags=tags: ({**current, command.command_id: dict(tags)}, None))
     return last["description"]
 
 
