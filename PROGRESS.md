@@ -1045,3 +1045,6 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - PR #103's per-line tags replace the by-account version from pass 66, which was never released.
 - Percent columns; web register columns can be hidden. Fixed the random Taxora page test and the Windows native
   trial-balance expectation.
+
+## 2027-01-01 pass 68: 1.0.0-pre72
+- pre71 published. Web and Android reports got calculated rows and columns and saved templates.
