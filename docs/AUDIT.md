@@ -208,6 +208,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   NOT YET RELEASED (pre70 was building): release as pre71 with release notes for these three. Fixed a
   random failure in test_taxora_page (it could pick a heading account).
 
+- HOLD (2027-01-01 18:20 UTC): do not release pre71 until the owner chooses between the line tags merged in PR
+  #104 (by account) and open PR #103 from the other session (by line; saved format differs). Asked in chat.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns are limited to periods and percent; formulas are calculated rows only.
 - Custom dimensions. (A line of an entry is tagged by account; two lines on one account share a tag.)
