@@ -127,7 +127,24 @@ NAV_GROUPS = (
                           "workpapers", "taxora")),
     ("Settings", ("company", "backup", "ai")),
 )
-MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")
+MENUS = ("File", "Edit", "Lists", "Company", "Customers", "Vendors", "Payroll", "Banking", "Reports", "Accountant",
+         "Window", "Help")
+# Every screen has a place in a menu, so nothing depends on scrolling the navigation. A screen used from two sides,
+# such as invoices and bills, is in both menus.
+MENU_SCREENS = {
+    "Lists": ("accounts", "parties", "products", "pricelevels", "creditlimits", "employees", "memorized", "rules"),
+    "Company": ("home", "dashboard", "company", "businessinfo", "openingbalances", "backup", "attachments", "budgets",
+                "forecasts", "funds", "group", "mileage", "ai"),
+    "Customers": ("parties", "documents", "orders", "salesreceipt", "receivepayments", "deposits", "partycredits",
+                  "financecharge", "discount", "writeoff", "cancelreceipt", "copydoc", "paysalestax"),
+    "Vendors": ("parties", "documents", "orders", "paybills", "checks", "partycredits", "discount", "inventory"),
+    "Payroll": ("employees", "payroll", "employerrates", "openingpayroll", "dewithholding", "taxes", "taxforms"),
+    "Banking": ("banking", "transactions", "checks", "deposits", "rules"),
+    "Reports": ("reports", "dashboard", "budgets", "forecasts"),
+    "Accountant": ("assets", "bookdepreciation", "assetdisposal", "loanrates", "payoffquote", "loanapproval",
+                   "accruals", "jobs", "exchange", "close", "periodlock", "workpapers", "taxora"),
+}
+SHORTCUTS = {"documents": "Ctrl+I", "checks": "Ctrl+W", "transactions": "Ctrl+R", "parties": "Ctrl+J"}
 
 # Shown on the Company page and under Help. Mirrors docs/architecture/v1-scope.md ("Not in v1").
 VERSION_SCOPE_NOTICE = (
@@ -676,11 +693,13 @@ class MainWindow(QMainWindow):
                        ("Cascade", lambda: self.tabs.show_windows("cascade"), ""),
                        ("Show as tabs", self.tabs_requested, ""),
                        ("Move this screen to its own window", self.separate_current, "Ctrl+Shift+D"),
+                       ("Close this screen", self.close_current, "Ctrl+F4"),
                        ("Toggle navigation", self.toggle_navigation),
                        ("Save workspace...", self.save_workspace_requested),
                        ("Open workspace...", self.open_workspace_requested)],
             "Help": [("About Aera", self.show_about), ("What is not in this version", self.show_version_scope)],
-            "Edit": [("Use system theme", lambda: self.set_theme("system")),
+            "Edit": [("Find...", lambda: self.open_page("search"), "Ctrl+F"),
+                     ("Use system theme", lambda: self.set_theme("system")),
                      ("Use light theme", lambda: self.set_theme("light")),
                      ("Use dark theme", lambda: self.set_theme("dark"))],
         }
@@ -689,6 +708,16 @@ class MainWindow(QMainWindow):
                 action = self.menus[menu].addAction(label, handler)
                 if rest and rest[0]:
                     action.setShortcut(rest[0])
+        labels = {key: label for label, key, _ in NAV}
+        for menu, keys in MENU_SCREENS.items():
+            for key in keys:
+                action = self.menus[menu].addAction(labels[key], lambda k=key: self.open_page(k))
+                if SHORTCUTS.get(key) and menu != "Vendors":  # one shortcut, shown where it is first listed
+                    if not any(a.shortcut().toString() == SHORTCUTS[key] for m in self.menus.values()
+                               for a in m.actions() if a is not action):
+                        action.setShortcut(SHORTCUTS[key])
+        self.open_screens = self.menus["Window"].addSection("Open screens")
+        self.menus["Window"].aboutToShow.connect(self._list_open_screens)
 
     def _build_toolbar(self):
         """One-click access to everyday tasks, along the top."""
@@ -749,6 +778,25 @@ class MainWindow(QMainWindow):
             if name and self.nav.item(row).data(Qt.UserRole) == name:
                 self.nav.setCurrentRow(row)
                 return
+
+    def close_current(self):
+        index = self.tabs.currentIndex()
+        if index >= 0:
+            self.tabs.removeTab(index)
+
+    def _list_open_screens(self):
+        """The Window menu ends with every open screen, the one in front marked."""
+        menu = self.menus["Window"]
+        actions = menu.actions()
+        for action in actions[actions.index(self.open_screens) + 1:]:
+            menu.removeAction(action)
+        labels = {key: label for label, key, _ in NAV}
+        for page in self.tabs.pages():
+            index = self.tabs.indexOf(page)
+            title = self.tabs.tabText(index) if index >= 0 else labels.get(page.objectName(), "Screen")
+            action = menu.addAction(title, lambda p=page: self.tabs.bring_forward(p))
+            action.setCheckable(True)
+            action.setChecked(page is self.tabs.currentWidget())
 
     def open_another(self):
         """A second window of the current screen, for example two registers next to each other."""

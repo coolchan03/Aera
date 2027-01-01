@@ -40,6 +40,14 @@ class WebScreenTests(unittest.TestCase):
             status, screen = self.screen(key)
             self.assertEqual(status, 200, (key, screen))
 
+    def test_every_screen_in_the_navigation_is_in_a_menu(self):
+        import re
+        from aera.web import INDEX_HTML
+        found = {name: set(re.findall(r"'([a-z]+|s:[a-z]+)'", re.search(name + r"=\[\[(.*?)\]\];", INDEX_HTML).group(1)))
+                 for name in ("NAV_GROUPS", "const MENUS")}
+        self.assertGreater(len(found["NAV_GROUPS"]), 60)
+        self.assertEqual(found["NAV_GROUPS"] - found["const MENUS"], set())
+
     def taxora_choices(self, tables, token=None):
         return self.call("POST", "/api/screen/choices", {"path": str(self.path), "key": "taxora", "tables": tables},
                          token=token or self.admin)

@@ -157,8 +157,8 @@ class PartyCreditsSheet(Sheet):
     load_label = "Suggest uses"
     tables = (("credit", "New credit", ("Customer or vendor", "Date", "Amount", "Income or expense account",
                                         "Their reference")),
-              ("use", "Use a credit", ("Credit number", "Invoice, bill or bank account", "Date", "Amount")),
-              ("undo", "Undo a credit", ("Credit number", "Date cancelled")))
+              ("use", "Credit to use", ("Credit number", "Invoice, bill or bank account", "Date", "Amount")),
+              ("undo", "Credit to undo", ("Credit number", "Date cancelled")))
     result_headers = ("Credit", "Customer or vendor", "Date", "Amount", "Used", "Paid out", "Left")
 
     def _names(self):
@@ -236,7 +236,7 @@ class PartyCreditsSheet(Sheet):
         return "Used " + "; ".join(done) + "."
 
     def undo(self, data):
-        credit, day = (str(v).strip() for v in (list(_only_row(data, "undo", "Undo a credit")) + [""] * 2)[:2])
+        credit, day = (str(v).strip() for v in (list(_only_row(data, "undo", "Credit to undo")) + [""] * 2)[:2])
         count = take_back(self.workspace, credit)
         if count:
             message = f"{credit} is off {count} invoice(s) or bill(s) and can be used again. Undo it once more to cancel it."
