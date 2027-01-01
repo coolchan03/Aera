@@ -2153,10 +2153,49 @@ def clear_payroll_account(workspace, key, reason=""):
     clear_role(CompanyStore(workspace.path), key, actor=ACCOUNT_ACTOR, reason=reason)
 
 
+def _taxora_payroll(workspace, year):
+    """(totals of each pay run paid in the calendar year, None), or (None, why not). No employee details."""
+    from aera import security
+    try:
+        _permit(workspace, "payroll")
+    except security.AccessDenied:
+        return None, "The person who made this export may not see payroll."
+    fields = ("gross", "fica_wages", "income_tax", "state_income_tax", "ss_employee", "medicare_employee",
+              "additional_medicare", "ss_employer", "medicare_employer", "futa_employer", "suta_employer",
+              "employer_match", "employer_hsa", "net_pay")
+    return [{"pay_run_id": run.run_id, "pay_date": run.pay_date.isoformat(), "status": run.status,
+             "in_ledger": bool(run.native_transaction_id), "employees": len(run.results),
+             **{f: str(sum((getattr(x, f) for x in run.results), Decimal("0"))) for f in fields}}
+            for run in pay_runs(workspace) if run.pay_date.year == year and run.status != "void"], None
+
+
+def _taxora_mileage(state, start, end):
+    """Vehicles, the period's trips and the year's odometer rows, from the Mileage screen."""
+    saved = state.get("mileage") or {}
+    vehicles = [{"vehicle_id": v[0], "description": v[1]} for v in saved.get("vehicles", [])]
+    trips = [{"trip_id": t[0], "vehicle_id": t[1], "date": t[2], "distance": t[3], "distance_unit": "mile",
+              "purpose_category": t[4], "odometer_start": t[5], "odometer_end": t[6]}
+             for t in saved.get("trips", []) if start <= t[2] <= end]
+    years = [{"vehicle_id": y[0], "year": y[1], "odometer_start": y[2], "odometer_end": y[3],
+              "rate_per_mile": y[4], "rate_source": y[5]} for y in saved.get("years", []) if y[1] == start[:4]]
+    return vehicles, trips, years
+
+
+def taxora_year(workspace, tax_year):
+    """(first, last) day of the company's tax year: the fiscal year that starts in tax_year."""
+    from aera.periods import monthly_periods
+    fiscal = CompanyStore(workspace.path).read().metadata.get("fiscal_year_start_month", 1)
+    months = monthly_periods(tax_year, fiscal)
+    return months[0].start, months[-1].end
+
+
 def build_taxora_export(workspace, tax_year, accounting_basis, *, assets=None, period_start=None,
-                        period_end=None, currency="USD"):
-    """Build a Taxora-compatible export payload for the open company. Returns a dict. Saved assets and
-    the saved tax account mapping are included unless the caller passes its own asset list."""
+                        period_end=None, currency="USD", tax_type=None, groups=None):
+    """Build a Taxora-compatible export payload for the open company. Returns a dict. Saved assets, mileage, pay
+    run totals and the saved tax groups are included unless the caller passes its own."""
+    from aera import __version__, arap_posting, book_reports
+    from aera.ar_ap import ReceivablesBook
+    from aera.company_records import load_state
     from aera.postings import read_postings
     from aera.taxora_export import build_export
     if workspace is None:
@@ -2164,13 +2203,21 @@ def build_taxora_export(workspace, tax_year, accounting_basis, *, assets=None, p
     store = CompanyStore(workspace.path)
     postings = read_postings(store)
     types, names, _cash = company_types(workspace)
-    if period_start is None:
-        period_start = f"{tax_year}-01-01"
-    if period_end is None:
-        period_end = f"{tax_year}-12-31"
-    snapshot = store.read()
-    if assets is None:
-        assets = list_assets(workspace)
+    first, last = taxora_year(workspace, tax_year)
+    period_start, period_end = period_start or first, period_end or last
+    snapshot, state = store.read(), load_state(store)
+    reasons, entries = {"ownership": "Aera does not keep owner, partner or shareholder records.",
+                        "actual_vehicle_expenses": "Aera does not separate vehicle expenses by vehicle; see the "
+                                                   "expense accounts in the trial balance.",
+                        "supporting_records": "Attachments stay in the Aera company file."}, None
+    if accounting_basis == "cash":
+        entries, missing = book_reports.cash_basis_entries(
+            postings, state.get("receivables") or ReceivablesBook(), arap_posting.links_from_state(state), types)
+        if missing:
+            raise ValueError(f"{missing} paid invoice(s) or bill(s) are not posted to the ledger, so the cash basis "
+                             "figures would be short. Post them, then export again.")
+    vehicles, trips, mileage = _taxora_mileage(state, period_start, period_end)
+    payroll, reasons["payroll"] = _taxora_payroll(workspace, tax_year)
     return build_export(
         company_id=snapshot.metadata.get("company_id", ""),
         tax_year=tax_year,
@@ -2181,12 +2228,34 @@ def build_taxora_export(workspace, tax_year, accounting_basis, *, assets=None, p
         account_types=types,
         account_names=names,
         currency=currency,
-        assets=assets,
-        tax_mapping=read_tax_mapping(workspace),
+        assets=list_assets(workspace) if assets is None else assets,
+        vehicles=vehicles, trips=trips, mileage=mileage, payroll=payroll,
+        section_reasons=reasons,
+        basis_entries=entries,
+        tax_mapping=read_tax_mapping(workspace) if groups is None else groups,
+        tax_type=tax_type or read_taxora_type(workspace),
         source_revision=snapshot.generation,
         company_generation=snapshot.generation,
-        aera_version="aera",
+        aera_version=__version__,
     )
+
+
+def read_taxora_type(workspace):
+    """The return the saved tax groups are for, or None when no return was chosen."""
+    from aera.company_records import load_state
+    rows = (load_state(CompanyStore(workspace.path)).get("taxora_settings") or {}).get("settings") or []
+    return rows[0][0] if rows and rows[0] and rows[0][0] else None
+
+
+def suggested_tax_groups(workspace, tax_type):
+    """{account id: group}: what is saved for this return, else a suggestion from the account's type and name."""
+    from aera import taxora_groups
+    from aera.reports import BALANCE_SHEET_SECTION
+    types, names, _cash = company_types(workspace)
+    saved = read_tax_mapping(workspace)
+    return {a: saved[a] if saved.get(a) and taxora_groups.side(tax_type, saved[a])
+            else taxora_groups.suggest(tax_type, names.get(a, a), BALANCE_SHEET_SECTION.get(kind, ""))
+            for a, kind in types.items()}
 
 
 def read_tax_mapping(workspace):
@@ -2700,6 +2769,29 @@ def delete_attachment(workspace, attachment_id):
 
 # --- Taxora round trip: import approved financial-book adjustment proposals -------------------------
 
+def read_taxora_adjustments(workspace, content):
+    """(proposals, what they would post in plain words) from a file's text or bytes. Nothing is posted."""
+    import json
+    from aera.taxora_import import TaxoraImportError, validate_proposal
+    try:
+        found = json.loads(content)
+    except ValueError:
+        raise TaxoraImportError("This is not a Taxora adjustments file.") from None
+    if isinstance(found, dict):
+        found = found.get("proposals", [found])
+    if not isinstance(found, list) or not found:
+        raise TaxoraImportError("The file has no adjustments in it.")
+    company_id = CompanyStore(workspace.path).read().metadata["company_id"]
+    _types, names, _cash = company_types(workspace)
+    parts = []
+    for proposal in found:
+        command = validate_proposal(proposal, company_id)
+        lines = ", ".join(f"{names.get(s.account_id, s.account_id)} {'credit' if s.value.startswith('-') else 'debit'} "
+                          f"{s.value.lstrip('-')}" for s in command.splits)
+        parts.append(f"{command.posted_on} {command.description}: {lines}. Reason: {proposal['reason'].strip()}")
+    return found, "\n".join(parts)
+
+
 def import_taxora_adjustments(workspace, proposals, *, actor, approved=False):
     """Post approved Taxora adjustment proposals through the common posting boundary. Needs the
     native engine on a real company."""
@@ -2711,12 +2803,9 @@ def import_taxora_adjustments(workspace, proposals, *, actor, approved=False):
     _permit(workspace, "post")
     if workspace.service is None:
         raise TaxoraImportError("Posting adjustments needs the native GnuCash engine (AERA_GNUCASH_PYTHON).")
-    from aera.postings import read_postings
-    store = CompanyStore(workspace.path)
-    postings = read_postings(store)
     types, _names, _cash = company_types(workspace)
     return import_adjustments(workspace.service, workspace.path, proposals, actor=actor, approved=approved,
-                              current_book_sha256=book_sha256(postings, types))
+                              hash_books=lambda postings: book_sha256(postings, types))
 
 
 # --- scheduled external backups with rotation (records group "backup_schedule") ----------------------

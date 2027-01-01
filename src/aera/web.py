@@ -201,7 +201,7 @@ async function api(method,url,body){
  const pressed=method==='POST'&&document.activeElement&&document.activeElement.tagName==='BUTTON'?document.activeElement:null;
  if(method==='POST'){writing++;}
  if(pressed){pressed.setAttribute('aria-disabled','true');}
- try{const d=await send(method,url,body);if(method==='POST'&&state.token&&!/login|setup|logout|advice|preview|ask|companies/.test(url))tell('changed');return d;}
+ try{const d=await send(method,url,body);if(method==='POST'&&state.token&&!/login|setup|logout|advice|preview|choices|ask|companies/.test(url))tell('changed');return d;}
  finally{if(method==='POST'){writing--;}if(pressed){pressed.removeAttribute('aria-disabled');}}
 }
 async function send(method,url,body){
@@ -273,7 +273,7 @@ async function openCompany(){
  await loadScreens();renderNav();renderToolbar();
  const wanted=decodeURIComponent(location.hash.slice(1));show(PANELS.some(x=>x[0]===wanted)?wanted:'home');
 }
-const PANELS=[['home','Home'],['dashboard','Dashboard'],['accounts','Chart of accounts'],['register','Register'],['journal','Journal'],['banking','Banking'],['parties','Customers and vendors'],['documents','Invoices and bills'],['reports','Reports'],['payroll','Payroll'],['budgets','Budgets'],['taxes','Taxes'],['attachments','Attachments'],['assets','Assets'],['loans','Loans'],['backups','Backups'],['ai','AI assistant'],['benchmarks','Benchmarks'],['taxora','Taxora'],['company','Company'],['users','Users']];
+const PANELS=[['home','Home'],['dashboard','Dashboard'],['accounts','Chart of accounts'],['register','Register'],['journal','Journal'],['banking','Banking'],['parties','Customers and vendors'],['documents','Invoices and bills'],['reports','Reports'],['payroll','Payroll'],['budgets','Budgets'],['taxes','Taxes'],['attachments','Attachments'],['assets','Assets'],['loans','Loans'],['backups','Backups'],['ai','AI assistant'],['benchmarks','Benchmarks'],['company','Company'],['users','Users']];
 function resetAccent(){for(const k of ['--primary','--on-primary']){document.documentElement.style.removeProperty(k);}try{localStorage.removeItem('aera-accent');}catch(e){}show('company');}
 function hq(s){return esc(JSON.stringify(String(s??'')));}
 function setTheme(v){if(v==='system'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme',v);}try{localStorage.setItem('aera-theme',v);}catch(e){}}
@@ -295,7 +295,8 @@ function screenTable(t,ti){
  h+='<th></th></tr>';
  t.rows.forEach((row,ri)=>{
   h+='<tr>';
-  row.forEach((v,ci)=>{h+=t.editable?'<td><input aria-label="'+esc(t.columns[ci])+'" data-t="'+ti+'" data-r="'+ri+'" data-c="'+ci+'" value="'+esc(v)+'"></td>':'<td>'+esc(v)+'</td>';});
+  row.forEach((v,ci)=>{const opts=t.editable&&t.choices&&t.choices[ci];const at=' aria-label="'+esc(t.columns[ci])+', row '+(ri+1)+'" data-t="'+ti+'" data-r="'+ri+'" data-c="'+ci+'"';
+   h+=opts?'<td><select'+at+(t.name==='settings'?' onchange="keepInputs();refreshChoices()"':'')+'>'+(opts.includes(v)?'':'<option selected>'+esc(v)+'</option>')+(v===''?'':'<option></option>')+opts.map(o=>'<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select></td>':t.editable?'<td><input'+at+' value="'+esc(v)+'"></td>':'<td>'+esc(v)+'</td>';});
   const picks=screenData.actions.filter(a=>a.pick===t.name);
   h+='<td>'+(t.editable?'<button onclick="removeRow('+ti+','+ri+')">Remove</button>':picks.length?'<label><input type="radio" name="pick-'+esc(t.name)+'" value="'+ri+'"> Select</label>':'')+'</td></tr>';
  });
@@ -317,11 +318,17 @@ function drawScreen(){
  h+='</p><p id="s-msg" class="note" role="status">'+esc(state.message||'')+'</p></div>';
  d.tables.forEach((t,i)=>{h+=screenTable(t,i);});
  if(state.results){h+=screenTable(Object.assign({},state.results,{editable:false,name:'results'}),-1);}
+if(state.screenKey==='taxora'){h+='<div class="panel"><h2>Adjustments from Taxora</h2><p class="note">Posts entries your tax preparer proposed for the books. You see them before anything is posted.</p><div class="row"><div><label for="tx-file">Adjustments file</label><input id="tx-file" type="file" accept=".json"></div></div><p><button onclick="importTaxora()">Review and post</button></p><p id="tx-msg" class="error" role="status"></p></div>';}
  $('main').innerHTML=h;
 }
 function keepInputs(){
  for(const f of screenData.fields){const el=$('f-'+f.name);if(el){state.values[f.name]=el.value;}}
- for(const el of document.querySelectorAll('input[data-t]')){screenData.tables[+el.dataset.t].rows[+el.dataset.r][+el.dataset.c]=el.value;}
+ for(const el of document.querySelectorAll('[data-t]')){screenData.tables[+el.dataset.t].rows[+el.dataset.r][+el.dataset.c]=el.value;}
+}
+async function refreshChoices(){
+ const tables={};for(const t of screenData.tables){if(t.editable){tables[t.name]=t.rows;}}
+ try{const d=await api('POST','/api/screen/choices',{path:state.path,key:state.screenKey,tables});
+  for(const t of screenData.tables){t.choices=d[t.name]||{};}drawScreen();}catch(e){$('s-msg').textContent=e.message;}
 }
 function addRow(ti){keepInputs();const t=screenData.tables[ti];t.rows.push(t.columns.map(()=>''));drawScreen();}
 function removeRow(ti,ri){keepInputs();screenData.tables[ti].rows.splice(ri,1);drawScreen();}
@@ -346,7 +353,7 @@ async function screenAction(name){
   state.message=out.message||'';state.results=out.results||null;
   if(out.values){Object.assign(state.values,out.values);}
   if(out.file){saveFile(out.file.filename,out.file.content_b64);}
-  if(out.tables){for(const t of screenData.tables){if(out.tables[t.name]){t.rows=out.tables[t.name];}}drawScreen();return;}
+  if(out.tables){for(const t of screenData.tables){if(out.tables[t.name]){t.rows=out.tables[t.name];}}if(screenData.tables.some(t=>t.choices)){await refreshChoices();}else{drawScreen();}return;}
   if(name==='calculate'||name==='preview'){drawScreen();return;}
   await openScreen(state.screenKey);
  }catch(e){$('s-msg').textContent=e.message;}
@@ -356,7 +363,7 @@ function saveFile(name,b64){
  const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
  const url=URL.createObjectURL(new Blob([bytes]));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 }
-const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:itemized','s:salesreceipt','s:cancelreceipt','s:financecharge','s:products','s:pricelevels','s:creditlimits','s:discount','s:search','s:businessinfo','s:openingbalances','s:receivepayments','s:copydoc','s:memorized','s:paybills','s:deposits','s:paysalestax','s:writeoff','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:employerrates','s:openingpayroll','s:dewithholding','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','s:statereturns','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:payoffquote','s:leases','s:taxdepreciation','s:assettools','s:bookdepreciation','s:assetdisposal','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:periodlock','s:exchange','s:loanapproval','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
+const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:itemized','s:salesreceipt','s:cancelreceipt','s:financecharge','s:products','s:pricelevels','s:creditlimits','s:discount','s:search','s:businessinfo','s:openingbalances','s:receivepayments','s:copydoc','s:memorized','s:paybills','s:deposits','s:paysalestax','s:writeoff','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:employerrates','s:openingpayroll','s:dewithholding','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','s:statereturns','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:payoffquote','s:leases','s:taxdepreciation','s:assettools','s:bookdepreciation','s:assetdisposal','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:periodlock','s:exchange','s:loanapproval','s:workpapers','s:taxora']],['Settings',['company','users','backups','ai']]];
 const TOOLBAR=/*TOOLBAR*/[];
 const ICONS=/*ICONS*/{};
 const CHEVRON='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
@@ -544,9 +551,6 @@ async function show(panel){
    main.innerHTML='<div class="panel"><h2>Loans</h2><table><tr><th>Id</th><th>Name</th><th>Principal</th><th>Annual rate</th><th>Payments</th><th>Paid</th><th></th></tr>'+rows+'</table></div><div id="l-out"></div>'+
     '<div class="panel"><h2>Add or edit loan</h2><div class="row"><div><label>Loan id</label><input id="l-id"></div><div><label>Name</label><input id="l-name"></div><div><label>Principal</label><input id="l-principal" inputmode="decimal"></div><div><label>Annual rate (0.05 = 5%)</label><input id="l-rate" inputmode="decimal"></div><div><label>Number of payments</label><input id="l-periods" inputmode="numeric"></div><div><label>Paid</label><select id="l-every">'+LOAN_EVERY.map(x=>'<option value="'+x[0]+'">'+esc(x[1])+'</option>').join('')+'</select></div><div><label>First payment date</label><input id="l-first" type="date"></div></div>'+
     '<p><button class="primary" onclick="saveLoan()">Save loan</button></p><p id="lmsg" class="error"></p></div>';
-  }else if(panel==='taxora'){
-   const d=await api('GET','/api/taxora?path='+p);
-   main.innerHTML='<div class="panel"><h2>Taxora export</h2><p class="note">Trial balance, profit and loss, balance sheet, assets and depreciation schedule.</p>'+pretty(d)+'</div>';
   }else if(panel==='banking'){
    const [st,accts]=await Promise.all([api('GET','/api/banking?path='+p),api('GET','/api/accounts?path='+p)]);
    const book=st.book;const all=book?book.lines:[];const open=all.filter(l=>l.status==='unmatched'||l.status==='categorised');const view=state.bankView||'open';
@@ -989,6 +993,17 @@ async function saveLogo(remove){
   $('lg-msg').textContent='';toast(remove?'Logo removed.':'Logo saved.');
  }catch(e){$('lg-msg').textContent=e.message;}
 }
+async function importTaxora(){
+ const say=t=>{$('tx-msg').textContent=t;};
+ try{
+  const f=$('tx-file').files[0];if(!f){throw new Error('Choose the file first.');}
+  const body={path:state.path,content:await f.text()};
+  const d=await api('POST','/api/taxora/preview',body);
+  if(!await ask('Post these adjustments?',state.company+': '+d.text,[],'Post adjustments')){return;}
+  const out=await api('POST','/api/taxora/import',{path:state.path,proposals:d.proposals,approved:true});
+  say(out.results.length+' adjustment(s) are in the books.');
+ }catch(e){say(e.message);}
+}
 async function importParties(){
  try{
   const f=$('p-file').files[0]; if(!f){throw new Error('Choose a CSV or IIF file first.');}
@@ -1409,8 +1424,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             year = int(params.get("year", [str(date.today().year)])[0])
             basis = params.get("basis", ["accrual"])[0]
             payload = services.build_taxora_export(
-                ws, year, basis, period_start=params.get("start", [f"{year}-01-01"])[0],
-                period_end=params.get("end", [f"{year}-12-31"])[0])
+                ws, year, basis, period_start=params.get("start", [None])[0],
+                period_end=params.get("end", [None])[0])
             return _json(self, 200, payload)
         if route == "/api/attachments":
             transaction_id = params.get("transaction_id", [None])[0]
@@ -1991,6 +2006,18 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "records")
             services.delete_benchmark(ws, body.get("metric", ""), body.get("as_of", ""))
             return _json(self, 200, {"ok": True})
+        if route == "/api/screen/choices":
+            try:
+                return _json(self, 200, web_screens.choices(ws, body.get("key", ""), body.get("tables"),
+                                                            session["role"]))
+            except KeyError:
+                raise ApiError(404, "there is no such screen") from None
+            except security.AccessDenied as error:
+                raise ApiError(403, str(error)) from None
+        if route == "/api/taxora/preview":
+            self._require(session, "post")
+            proposals, text = services.read_taxora_adjustments(ws, str(body.get("content", "")))
+            return _json(self, 200, {"proposals": proposals, "text": text})
         if route == "/api/taxora/import":
             self._require(session, "post")
             self._write_guard(ws)

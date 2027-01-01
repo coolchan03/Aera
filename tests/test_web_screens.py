@@ -1,5 +1,6 @@
 """The web app offers the screens the desktop app has, with the same calculations and role checks."""
 import base64
+import json
 from urllib.parse import quote
 import unittest
 
@@ -33,11 +34,36 @@ class WebScreenTests(unittest.TestCase):
         self.assertEqual(status, 200, body)
         keys = [s["key"] for s in body]
         for key in ("orders", "mileage", "funds", "jobs", "group", "close", "accruals", "forecasts", "workpapers",
-                    "loanrates", "employees", "employerrates", "openingpayroll", "dewithholding", "payoffquote", "periodlock", "exchange", "loanapproval", "inventory", "rules", "checks", "taxforms", "payrollactions",
+                    "loanrates", "taxora", "employees", "employerrates", "openingpayroll", "dewithholding", "payoffquote", "periodlock", "exchange", "loanapproval", "inventory", "rules", "checks", "taxforms", "payrollactions",
                     "credits", "itemized", "statereturns"):
             self.assertIn(key, keys)
             status, screen = self.screen(key)
             self.assertEqual(status, 200, (key, screen))
+
+    def taxora_choices(self, tables, token=None):
+        return self.call("POST", "/api/screen/choices", {"path": str(self.path), "key": "taxora", "tables": tables},
+                         token=token or self.admin)
+
+    def test_pick_lists_follow_the_return_chosen(self):
+        status, lists = self.taxora_choices({"settings": [["schedule-c", "2026", "cash"]], "accounts": []})
+        self.assertEqual(status, 200, lists)
+        self.assertIn("supplies", lists["accounts"]["2"])
+        _, lists = self.taxora_choices({"settings": [["1065", "2026", "cash"]], "accounts": []})
+        self.assertNotIn("supplies", lists["accounts"]["2"])
+
+    def test_load_then_export_gives_a_file(self):
+        rows = {"settings": [["1120-S", "2026", "accrual"]], "accounts": []}
+        status, loaded = self.act("taxora", "load", tables=rows)
+        self.assertEqual(status, 200, loaded)
+        status, out = self.act("taxora", "export", tables=loaded["tables"])
+        self.assertEqual(status, 200, out)
+        self.assertEqual(json.loads(base64.b64decode(out["file"]["content_b64"]))["tax_type"], "1120-S")
+
+    def test_a_file_that_is_not_from_taxora_is_refused_in_plain_words(self):
+        status, body = self.call("POST", "/api/taxora/preview", {"path": str(self.path), "content": "nope"},
+                                 token=self.admin)
+        self.assertEqual(status, 400)
+        self.assertIn("not a Taxora adjustments file", body["error"])
 
     def test_a_role_without_payroll_cannot_see_or_use_payroll_screens(self):
         keys = [s["key"] for s in self.call("GET", f"/api/screens?path={self.path}", token=self.viewer)[1]]

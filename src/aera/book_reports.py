@@ -133,46 +133,85 @@ def against_previous_year(current, previous, labels):
     return rows, 4
 
 
-def cash_basis_profit_and_loss(postings, book, links, types, start, end, names):
-    """Profit and loss where invoices and bills count when paid. Entries that are not invoices, bills or
-    credit notes (bank, payroll, journal entries) count on their own date. A part payment counts the same
-    part of every line. Returns (rows, number of paid documents left out because they are not in the books)."""
+def cash_basis_entries(postings, book, links, types):
+    """(entries, number of paid documents left out because they are not in the books).
+
+    The entries turn the ledger into cash basis when added to it: each takes the income and expense of an
+    invoice, bill, credit note or write-off back out on its own date, and puts the paid part of an invoice or
+    bill in on the day it was paid. A part payment counts the same part of every line. Every entry balances:
+    the other side is the receivable or payable, or the stock account for the cost of goods sold."""
     by_id = {p["command_id"]: p for p in postings}
-    documents = book.to_dict()["documents"]
-    accrual, earned, missing = set(), [], 0
-    for doc in documents:
+    entries, missing, taken_out = [], 0, set()
+
+    def control(posting, kind):
+        wanted = "RECEIVABLE" if kind == "AR" else "PAYABLE"
+        other = [(a, Decimal(v)) for a, v in posting["splits"] if types.get(a) not in PROFIT_TYPES]
+        named = [a for a, _v in other if types.get(a) == wanted]
+        sign = 1 if kind == "AR" else -1
+        return named[0] if named else max(other, key=lambda s: sign * s[1])[0] if other else None
+
+    def lines_of(posting, owed):
+        """[(profit account, value, account on the other side)]"""
+        stock = [(a, Decimal(v)) for a, v in posting["splits"] if types.get(a) == "ASSET" and a != owed]
+        out = []
+        for account, text in posting["splits"]:
+            value = Decimal(text)
+            if types.get(account) in PROFIT_TYPES:
+                held = next((a for a, v in stock if types[account] == "EXPENSE" and v * value < 0), owed)
+                out.append((account, value, held))
+        return out
+
+    def add(posting, name, on, parts):
+        splits = [[a, str(v)] for account, value, held in parts if value
+                  for a, v in ((account, value), (held, -value))]
+        if splits:
+            entries.append({"command_id": f"{posting['command_id']}:cash-{name}", "posted_on": on,
+                            "description": "Cash basis", "splits": splits})
+
+    def take_out(command_id, owed, kind):
+        posting = by_id.get(command_id)
+        if posting is None or command_id in taken_out:
+            return
+        taken_out.add(command_id)
+        owed = owed or control(posting, kind)
+        add(posting, "out", posting["posted_on"], [(a, -v, held) for a, v, held in lines_of(posting, owed)])
+
+    for doc in book.to_dict()["documents"]:
         link = links.get(doc["id"])
+        posting = by_id.get(link.command_id) if link else None
+        owed = control(posting, doc["kind"]) if posting else None
         adjustments = [links.get(f"{doc['id']}/{cid}") for cid, _amount in doc["credits"]]
         for entry in [link, *adjustments]:
             if entry:
-                accrual.add(entry.command_id)
+                take_out(entry.command_id, owed, doc["kind"])
                 if entry.broken_by:
-                    accrual.add(entry.broken_by)
-        posting = by_id.get(link.command_id) if link and not link.broken_by else None
+                    take_out(entry.broken_by, owed, doc["kind"])
         money = [(on, Decimal(amount)) for _pid, amount, on in doc["payments"] if on]
         for rid, _payment, amount in doc["refunds"]:
             refund = links.get(f"{doc['id']}/{rid}")
             money.append((refund.posted_on if refund else doc["posted_on"], -Decimal(amount)))
-        if posting is None:
+        if posting is None or link.broken_by:
             missing += bool(money)
             continue
-        total = Decimal(doc["total"])
-        lines = [(account, Decimal(value)) for account, value in posting["splits"]
-                 if types.get(account) in PROFIT_TYPES]
-        paid = ZERO
-        done = [ZERO] * len(lines)
-        for on, amount in sorted(money):
+        total, lines = Decimal(doc["total"]), lines_of(posting, owed)
+        paid, done = ZERO, [ZERO] * len(lines)
+        for index, (on, amount) in enumerate(sorted(money)):
             paid += amount
-            for index, (account, value) in enumerate(lines):
-                # Rounded on the running total, so the parts always add back to the line.
-                due = (value * paid / total).quantize(CENT, rounding=ROUND_HALF_UP)
-                if start <= on <= end:
-                    earned.append((account, due - done[index]))
-                done[index] = due
-    for posting in postings:
-        if posting["command_id"] not in accrual and start <= posting["posted_on"] <= end:
-            earned += [(account, Decimal(value)) for account, value in posting["splits"]
-                       if types.get(account) in PROFIT_TYPES]
+            # Rounded on the running total, so the parts always add back to the line.
+            due = [(value * paid / total).quantize(CENT, rounding=ROUND_HALF_UP) for _a, value, _held in lines]
+            add(posting, f"paid-{index + 1}", on,
+                [(a, now - before, held) for (a, _v, held), now, before in zip(lines, due, done)])
+            done = due
+    return entries, missing
+
+
+def cash_basis_profit_and_loss(postings, book, links, types, start, end, names):
+    """Profit and loss where invoices and bills count when paid. Entries that are not invoices, bills or
+    credit notes (bank, payroll, journal entries) count on their own date. Returns (rows, number of paid
+    documents left out because they are not in the books)."""
+    entries, missing = cash_basis_entries(postings, book, links, types)
+    earned = [(account, Decimal(value)) for posting in [*postings, *entries] if start <= posting["posted_on"] <= end
+              for account, value in posting["splits"] if types.get(account) in PROFIT_TYPES]
     totals = defaultdict(lambda: ZERO)
     for account, value in earned:
         totals[account] += value

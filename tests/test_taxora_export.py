@@ -83,7 +83,7 @@ class TaxoraExportTests(unittest.TestCase):
             company_id="c", tax_year=2026, accounting_basis="cash",
             period_start="2026-01-01", period_end="2026-12-31",
             postings=self._postings(), account_types=self._types(),
-            source_revision=1,
+            basis_entries=[], source_revision=1,
         )
         self.assertEqual(payload["accounting_basis"], "cash")
 
@@ -97,10 +97,10 @@ class TaxoraExportTests(unittest.TestCase):
             )
 
     def test_prepare_import_accepts_payload(self):
-        # Optional: only runs if Taxora is importable.
-        taxora_path = Path("/tmp/taxora")
-        if not taxora_path.exists():
-            self.skipTest("Taxora not available at /tmp/taxora")
+        # Optional: only runs when AERA_TAXORA_PATH names a Taxora checkout.
+        taxora_path = Path(os.environ.get("AERA_TAXORA_PATH") or "/nonexistent")
+        if not (taxora_path / "taxora").is_dir():
+            self.skipTest("Set AERA_TAXORA_PATH to a Taxora checkout")
         if str(taxora_path) not in sys.path:
             sys.path.insert(0, str(taxora_path))
         try:

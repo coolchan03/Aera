@@ -43,6 +43,10 @@ class Sheet:
     def compute(self, data):
         raise NotImplementedError
 
+    def choices(self, name, data):
+        """{column number: values to pick from} for a table, given the rows on screen."""
+        return {}
+
     def before_save(self, data):
         """Anything to record about the change from the saved rows to these."""
 

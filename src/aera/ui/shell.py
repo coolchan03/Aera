@@ -80,6 +80,7 @@ NAV = (
     ("Accruals", "accruals", "prepaid and accrual schedules"),
     ("Forecasts", "forecasts", "customer and vendor forecasts"),
     ("Workpapers", "workpapers", "review notes"),
+    ("Taxora export", "taxora", "send the books to Taxora for the tax return"),
     ("Estimates and orders", "orders", "nonposting estimates and purchase orders"),
     ("Mileage", "mileage", "vehicles and trips"),
     ("Sales receipt", "salesreceipt", "sales paid on the spot"),
@@ -122,7 +123,7 @@ NAV_GROUPS = (
     ("Reports", ("reports", "budgets", "forecasts")),
     ("Accountant tools", ("assets", "bookdepreciation", "assetdisposal", "loanrates", "inventory", "accruals", "jobs", "funds", "group", "close",
                           "payoffquote", "periodlock", "exchange", "loanapproval",
-                          "workpapers")),
+                          "workpapers", "taxora")),
     ("Settings", ("company", "backup", "ai")),
 )
 MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")

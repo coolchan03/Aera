@@ -11,6 +11,7 @@ from aera import terms
 from aera.company_records import load_state, update_group
 from aera.security import require_permission
 from aera.storage import CompanyStore
+from aera.ui.taxora_sheet import TaxoraSheet
 from aera.ui import (book_links, check_service, payroll_actions, rules_service, services, tax_forms_service,
                      worksheet_logic as wl)
 
@@ -26,6 +27,16 @@ def _field(name, label, default="", options=None):
 def _table(name, title, columns, rows, editable=False):
     return {"name": name, "title": title, "columns": list(columns), "editable": editable,
             "rows": [["" if v is None else str(v) for v in row] for row in rows]}
+
+
+def _with_choices(ws, sheet, tables):
+    """Add each column's pick list, as it stands for the rows in these tables."""
+    data = {t["name"]: t["rows"] for t in tables}
+    for table in tables:
+        found = sheet(ws).choices(table["name"], data)
+        if found:
+            table["choices"] = {str(column): list(options) for column, options in found.items()}
+    return tables
 
 
 def _action(name, label, permission="view", engine=False, pick=None, tables=False):
@@ -67,8 +78,8 @@ class SheetScreen(Screen):
 
     def tables(self, ws):
         saved = load_state(CompanyStore(ws.path)).get(self.sheet.group) or {}
-        return [_table(name, spoken, headers, saved.get(name, []), True)
-                for name, spoken, headers in self.sheet.tables]
+        return _with_choices(ws, self.sheet, [_table(name, spoken, headers, saved.get(name, []), True)
+                                              for name, spoken, headers in self.sheet.tables])
 
     def actions(self, ws):
         load = [_action("load", self.sheet.load_label, self.view, tables=True)] if self.sheet.load_label else []
@@ -115,6 +126,11 @@ class SheetScreen(Screen):
             if spec["name"] == action:
                 return run(sheet, data, values)
         raise ValueError("Unknown action.")
+
+
+def _export_taxora(sheet, data, values):
+    name, content, message = sheet.export(data)
+    return Result(message=message, file=_file(name, content))
 
 
 def _convert(sheet, data, values):
@@ -1788,6 +1804,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("accruals", wl.AccrualsSheet, extra=[_extra(
         "post", "Post a month", "post", _post_month, [_field("month", "Month (YYYY-MM)", _today()[:7])], True)]),
     SheetScreen("forecasts", wl.ForecastsSheet), SheetScreen("workpapers", wl.WorkpapersSheet),
+    SheetScreen("taxora", TaxoraSheet, extra=[_extra("export", "Export file", "export", _export_taxora)]),
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
     SheetScreen("employerrates", wl.EmployerRatesSheet, view="payroll", save="payroll"),
@@ -1821,6 +1838,17 @@ def describe(ws, key, role):
     require_permission(role, screen.view)
     return {"key": key, "title": screen.title, "hint": screen.hint, "fields": screen.fields(ws),
             "tables": screen.tables(ws), "actions": screen.actions(ws)}
+
+
+def choices(ws, key, tables, role):
+    """Pick lists for a sheet's tables after its rows changed on screen."""
+    screen = SCREENS.get(key)
+    if not isinstance(screen, SheetScreen):
+        raise KeyError(key)
+    require_permission(role, screen.view)
+    data = screen._data(tables if isinstance(tables, dict) else {})
+    return {name: {str(c): list(options) for c, options in screen.sheet(ws).choices(name, data).items()}
+            for name in data}
 
 
 def act(ws, key, action, values, tables, role, user, engine_guard):

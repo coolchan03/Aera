@@ -439,7 +439,7 @@ class WebRouteRoleTests(WebRoleBase):
                    "/api/banking/reconcile-preview", "/api/banking/reconcile", "/api/backup/create",
                    "/api/backup/restore", "/api/backup/schedule", "/api/backup/run", "/api/budgets",
                    "/api/attachments", "/api/attachments/delete", "/api/benchmarks", "/api/benchmarks/delete",
-                   "/api/taxora/import", "/api/company/password", "/api/payroll/approve", "/api/payroll/post",
+                   "/api/taxora/import", "/api/taxora/preview", "/api/screen/choices", "/api/company/password", "/api/payroll/approve", "/api/payroll/post",
                    "/api/payroll/accounts", "/api/ai/categorize", "/api/ai/decide", "/api/ai/settings",
                    "/api/ai/check", "/api/ai/ask", "/api/ocr/receipt", "/api/screen", "/api/users",
                    "/api/users/role", "/api/users/active", "/api/banking/simplefin/connect",
