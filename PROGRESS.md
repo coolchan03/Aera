@@ -1019,3 +1019,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 58: refunded money no longer offered for deposit; 1.0.0-pre65.
 - Pass 59: search by amount; 1.0.0-pre66.
 - Pass 60: scheduled backup rotation deleted other companies' backups; 1.0.0-pre67.
+- Pass 62: stock return costing; 1.0.0-pre68.

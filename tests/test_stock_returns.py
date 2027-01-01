@@ -91,3 +91,23 @@ class VendorReturnTests(base.ItemizedInventoryBase):
         with self.assertRaisesRegex(Exception, "left to return"):
             services.return_items(self.ws, bill, "1=4", "2026-03-06")
         self.assertTrue(return_id)
+
+
+class ReturnNumbersRepeatTests(base.ItemizedInventoryBase):
+    def test_vendor_return_after_customer_returns_keeps_stock_and_ledger_together(self):
+        def post(fields):
+            doc_id = docs.approve_document(self.store, fields)
+            services.post_document(self.ws, doc_id, actor="Test")
+            return doc_id
+        sale = post(self.invoice_fields(posted_on="2026-03-04", lines=[
+            {"description": "W", "quantity": "3", "unit_price": "27.00", "account_id": self.sales, "item_id": "WIDGET"}]))
+        services.return_items(self.ws, sale, "1=1", "2026-03-06")
+        services.return_items(self.ws, sale, "1=1", "2026-03-08")
+        bill = post({"kind": "AP", "party_id": self.vendor, "document_number": "B-9", "posted_on": "2026-03-12",
+                     "tax_rate": "0", "lines": [{"description": "W", "quantity": "4", "unit_price": "50.64",
+                                                 "item_id": "WIDGET", "account_id": self.materials}]})
+        post(self.invoice_fields(number="INV-9002", posted_on="2026-03-13", lines=[
+            {"description": "W", "quantity": "6", "unit_price": "29.00", "account_id": self.sales, "item_id": "WIDGET"}]))
+        services.return_items(self.ws, bill, "1=3", "2026-03-16")
+        result = inventory_posting.reconcile(self.store)
+        self.assertTrue(result["reconciled"], result)
