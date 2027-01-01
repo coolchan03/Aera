@@ -1,6 +1,7 @@
 """Import inbox parsers. Pure logic: no ledger mutation happens here."""
 from dataclasses import dataclass
 from hashlib import sha256
+from html import unescape
 import csv
 import io
 import re
@@ -99,7 +100,7 @@ def parse_ofx(data: bytes):
         fitid = _tag(block, "FITID")
         posted = _ofx_date(_tag(block, "DTPOSTED"))
         amount = _tag(block, "TRNAMT")
-        name = _tag(block, "NAME", required=False) or ""
+        name = unescape(_tag(block, "NAME", required=False) or _tag(block, "MEMO", required=False) or "")
         canonical = "\x1f".join((fitid, posted, amount, name))
         transactions.append(OfxTransaction(fitid, posted, amount, name,
                                            sha256(canonical.encode("utf-8")).hexdigest()))
@@ -123,8 +124,8 @@ def parse_qif(data: bytes):
     except UnicodeDecodeError as error:
         raise ImportFormatError(f"undecodable QIF: {error}") from error
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if not lines or lines[0] != "!Type:Bank":
-        raise ImportFormatError("only !Type:Bank QIF is supported")
+    if not lines or lines[0] not in ("!Type:Bank", "!Type:CCard"):
+        raise ImportFormatError("only !Type:Bank and !Type:CCard QIF are supported")
     records, current = [], {}
     for line in lines[1:]:
         if line == "^":
@@ -138,10 +139,13 @@ def parse_qif(data: bytes):
     for number, record in enumerate(records, start=1):
         if "D" not in record or "T" not in record:
             raise ImportFormatError(f"record {number}: missing date or amount")
-        month, day, year = record["D"].replace("'", "/").split("/")
-        year = int(year)
-        year = year + 2000 if year < 100 else year
-        posted = f"{year:04d}-{int(month):02d}-{int(day):02d}"
+        try:
+            month, day, year = record["D"].replace("'", "/").split("/")
+            year = int(year)
+            year = year + 2000 if year < 100 else year
+            posted = f"{year:04d}-{int(month):02d}-{int(day):02d}"
+        except ValueError:
+            raise ImportFormatError(f"record {number}: date {record['D']!r} is not month/day/year") from None
         amount = record["T"].replace(",", "")
         payee, memo = record.get("P", ""), record.get("M", "")
         canonical = "\x1f".join((posted, amount, payee, memo))

@@ -36,7 +36,7 @@ class ColumnMappingDialog(QDialog):
         self.setWindowTitle("Map CSV columns")
         layout = QFormLayout(self)
         self.combos = {}
-        for field, label in (("date", "Date column (YYYY-MM-DD)"), ("amount", "Amount column"),
+        for field, label in (("date", "Date column"), ("amount", "Amount column"),
                              ("payee", "Payee or description column (optional)")):
             combo = QComboBox()
             if field == "payee":
