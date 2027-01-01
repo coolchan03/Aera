@@ -559,16 +559,32 @@ class RegisterPage(QWidget):
             self.row_error.setText("Select a posted entry first. Nothing was changed.")
             return
         if values is None:
-            current = next((posting_tags(p) for p in services.tagged_postings(ws)
-                            if p["command_id"] == item.command_id), {})
+            posting = next((p for p in services.tagged_postings(ws) if p["command_id"] == item.command_id),
+                           {"splits": [], "description": ""})
             dialog = QDialog(self)
             dialog.setWindowTitle("Job, department and fund")
             form = QFormLayout(dialog)
+            names = services.company_types(ws)[1]
+            target = QComboBox()
+            target.setAccessibleName("Applies to")
+            target.addItem("The whole entry", "")
+            for account, _value in posting["splits"]:
+                if target.findData(account) < 0:
+                    target.addItem(f"Only the {names.get(account, account)} line", account)
+            form.addRow("Applies to", target)
             edits = {}
             for word in TAG_WORDS:
-                edits[word] = QLineEdit(current.get(word, ""))
+                edits[word] = QLineEdit(posting_tags(posting).get(word, ""))
                 edits[word].setAccessibleName(word.capitalize())
                 form.addRow(word.capitalize(), edits[word])
+
+            def show(_index):
+                chosen = target.currentData()
+                saved = (posting.get("tags") or {}).get("lines", {}).get(chosen, {}) if chosen else posting_tags(posting)
+                for word, edit in edits.items():
+                    edit.setText(saved.get(word, ""))
+
+            target.currentIndexChanged.connect(show)
             buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
             buttons.accepted.connect(dialog.accept)
             buttons.rejected.connect(dialog.reject)
@@ -576,6 +592,7 @@ class RegisterPage(QWidget):
             if dialog.exec() != QDialog.Accepted:
                 return
             values = {word: edit.text().strip() for word, edit in edits.items()}
+            values["account"] = target.currentData()
         try:
             services.set_entry_tags(ws, item.command_id, **values)
         except ValueError as error:

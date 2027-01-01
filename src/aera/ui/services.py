@@ -987,18 +987,21 @@ def tag_entries_text(workspace, start, end, kind, value, account_label):
     for posting in tagged_postings(workspace):
         if not start <= posting["posted_on"] <= end:
             continue
-        tag = posting_tags(posting).get(word)
-        if (tag is None and wanted != str(UNASSIGNED).casefold()) or (tag is not None and tag.casefold() != wanted):
-            continue
         for account, amount in posting["splits"]:
+            tag = posting_tags(posting, account).get(word)
+            if (tag is None and wanted != str(UNASSIGNED).casefold()) or (tag is not None and tag.casefold() != wanted):
+                continue
             if (names.get(account) or account) == account_label:
                 lines.append(f"{posting['posted_on']}  {posting.get('description', '')}: {amount}")
     return "\n".join(sorted(lines))
 
 
-def set_entry_tags(workspace, command_id, **tags):
+def set_entry_tags(workspace, command_id, account="", **tags):
     """Set an entry's job, project, class, department, location or fund without touching the entry itself. An empty value removes that
-    tag. These win over [Job: x] style tags in the description."""
+    tag. These win over [Job: x] style tags in the description.
+
+    account (an id or name) limits the tags to that account's line of the entry, so one split across two jobs
+    can be told apart."""
     _permit(workspace, "records")
     from aera.company_records import update_group
     from aera.postings import read_postings
@@ -1014,13 +1017,33 @@ def set_entry_tags(workspace, command_id, **tags):
         if len(value) > 64 or any(ch in value for ch in "[]\n"):
             raise ValueError(f"A {word} name is at most 64 characters, on one line, without square brackets.")
         clean[word] = value
-    if not any(p["command_id"] == command_id for p in read_postings(CompanyStore(workspace.path))):
+    posting = next((p for p in read_postings(CompanyStore(workspace.path)) if p["command_id"] == command_id), None)
+    if posting is None:
         raise ValueError("That entry is not in the saved postings. Nothing was changed.")
+    account = str(account or "").strip()
+    if account:
+        names = company_types(workspace)[1]
+        found = [a for a, _v in posting["splits"] if account in (a, names.get(a)) or
+                 account.casefold() == str(names.get(a, "")).casefold()]
+        if not found:
+            raise ValueError(f"This entry has no line on {account!r}. Nothing was changed.")
+        account = found[0]
 
     def mutate(current):
         current = dict(current) if isinstance(current, dict) else {}
-        merged = {**current.get(command_id, {}), **clean}
-        merged = {word: value for word, value in merged.items() if value}
+        entry = dict(current.get(command_id, {}))
+        lines = dict(entry.pop("lines", {}))
+        target = {**(lines.get(account, {}) if account else entry), **clean}
+        target = {word: value for word, value in target.items() if value}
+        if account:
+            lines.pop(account, None)
+            if target:
+                lines[account] = target
+            merged = entry
+        else:
+            merged = target
+        if lines:
+            merged = {**merged, "lines": lines}
         if merged:
             current[command_id] = merged
         else:

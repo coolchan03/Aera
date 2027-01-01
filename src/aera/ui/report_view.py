@@ -69,14 +69,18 @@ _TAG = re.compile(r"\[(job|project|class|department|location|fund):\s*([^\]]+?)\
 TAG_WORDS = tuple(TAG_REPORTS.values())
 
 
-def posting_tags(posting):
+def posting_tags(posting, account=None):
     """The job, project, class, department, location and fund of one saved entry: tags set on the entry (the "tags" key that
-    services adds from the entry_tags records) win over [Job: x] style tags in its description."""
+    services adds from the entry_tags records) win over [Job: x] style tags in its description. With an account,
+    tags set on that account's line of the entry win over the entry's own."""
     found = {m.group(1).lower(): m.group(2) for m in _TAG.finditer(posting.get("description") or "")}
-    found.update({word: value for word, value in (posting.get("tags") or {}).items() if value})
+    saved = posting.get("tags") or {}
+    found.update({word: value for word, value in saved.items() if value and word != "lines"})
+    if account is not None:
+        found.update({word: value for word, value in saved.get("lines", {}).get(account, {}).items() if value})
     return found
 EXPORT_FORMATS = ("csv", "html", "xlsx", "pdf")
-COLUMN_CHOICES = (("total", "Total only"), ("year", "Years"), ("quarter", "Quarters"), ("month", "Months"))
+COLUMN_CHOICES = (("total", "Total only"), ("percent", "Total and percent"), ("year", "Years"), ("quarter", "Quarters"), ("month", "Months"))
 MAX_PERIOD_COLUMNS = 60
 # Leading text columns of each report that can be compared across periods. Other columns are amounts.
 _LABEL_COLUMNS = {"profit_and_loss": 2, "balance_sheet": 2, "trial_balance": 1, "cash_flow": 1}
@@ -108,6 +112,23 @@ def _title(kind, start, end, demo):
     return f"{label} {period}{flag}"
 
 
+_PERCENT_OF = {"profit_and_loss": ("Total income", "% of income"),
+               "balance_sheet": ("Total assets", "% of assets")}
+
+
+def _with_percent(result):
+    """Each amount beside its share of total income (profit and loss) or total assets (balance sheet)."""
+    if result.state != "ok":
+        return result
+    if result.kind not in _PERCENT_OF:
+        return _unavailable(result.kind, result.title, "Percent is shown on Profit and Loss and Balance Sheet.")
+    label, heading = _PERCENT_OF[result.kind]
+    base = next((Decimal(row[-1]) for row in result.rows[1:] if row[0] == label), Decimal("0"))
+    share = lambda amount: f"{Decimal(amount) * 100 / base:.1f}" if base else ""
+    rows = [(*result.rows[0], heading)] + [(*row, share(row[-1])) for row in result.rows[1:]]
+    return replace(result, rows=tuple(rows), amount_columns=2)
+
+
 def _money(value):
     value = Decimal(value)
     return f"{value if value else Decimal('0'):.2f}"  # never "-0.00"
@@ -124,6 +145,10 @@ def build_report(kind, postings, *, start, end, types, names, demo, account=None
     gives one column per fiscal year, fiscal quarter or month between start and end."""
     if columns not in dict(COLUMN_CHOICES):
         raise ValueError(f"unknown column choice {columns!r}")
+    if columns == "percent":
+        return _with_percent(build_report(kind, postings, start=start, end=end, types=types, names=names, demo=demo,
+                                          account=account, cash_accounts=cash_accounts,
+                                          fiscal_start_month=fiscal_start_month))
     if columns != "total":
         return _compare(kind, postings, columns, fiscal_start_month, start=start, end=end, types=types,
                         names=names, demo=demo, cash_accounts=cash_accounts)
@@ -342,10 +367,12 @@ def _by_tag(kind, postings, splits, types, start, end, names, title):
     word = TAG_REPORTS[kind]
     spelled, tags = {}, {}  # "Kitchen" and "kitchen" are one job; the first spelling is shown
     for posting in postings:
-        found = posting_tags(posting)
-        if word in found:
-            tags[posting["command_id"]] = spelled.setdefault(found[word].casefold(), found[word])
-    splits = [replace(s, dimensions={word: tags[s.transaction_id]} if s.transaction_id in tags else {})
+        for account, _value in posting["splits"]:
+            found = posting_tags(posting, account)
+            if word in found:
+                tags[posting["command_id"], account] = spelled.setdefault(found[word].casefold(), found[word])
+    splits = [replace(s, dimensions={word: tags[s.transaction_id, s.account]}
+                      if (s.transaction_id, s.account) in tags else {})
               for s in splits if start <= s.date <= end]
     if not any(s.dimensions for s in splits):
         return ReportResult(kind, title, (), "no data", f"No entry in this period is tagged. Give an entry a "

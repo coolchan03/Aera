@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QStyleOptionViewItem
 
 from aera.storage import CompanyStore
 from aera.taxora_import import book_sha256
-from aera.ui import sample_company, services, worksheets
+from aera.ui import entry_service, sample_company, services, worksheets
 from aera.ui.shell import MainWindow
 from tests.test_chart_accounts_controlled import ControlledLedgerEngine
 
@@ -55,7 +55,8 @@ class Tests(unittest.TestCase):
 
     def test_adjustment_file_is_described_then_posted(self):
         types, names, _ = services.company_types(self.ws)
-        expense, bank = (next(a for a, t in types.items() if t == kind and "Payroll" not in names[a])
+        postable = {i for i, _n, _k in entry_service.accounts(self.ws)}  # headings refuse entries
+        expense, bank = (next(a for a, t in types.items() if t == kind and a in postable and "Payroll" not in names[a])
                          for kind in ("EXPENSE", "BANK"))
         snapshot = CompanyStore(self.ws.path).read()
         company = snapshot.metadata["company_id"]
