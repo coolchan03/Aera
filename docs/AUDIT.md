@@ -208,7 +208,6 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   released; no company file holds it). The random test_taxora_page failure is fixed.
 
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
-- Report designer: desktop only for calculated rows, calculated columns and templates; the web has none of them.
 - Custom dimensions.
 - Scheduled backups run only when the desktop app opens the company (no background scheduler).
 - Encryption by default for company files; passwords are optional.

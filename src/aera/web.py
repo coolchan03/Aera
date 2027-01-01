@@ -535,7 +535,8 @@ async function show(panel){
    const glAccts=await api('GET','/api/reports/accounts?path='+p);
    let glopts='<option value="">(choose for general ledger)</option>';for(const a of glAccts){glopts+='<option value="'+esc(a.account_id)+'">'+esc(a.name)+'</option>';}
    let exp='';for(const fmt of ['csv','html','xlsx','pdf']){exp+=' <button onclick="exportReport('+hq(fmt)+')">Export '+esc(fmt.toUpperCase())+'</button>';}
-   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="general_ledger_all">General ledger, all accounts</option><option value="audit_trail">Audit trail</option><option value="account_list">Account list</option><option value="customer_contacts">Customer contact list</option><option value="vendor_contacts">Vendor contact list</option><option value="cash_flow">Cash flow</option><option value="by_customer">Sales by customer</option><option value="by_vendor">Purchases by vendor</option><option value="sales_by_item">Sales by item</option><option value="purchases_by_item">Purchases by item</option><option value="sales_by_rep">Sales by sales rep</option><option value="vendors_1099">1099 vendors and W-9s</option><option value="positive_pay">Positive pay (issued checks)</option><option value="profit_and_loss_vs_last_year">Profit and Loss vs Year Before</option><option value="balance_sheet_vs_last_year">Balance Sheet vs Year Before</option><option value="cash_basis_profit_and_loss">Profit and Loss, Cash Basis</option><option value="ar_aging">Accounts Receivable Aging</option><option value="ap_aging">Accounts Payable Aging</option><option value="open_invoices">Open Invoices</option><option value="open_bills">Unpaid Bills</option><option value="customer_statements">Customer Statements</option><option value="customer_statement">Statement for One Customer</option><option value="printed_invoice">Printed Invoice or Bill</option><option value="packing_slip">Packing Slip</option><option value="printed_order">Printed Estimate or Purchase Order</option><option value="inventory_valuation">Inventory Valuation</option><option value="reconciliation_report">Bank Reconciliation</option><option value="journal">Journal</option><option value="unemployment">State unemployment by quarter</option><option value="federal_deposits">Federal payroll deposits</option><option value="tip_credit">Employer tip credit (Form 8846)</option><option value="form_figures">Payroll form figures (941, 940, W-2)</option><option value="state_programs">State payroll programs by quarter</option><option value="state_wage_detail">State wage detail by quarter</option><option value="bank_duplicates">Possible duplicate bank lines</option><option value="sales_tax_figures">Sales tax source figures</option><option value="backup_withholding">Backup withholding (Form 945)</option><option value="by_job">Profit and loss by job</option><option value="by_project">Profit and loss by project</option><option value="by_class">Profit and loss by class</option><option value="by_department">Profit and loss by department</option><option value="by_location">Profit and loss by location</option><option value="by_fund">Profit and loss by fund</option></select></div><div><label>Columns</label><select id="r-columns"><option value="total">Total only</option><option value="percent">Total and percent</option><option value="year">Years</option><option value="quarter">Quarters</option><option value="month">Months</option></select></div><div><label>Dates</label><select id="r-period" onchange="choosePeriod(this.value)"><option value="">Custom</option><option value="this_month">This month</option><option value="last_month">Last month</option><option value="this_quarter">This quarter</option><option value="last_quarter">Last quarter</option><option value="this_year_to_date">This year to date</option><option value="this_year">This year</option><option value="last_year">Last year</option></select></div><div><label>Start</label><input id="r-start" type="date" onchange="customDates()" value="'+new Date().getFullYear()+'-01-01"></div><div><label>End</label><input id="r-end" type="date" onchange="customDates()" value="'+new Date().toLocaleDateString('en-CA')+'"></div><div><label>Account, customer or invoice</label><select id="r-account">'+glopts+'</select></div></div><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
+   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="general_ledger_all">General ledger, all accounts</option><option value="audit_trail">Audit trail</option><option value="account_list">Account list</option><option value="customer_contacts">Customer contact list</option><option value="vendor_contacts">Vendor contact list</option><option value="cash_flow">Cash flow</option><option value="by_customer">Sales by customer</option><option value="by_vendor">Purchases by vendor</option><option value="sales_by_item">Sales by item</option><option value="purchases_by_item">Purchases by item</option><option value="sales_by_rep">Sales by sales rep</option><option value="vendors_1099">1099 vendors and W-9s</option><option value="positive_pay">Positive pay (issued checks)</option><option value="profit_and_loss_vs_last_year">Profit and Loss vs Year Before</option><option value="balance_sheet_vs_last_year">Balance Sheet vs Year Before</option><option value="cash_basis_profit_and_loss">Profit and Loss, Cash Basis</option><option value="ar_aging">Accounts Receivable Aging</option><option value="ap_aging">Accounts Payable Aging</option><option value="open_invoices">Open Invoices</option><option value="open_bills">Unpaid Bills</option><option value="customer_statements">Customer Statements</option><option value="customer_statement">Statement for One Customer</option><option value="printed_invoice">Printed Invoice or Bill</option><option value="packing_slip">Packing Slip</option><option value="printed_order">Printed Estimate or Purchase Order</option><option value="inventory_valuation">Inventory Valuation</option><option value="reconciliation_report">Bank Reconciliation</option><option value="journal">Journal</option><option value="unemployment">State unemployment by quarter</option><option value="federal_deposits">Federal payroll deposits</option><option value="tip_credit">Employer tip credit (Form 8846)</option><option value="form_figures">Payroll form figures (941, 940, W-2)</option><option value="state_programs">State payroll programs by quarter</option><option value="state_wage_detail">State wage detail by quarter</option><option value="bank_duplicates">Possible duplicate bank lines</option><option value="sales_tax_figures">Sales tax source figures</option><option value="backup_withholding">Backup withholding (Form 945)</option><option value="by_job">Profit and loss by job</option><option value="by_project">Profit and loss by project</option><option value="by_class">Profit and loss by class</option><option value="by_department">Profit and loss by department</option><option value="by_location">Profit and loss by location</option><option value="by_fund">Profit and loss by fund</option></select></div><div><label>Columns</label><select id="r-columns"><option value="total">Total only</option><option value="percent">Total and percent</option><option value="year">Years</option><option value="quarter">Quarters</option><option value="month">Months</option></select></div><div><label>Dates</label><select id="r-period" onchange="choosePeriod(this.value)"><option value="">Custom</option><option value="this_month">This month</option><option value="last_month">Last month</option><option value="this_quarter">This quarter</option><option value="last_quarter">Last quarter</option><option value="this_year_to_date">This year to date</option><option value="this_year">This year</option><option value="last_year">Last year</option></select></div><div><label>Start</label><input id="r-start" type="date" onchange="customDates()" value="'+new Date().getFullYear()+'-01-01"></div><div><label>End</label><input id="r-end" type="date" onchange="customDates()" value="'+new Date().toLocaleDateString('en-CA')+'"></div><div><label>Account, customer or invoice</label><select id="r-account">'+glopts+'</select></div></div><div class="row"><div><label>Label</label><input id="r-label"></div><div><label>Formula (rows by name; columns c1, c2, total)</label><input id="r-formula" placeholder="c2 - c1"></div></div><p><button onclick="addCalc('+hq('rows')+')">Add row</button> <button onclick="addCalc('+hq('columns')+')">Add column</button> <button onclick="removeCalc()">Remove added</button></p><div class="row"><div><label>Template name</label><input id="r-template"></div><div><label>Saved templates</label><select id="r-templates"></select></div></div><p><button onclick="saveTemplate()">Save template</button> <button onclick="useTemplate()">Use template</button></p><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
+   state.calc={rows:[],columns:[]};fillTemplates().catch(e=>{$('r-msg').textContent=e.message;});
   }else if(panel==='assets'){
    const d=await api('GET','/api/assets?path='+p);
    state.assets=d;
@@ -666,12 +667,35 @@ async function sendQueued(){
  show('journal');
 }
 async function dropQueued(){if(await ask('Discard waiting entries?','Every entry waiting on this device is removed. They were never posted.',[],'Discard',true)){saveQueue([]);show('journal');}}
+function calcQuery(){const c=state.calc;return c&&(c.rows.length||c.columns.length)?'&calc='+encodeURIComponent(JSON.stringify(c)):'';}
+async function addCalc(axis){
+ const label=$('r-label').value.trim(),formula=$('r-formula').value.trim();
+ if(!label||!formula){$('r-msg').textContent='A calculated row or column needs a label and a formula.';return;}
+ state.calc=state.calc||{rows:[],columns:[]};
+ if(state.calc.rows.concat(state.calc.columns).some(x=>x[0]===label)){$('r-msg').textContent='That label is already used.';return;}
+ state.calc[axis].push([label,formula]);
+ if(!await runReport()){const why=$('r-out').textContent;state.calc[axis].pop();await runReport();$('r-msg').textContent=why;}
+}
+async function removeCalc(){state.calc={rows:[],columns:[]};await runReport();}
+async function fillTemplates(){
+ state.templates=await api('GET','/api/reports/templates?path='+encodeURIComponent(state.path));
+ $('r-templates').innerHTML=state.templates.map((t,i)=>'<option value="'+i+'">'+esc(t.name)+'</option>').join('');
+}
+async function saveTemplate(){
+ try{await api('POST','/api/reports/templates',{path:state.path,name:$('r-template').value,kind:$('r-kind').value,columns:$('r-columns').value,calc:state.calc||{}});$('r-msg').textContent='';await fillTemplates();toast('Template saved.');}catch(e){$('r-msg').textContent=e.message;}
+}
+async function useTemplate(){
+ const t=(state.templates||[])[$('r-templates').value];if(!t){$('r-msg').textContent='No saved template to use.';return;}
+ $('r-kind').value=t.kind;$('r-columns').value=t.columns;$('r-template').value=t.name;state.calc={rows:t.calc.rows.slice(),columns:t.calc.columns.slice()};await runReport();
+}
 async function runReport(){
+ $('r-msg').textContent='';
  try{
   let url='/api/reports?path='+encodeURIComponent(state.path)+'&columns='+$('r-columns').value+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value;
   if($('r-account').value){url+='&account='+encodeURIComponent($('r-account').value);}
+  url+=calcQuery();
   const d=await api('GET',url);
-  if(!d.rows||!d.rows.length){$('r-out').innerHTML='<p class="note">'+esc(d.reason||d.message||'No data.')+'</p>';return;}
+  if(!d.rows||!d.rows.length){$('r-out').innerHTML='<p class="note">'+esc(d.reason||d.message||'No data.')+'</p>';return d.state!=='unavailable';}
   let html='<h3>'+esc(d.title)+'</h3><table>';for(let i=0;i<d.rows.length;i++){html+='<tr>';for(const cell of d.rows[i]){html+=(i===0?'<th>':'<td>')+esc(cell)+(i===0?'</th>':'</td>');}html+='</tr>';}
   $('r-out').innerHTML=html+'</table>';
   $('r-out').querySelectorAll('tr').forEach((tr,i)=>{const entry=i&&(d.entries||{})[(d.ids||[])[i]];if(!entry)return;const cell=tr.querySelectorAll('td')[1];const b=document.createElement('button');b.textContent=entry.description||'Entry';b.className='link';b.title='Show the whole entry';b.onclick=()=>ask(entry.posted_on+' '+entry.description,entry.lines.map(x=>x[0]+': '+x[1]).join('; '),[],'Close');cell.replaceChildren(b);});
@@ -680,11 +704,12 @@ async function runReport(){
   for(const cell of $('r-out').querySelectorAll('td')){const id=ledgers.get(cell.textContent.trim());if(id){const b=document.createElement('button');b.textContent=cell.textContent;b.className='link';b.title='Open the ledger';b.onclick=()=>{$('r-kind').value='general_ledger';$('r-columns').value='total';$('r-account').value=id;runReport();};cell.replaceChildren(b);}}
   if(['by_job','by_project','by_class','by_department','by_location','by_fund'].includes(d.kind)){const head=d.rows[0];
    $('r-out').querySelectorAll('tr').forEach((tr,i)=>{if(i===0)return;const r=d.rows[i];
-    tr.querySelectorAll('td').forEach((td,c)=>{if(c<2||c>=head.length-1||!r[c]||Number(String(r[c]).replace(/,/g,''))===0)return;
+    tr.querySelectorAll('td').forEach((td,c)=>{if(c<2||c>=head.length-1-((state.calc||{}).columns||[]).length||!r[c]||Number(String(r[c]).replace(/,/g,''))===0)return;
      const b=document.createElement('button');b.textContent=r[c];b.className='link';b.title='Show the entries';
      b.onclick=async()=>{try{const t=await api('GET','/api/reports/tag-entries?path='+encodeURIComponent(state.path)+'&kind='+d.kind+'&start='+$('r-start').value+'&end='+$('r-end').value+'&value='+encodeURIComponent(head[c])+'&account='+encodeURIComponent(r[1]));ask(head[c]+': '+r[1],(t.text||'No entries.').split(String.fromCharCode(10)).join('; '),[],'Close');}catch(e){toast(e.message);}};
      td.replaceChildren(b);});});}
- }catch(e){$('r-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
+ }catch(e){$('r-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';return false;}
+ return true;
 }
 async function deletePosting(commandId,nativeId,description,postedOn){
  const got=await ask('Delete this transaction?','The deletion and its reason stay in the history.',[{name:'reason',label:'Reason'},{name:'override',label:'Delete even if it is reconciled',type:'checkbox'}],'Delete',true); if(!got){return;}
@@ -1128,6 +1153,7 @@ async function exportReport(fmt){
  try{
   let url='/api/reports/export?path='+encodeURIComponent(state.path)+'&columns='+$('r-columns').value+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value+'&format='+fmt;
   if($('r-account').value){url+='&account='+encodeURIComponent($('r-account').value);}
+  url+=calcQuery();
   const d=await api('GET',url);
   saveFile(d.filename,d.content_b64);
  }catch(e){$('r-msg').textContent=e.message;}
@@ -1410,7 +1436,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             start = params.get("start", ["2026-01-01"])[0]
             end = params.get("end", ["2026-12-31"])[0]
             account = params.get("account", [None])[0]
-            result = run_report(ws, kind, start, end, account=account, columns=params.get("columns", ["total"])[0])
+            result = services.calculated(
+                run_report(ws, kind, start, end, account=account, columns=params.get("columns", ["total"])[0]),
+                services.calculation(params.get("calc", [""])[0]))
             return _json(self, 200, {"kind": result.kind, "title": result.title, "state": result.state,
                                      "status": result.state, "reason": result.reason,
                                      "message": result.reason, "rows": result.rows,
@@ -1422,6 +1450,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             get = lambda key: params.get(key, [""])[0]
             return _json(self, 200, {"text": services.tag_entries_text(ws, get("start"), get("end"), get("kind"),
                                                                       get("value"), get("account"))})
+        if route == "/api/reports/templates":
+            return _json(self, 200, services.report_templates_list(ws))
         if route == "/api/reports/period":
             start, end = services.company_period_range(ws, params.get("key", [""])[0])
             return _json(self, 200, {"start": start, "end": end})
@@ -1518,7 +1548,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             if fmt not in ("csv", "html", "xlsx", "pdf"):
                 raise ApiError(400, "format must be csv, html, xlsx or pdf")
             return _json(self, 200, services.report_export(ws, kind, start, end, account=account, fmt=fmt,
-                                                          columns=params.get("columns", ["total"])[0]))
+                                                          columns=params.get("columns", ["total"])[0],
+                                                          calc=params.get("calc", [""])[0]))
         if route == "/api/users":
             self._require(session, "users")
             return _json(self, 200, security.list_users(CompanyStore(ws.path)))
@@ -1790,6 +1821,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/assets/delete":
             self._require(session, "records")
             services.delete_asset(ws, body.get("asset_id", ""))
+            return _json(self, 200, {"ok": True})
+        if route == "/api/reports/templates":
+            services.save_report_template(ws, body.get("name", ""), body.get("kind", ""), body.get("columns", "total"),
+                                          json.dumps(body.get("calc") or {}))
             return _json(self, 200, {"ok": True})
         if route == "/api/entries/tags":
             self._require(session, "records")
