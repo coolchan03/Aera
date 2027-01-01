@@ -259,10 +259,14 @@ def printed_order(order, lines, business, contact):
     return rows, 3
 
 
-def sales_credits(doc, write_offs=()):
-    """Credit notes and returns on a document. Bad debt write-offs and early-payment discounts are left out:
-    they are booked to their own account and the sale or purchase still happened."""
-    return sum((Decimal(amount) for credit_id, amount in doc["credits"] if credit_id not in write_offs), ZERO)
+def sales_credits(doc, write_offs=(), dates=None, start="", end="9999-99-99"):
+    """Credit notes and returns on a document dated start..end. Bad debt write-offs and early-payment discounts
+    are left out: they are booked to their own account and the sale or purchase still happened.
+
+    dates: "document/credit id" -> date on the ledger. A credit with no ledger date counts with its document."""
+    dates = dates or {}
+    return sum((Decimal(amount) for credit_id, amount in doc["credits"] if credit_id not in write_offs
+                and start <= dates.get(f"{doc['id']}/{credit_id}", doc["posted_on"]) <= end), ZERO)
 
 
 def _before_tax(doc):
@@ -271,24 +275,31 @@ def _before_tax(doc):
             else Decimal(doc["total"]))
 
 
-def _credited_before_tax(doc, write_offs):
-    """The before-tax part of a document's credit notes."""
-    credited = sales_credits(doc, write_offs)
-    if not credited:
+def _credited_before_tax(doc, write_offs, dates, start, end):
+    """The before-tax part of the credit notes dated start..end. Taken as the difference of running totals, so
+    credits split across periods add up to the whole."""
+    def share(credited):
+        return (_before_tax(doc) * credited / Decimal(doc["total"])).quantize(CENT, rounding=ROUND_HALF_UP)
+
+    inside = sales_credits(doc, write_offs, dates, start, end)
+    if not inside:
         return ZERO
-    return (_before_tax(doc) * credited / Decimal(doc["total"])).quantize(CENT, rounding=ROUND_HALF_UP)
+    upto = sales_credits(doc, write_offs, dates, "", end)
+    return share(upto) - share(upto - inside)
 
 
-def by_item(book, kind, start, end, write_offs=()):
+def by_item(book, kind, start, end, write_offs=(), dates=None):
     """What was sold (AR) or bought (AP), by product or description, before discounts and tax. Credit notes
-    and returns on those documents are taken off in one line."""
+    and returns dated in the period are taken off in one line."""
     totals, names, credited = {}, {}, ZERO
     for doc in book.to_dict()["documents"]:
-        if doc["kind"] != kind or not start <= doc["posted_on"] <= end or (doc.get("details") or {}).get("opening"):
+        details = doc.get("details") or {}
+        if doc["kind"] != kind or details.get("opening") or not details.get("lines"):
             continue
-        if (doc.get("details") or {}).get("lines"):
-            credited += _credited_before_tax(doc, write_offs)
-        for line in (doc.get("details") or {}).get("lines", []):
+        credited += _credited_before_tax(doc, write_offs, dates, start, end)
+        if not start <= doc["posted_on"] <= end:
+            continue
+        for line in details["lines"]:
             label = str(line.get("item_id") or line.get("description") or "(no description)").strip()
             key = names.setdefault(label.casefold(), label)
             quantity, amount = totals.get(key, (ZERO, ZERO))
@@ -304,16 +315,19 @@ def by_item(book, kind, start, end, write_offs=()):
     return rows, 2
 
 
-def by_rep(book, reps, start, end, write_offs=()):
-    """Invoices before tax, less credit notes and returns, by the customer's sales rep. None when there are no invoices."""
+def by_rep(book, reps, start, end, write_offs=(), dates=None):
+    """Invoices before tax, less credit notes and returns, by the customer's sales rep. None when there is nothing."""
     totals = {}
     for doc in book.to_dict()["documents"]:
         details = doc.get("details") or {}
-        if doc["kind"] != "AR" or not start <= doc["posted_on"] <= end or details.get("opening"):
+        if doc["kind"] != "AR" or details.get("opening"):
             continue
-        amount = _before_tax(doc) - _credited_before_tax(doc, write_offs)
+        invoiced = start <= doc["posted_on"] <= end
+        credited = _credited_before_tax(doc, write_offs, dates, start, end)
+        if not invoiced and not credited:
+            continue
         rep = reps.get(doc["party"]) or "(no sales rep)"
-        totals[rep] = totals.get(rep, ZERO) + amount
+        totals[rep] = totals.get(rep, ZERO) + (_before_tax(doc) if invoiced else ZERO) - credited
     if not totals:
         return None
     return ([["Sales rep", "Invoiced before tax"]] + [[r, _money(totals[r])] for r in sorted(totals, key=str.casefold)]
