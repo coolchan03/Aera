@@ -150,6 +150,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   through the pay run service (earlier 2027 tests called the calculator directly and missed it). Reconciliation
   changes now run to today. The pre55 release failed on a test that assumed the current year was 2026.
 
+- 2027-01-01 pass 49: year-end reports checked; balance sheet splits earlier years from current earnings.
+  Windows native suite passed on pre56.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.

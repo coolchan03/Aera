@@ -1,4 +1,4 @@
-Aera 1.0.0-pre56 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre57 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,10 +13,6 @@ Aera 1.0.0-pre56 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre54**
-- IMPORTANT: every pay run made in Aera for a 2027 pay date was figured with 2026 tax tables. Check for 2027
-  pay runs, void any that were approved, and make them again in this version. Drafts figured that way can no
-  longer be approved.
-- Fixed: reconciling a statement after its date ignored transactions changed or deleted since that date.
-- Locking a period now records the signed-in user in the Audit Trail.
-- Corrected two messages that said a period could not be reopened and that stock returns did not exist.
+**New since 1.0.0-pre56**
+- The balance sheet now shows profit from earlier fiscal years on its own line, "Earnings from earlier years",
+  and "Current earnings" is this fiscal year only. Totals are unchanged.
