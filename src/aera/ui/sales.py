@@ -8,7 +8,7 @@ import io
 import csv
 import uuid
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from aera import arap_posting, itemized_documents
 from aera.ar_ap import ReceivablesBook
@@ -389,6 +389,8 @@ def pay_bills(workspace, chosen, day, pay_from, kind="AP"):
             raise ValueError(f"{doc['id']} is not {'a bill' if kind == 'AP' else 'an invoice'}.")
         if doc["id"] not in links:
             raise ValueError(f"{doc['id']} is not in the ledger yet. Post it first.")
+        if value != round(value, 2):
+            raise ValueError(f"{doc['id']}: {amount} has a fraction of a cent.")
         if not 0 < value <= balance:
             raise ValueError(f"{doc['id']}: pay more than zero and no more than the {balance:.2f} open.")
         ready.append((doc["id"], value))
@@ -428,13 +430,21 @@ def search(workspace, text):
     wanted = str(text).strip().lower()
     if not wanted:
         raise ValueError("Type a name, a number, an amount or a word to find.")
-    plain = wanted.replace(",", "").replace("$", "")
+
+    def number(value):
+        try:
+            result = abs(Decimal(amounts.plain(value)))
+        except InvalidOperation:
+            return None
+        return result if result.is_finite() else None
+
+    sought = number(wanted)  # "1,200" and "$1,200" find 1200.00
     parties = services.list_parties(workspace)
     names = {p["id"]: p["name"] for p in parties}
     found = []
 
     def match(*values):
-        return any(wanted in str(v).lower() or plain == str(v).lower().lstrip("-") for v in values if v)
+        return any(wanted in str(v).lower() or (sought is not None and number(v) == sought) for v in values if v)
 
     for p in parties:
         if match(p["name"], p.get("email"), p.get("phone"), p.get("address")):

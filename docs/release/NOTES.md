@@ -1,4 +1,4 @@
-Aera 1.0.0-pre65 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre66 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,7 +13,6 @@ Aera 1.0.0-pre65 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre64**
-- Fixed: Make deposits still offered money that had since been refunded, such as a cancelled sales receipt.
-  If you used a holding account, check that its balance is not below zero.
-- Budget amounts typed as 1,200.00 or $1,200 are accepted.
+**New since 1.0.0-pre65**
+- Fixed: searching for an amount typed as 1,200 or $1,200 found nothing.
+- Pay bills and Receive payments refuse an amount with a fraction of a cent.
