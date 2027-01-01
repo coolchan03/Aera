@@ -134,7 +134,7 @@ def build_report(kind, postings, *, start, end, types, names, demo, account=None
     splits = postings_to_splits(postings)
     try:
         if kind == "trial_balance":
-            return _trial_balance(splits, end, names, title, types or {}, signed)
+            return _trial_balance(splits, end, names, title, types or {}, signed, fiscal_start_month)
         if kind == "general_ledger":
             return _general_ledger(splits, account, start, end, names, title, postings)
         if kind == "general_ledger_all":
@@ -229,16 +229,42 @@ def _by_name(figures, names):
     return sorted(figures.items(), key=lambda item: (str(_label(item[0], names)).casefold(), item[0]))
 
 
-def _trial_balance(splits, end, names, title, types, signed=False):
-    """Debit and credit columns in chart order. signed gives one balance column, for period comparisons."""
-    tb = reports.trial_balance(splits, end, source_revision=0)
+_EARLIER = "earlier-years"  # not an account id
+
+
+def _year_opened(end, fiscal_start_month):
+    last = date.fromisoformat(end)
+    return date(last.year - (last.month < fiscal_start_month), fiscal_start_month, 1).isoformat()
+
+
+def _trial_balance(splits, end, names, title, types, signed=False, fiscal_start_month=1):
+    """Debit and credit columns in chart order. signed gives one balance column, for period comparisons.
+
+    Income and expense accounts show this fiscal year only; earlier years' profit is one equity line, as on the
+    balance sheet, with no closing entry."""
+    balances = dict(reports.trial_balance(splits, end, source_revision=0).balances)
+    opened = _year_opened(end, fiscal_start_month)
+    old = [s for s in splits if s.date < opened
+           and reports.BALANCE_SHEET_SECTION.get(types.get(s.account, "")) in ("INCOME", "EXPENSE")]
+    if old:
+        gone = {s.split_id for s in old}
+        for account in {s.account for s in old}:
+            kept = [i for i in balances[account].split_ids if i not in gone]
+            amount = balances.pop(account).amount - sum((s.amount for s in old if s.account == account), Decimal("0"))
+            if kept:
+                balances[account] = reports.Figure(amount, tuple(kept))
+        earlier = sum((s.amount for s in old), Decimal("0"))
+        if earlier:
+            balances[_EARLIER] = reports.Figure(earlier, tuple(s.split_id for s in old))
+        types = dict(types, **{_EARLIER: "EQUITY"})
+        names = dict(names or {}, **{_EARLIER: "Earnings from earlier years"})
 
     def place(item):
         kind = types.get(item[0], "")
         return (TYPE_ORDER.index(kind) if kind in TYPE_ORDER else len(TYPE_ORDER),
                 str(_label(item[0], names)).casefold(), item[0])
 
-    found = sorted(tb.balances.items(), key=place)
+    found = sorted(balances.items(), key=place)
     if signed:
         return ReportResult("trial_balance", title,
                             (("Account", "Balance"), *[(_label(a, names), _money(f.amount)) for a, f in found]))
@@ -343,8 +369,7 @@ def _balance_sheet(splits, types, end, names, title, fiscal_start_month=1):
         if section == "Liability":
             rows.append(["Total liabilities", "", _money(bs.total_liabilities)])
     # Profit from before this fiscal year is retained; only this year's is current. No closing entry is needed.
-    last = date.fromisoformat(end)
-    opened = date(last.year - (last.month < fiscal_start_month), fiscal_start_month, 1).isoformat()
+    opened = _year_opened(end, fiscal_start_month)
     earlier = -sum((s.amount for s in splits if s.date < opened
                     and reports.BALANCE_SHEET_SECTION[types[s.account]] in ("INCOME", "EXPENSE")), Decimal("0"))
     if earlier:
