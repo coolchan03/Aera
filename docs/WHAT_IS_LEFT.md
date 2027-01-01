@@ -19,7 +19,7 @@ Current list. The dated sections below are history and parts of them are out of 
 
 Not blocked, not built: custom dimensions beyond job, project, class, department, location and fund; multi-currency
 books (owner said what works now is enough); a background backup scheduler while the app is closed; Plaid; a further
-design pass toward QuickBooks and SlowBooks.
+design changes beyond the QuickBooks-style menus, icon bar and Home page already on the desktop.
 
 Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS.md`; the order of the next work is in
 `docs/BASELINE_2027-01-01.md`. Only milestone M01 is formally accepted
