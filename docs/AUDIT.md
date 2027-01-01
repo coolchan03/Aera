@@ -162,8 +162,11 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 52: check printing (long words, unprintable letters, fractional cents, who voided).
   Windows native suite passed on pre59. Not tried: printing on check stock.
 
+- 2027-01-01 pass 53: bank file import (US dates and amounts, card QIF, OFX names). Gap: a CSV with separate
+  debit and credit columns still cannot be mapped.
+
 - 2027-01-01 accounting, payroll and Taxora pass: see `docs/BASELINE_2027-01-01.md` for findings and fixes, and
-  `PROGRESS.md` for the test counts.
+  `PROGRESS.md` for the test counts. Windows native suite passed.
 
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited.

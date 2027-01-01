@@ -17,7 +17,7 @@ import csv
 import io
 from dataclasses import dataclass
 
-from aera import security
+from aera import amounts, security
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -61,7 +61,10 @@ def resolve_format(data, filename):
 
 def _amount(text, where):
     try:
-        value = Decimal(text.strip())
+        raw = text.strip()
+        if raw.startswith("(") and raw.endswith(")"):  # banks write money out as (45.00)
+            raw = "-" + raw[1:-1].strip()
+        value = Decimal(amounts.plain(raw))
     except (InvalidOperation, AttributeError):
         raise BankFileError(f"{where}: amount {text!r} is not a decimal number") from None
     if not value.is_finite():
@@ -72,10 +75,16 @@ def _amount(text, where):
 
 
 def _date(text, line):
+    """YYYY-MM-DD, or month/day/year as US banks write it."""
     try:
-        return date.fromisoformat(text.strip()).isoformat()
+        value = text.strip()
+        parts = value.split("/")
+        if len(parts) == 3 and len(parts[2]) in (2, 4):
+            year = int(parts[2]) + (2000 if len(parts[2]) == 2 else 0)
+            return date(year, int(parts[0]), int(parts[1])).isoformat()
+        return date.fromisoformat(value).isoformat()
     except (ValueError, AttributeError):
-        raise BankFileError(f"line {line}: date {text!r} is not YYYY-MM-DD") from None
+        raise BankFileError(f"line {line}: date {text!r} is not YYYY-MM-DD or month/day/year") from None
 
 
 def _csv_transactions(data, mapping):

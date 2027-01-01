@@ -4,7 +4,7 @@ Aera Desktop is a Windows-first accounting application under development, intend
 
 ## Where it stands
 
-Version 1.0.0-pre60. [docs/BASELINE_2027-01-01.md](docs/BASELINE_2027-01-01.md) has the latest findings and the order of
+Version 1.0.0-pre61. [docs/BASELINE_2027-01-01.md](docs/BASELINE_2027-01-01.md) has the latest findings and the order of
 the next work, [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md) what is open or blocked, and
 [docs/AUDIT.md](docs/AUDIT.md) what each pass checked and fixed.
 
