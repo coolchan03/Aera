@@ -1,20 +1,20 @@
 {
   "workflow": "windows-native-gate",
-  "result": "failed",
-  "exit_code": 1,
+  "result": "passed",
+  "exit_code": 0,
   "timed_out": false,
-  "duration_seconds": 2531.39,
-  "recorded_at_utc": "2027-01-01T14:44:21.200229+00:00",
+  "duration_seconds": 1897.04,
+  "recorded_at_utc": "2027-01-01T16:05:42.246162+00:00",
   "runner": {
     "os": "Windows",
     "arch": "X64",
-    "name": "GitHub Actions 1000008006",
+    "name": "GitHub Actions 1000008026",
     "image": "win25-vs2026"
   },
   "github": {
-    "run_id": "53148751096",
+    "run_id": "53159411434",
     "run_attempt": "1",
-    "head_sha": "b3d7a3b7d8e804b93227450794dbfca88cec50a2",
+    "head_sha": "1ab1786ff8d976e09140a8ceb8ec63e11b6808bc",
     "ref": "claude/inspiring-knuth-gom0cn"
   },
   "command": [
@@ -31,13 +31,13 @@
     "AERA_GNUCASH_BUILD_DIR": "D:/a/Aera/Aera/build/gnucash-engine"
   },
   "counts": {
-    "passed": 2507,
-    "failed": 1,
+    "passed": 2509,
+    "failed": 0,
     "skipped": 4,
     "errors": 0,
     "subtests_passed": 867,
     "subtests_failed": 0,
-    "summary": "1 failed, 2507 passed, 4 skipped, 867 subtests passed in 2526.96s (0:42:06)"
+    "summary": "2509 passed, 4 skipped, 867 subtests passed in 1893.67s (0:31:33)"
   },
   "log_file": "build\\native-gate-logs\\pytest.log",
   "log_tail": [
@@ -63,34 +63,19 @@
     "........................................................................ [ 54%]",
     ".......................................................... [ 56%]",
     "............................................................ [ 58%]",
-    "...................................................................F [ 61%]",
+    ".................................................................... [ 61%]",
     "..................................................................... [ 64%]",
     "................................................................................................. [ 68%]",
-    "s...................................s.............................. [ 70%]",
-    ".......................................................... [ 73%]",
+    ".s...................................s....................................................................................... [ 73%]",
     "........................................................................ [ 76%]",
-    "...s.................. [ 76%]",
-    "..................................... [ 78%]",
-    "......................................................................................................................... [ 83%]",
+    "....s................. [ 76%]",
+    ".............................................................................................................................................................. [ 83%]",
     ".................................................................. [ 85%]",
     "........................................................................ [ 88%]",
     "........................................................................ [ 91%]",
     "........................................................................ [ 94%]",
     "........................................................................ [ 97%]",
-    "...................................................................      [100%]",
-    "================================== FAILURES ===================================",
-    "_________ SbomTests.test_committed_sbom_is_current_and_deterministic __________",
-    "",
-    "self = <test_release_metadata.SbomTests testMethod=test_committed_sbom_is_current_and_deterministic>",
-    "",
-    "    def test_committed_sbom_is_current_and_deterministic(self):",
-    "        code, err = _quiet(make_sbom.main, [\"--check\"])",
-    ">       self.assertEqual(code, 0, err)",
-    "E       AssertionError: 1 != 0 : SBOM check failed: D:\\a\\Aera\\Aera\\docs\\release\\sbom.cdx.json is out of date. Run scripts/make_sbom.py to regenerate it.",
-    "",
-    "tests\\test_release_metadata.py:55: AssertionError",
-    "=========================== short test summary info ===========================",
-    "FAILED tests/test_release_metadata.py::SbomTests::test_committed_sbom_is_current_and_deterministic - AssertionError: 1 != 0 : SBOM check failed: D:\\a\\Aera\\Aera\\docs\\release\\sbom.cdx.json is out of date. Run scripts/make_sbom.py to regenerate it.",
-    "1 failed, 2507 passed, 4 skipped, 867 subtests passed in 2526.96s (0:42:06)"
+    "....................................................................     [100%]",
+    "2509 passed, 4 skipped, 867 subtests passed in 1893.67s (0:31:33)"
   ]
 }
