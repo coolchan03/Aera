@@ -162,6 +162,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 52: check printing (long words, unprintable letters, fractional cents, who voided).
   Windows native suite passed on pre59. Not tried: printing on check stock.
 
+- 2027-01-01 accounting, payroll and Taxora pass: see `docs/BASELINE_2027-01-01.md` for findings and fixes, and
+  `PROGRESS.md` for the test counts.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
@@ -172,7 +175,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Vendor credits applied across bills; audit history for list records.
+- How customer deposits not used on an invoice should count on the cash basis.
+- Reconciliation: hide entries after the statement date, and mark cleared through a date.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.
