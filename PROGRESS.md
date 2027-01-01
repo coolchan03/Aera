@@ -1008,3 +1008,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 46: consistent amount entry; 1.0.0-pre54.
 - Pass 47: lock actor and outdated messages; 1.0.0-pre55.
 - Pass 48: 2027 pay runs used 2026 tables (fixed); reconciliation change window; 1.0.0-pre56.
+- Pass 49: balance sheet earlier-years line; 1.0.0-pre57.

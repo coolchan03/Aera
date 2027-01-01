@@ -144,7 +144,7 @@ def build_report(kind, postings, *, start, end, types, names, demo, account=None
         if kind == "profit_and_loss":
             return _profit_and_loss(splits, types, start, end, names, title)
         if kind == "balance_sheet":
-            return _balance_sheet(splits, types, end, names, title)
+            return _balance_sheet(splits, types, end, names, title, fiscal_start_month)
         if kind in TAG_REPORTS:
             return _by_tag(kind, postings, splits, types, start, end, names, title)
         return _cash_flow(splits, types, cash_accounts, start, end, names, title)
@@ -177,7 +177,7 @@ def _compare(kind, postings, grain, fiscal_start_month, *, start, end, types, na
     """The single-period report run once per period, merged by account id (never by name)."""
     def single(low, high):
         return build_report(kind, postings, start=low, end=high, types=types, names={}, demo=demo,
-                            cash_accounts=cash_accounts, signed=True)
+                            cash_accounts=cash_accounts, signed=True, fiscal_start_month=fiscal_start_month)
 
     heading = f"by {grain}"
     if kind not in _LABEL_COLUMNS:
@@ -335,14 +335,21 @@ def _by_tag(kind, postings, splits, types, start, end, names, title):
     return ReportResult(kind, title, tuple(rows), amount_columns=len(values) + 1)
 
 
-def _balance_sheet(splits, types, end, names, title):
+def _balance_sheet(splits, types, end, names, title, fiscal_start_month=1):
     bs = reports.balance_sheet(splits, types, end, source_revision=0)
     rows = [["Section", "Account", "Amount"]]
     for section, figures in (("Asset", bs.assets), ("Liability", bs.liabilities), ("Equity", bs.equity)):
         rows += [[section, _label(a, names), _money(f.amount)] for a, f in _by_name(figures, names)]
         if section == "Liability":
             rows.append(["Total liabilities", "", _money(bs.total_liabilities)])
-    rows.append(["Current earnings", "", _money(bs.current_earnings)])
+    # Profit from before this fiscal year is retained; only this year's is current. No closing entry is needed.
+    last = date.fromisoformat(end)
+    opened = date(last.year - (last.month < fiscal_start_month), fiscal_start_month, 1).isoformat()
+    earlier = -sum((s.amount for s in splits if s.date < opened
+                    and reports.BALANCE_SHEET_SECTION[types[s.account]] in ("INCOME", "EXPENSE")), Decimal("0"))
+    if earlier:
+        rows.append(["Earnings from earlier years", "", _money(earlier)])
+    rows.append(["Current earnings", "", _money(bs.current_earnings - earlier)])
     rows.append(["Total equity", "", _money(bs.total_equity + bs.current_earnings)])
     rows.append(["Total assets", "", _money(bs.total_assets)])
     rows.append(["Total liabilities and equity", "",

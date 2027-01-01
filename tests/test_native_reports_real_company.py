@@ -115,7 +115,8 @@ class NativeRealCompanyReportTests(unittest.TestCase):
             self.assertEqual(bs_rows[("Liability", "Loans payable")], "15.00")
             self.assertEqual(bs_rows[("Equity", "Opening equity")], "200.00")
             summary = {row[0]: row[2] for row in bs.rows[1:] if not row[1]}
-            self.assertEqual(summary["Current earnings"], "347.15")
+            self.assertEqual(summary["Earnings from earlier years"], "50.00")  # the 2025 receipt
+            self.assertEqual(summary["Current earnings"], "297.15")  # 2026 net income
             self.assertEqual(summary["Total assets"], "562.15")
             self.assertEqual(summary["Total liabilities and equity"], "562.15")
 
