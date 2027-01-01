@@ -67,13 +67,31 @@ def _runs(workspace):
     return runs_with_openings(workspace)
 
 
-def vendor_payments(workspace):
-    """(vendor id, date, amount) for every payment recorded on a bill."""
-    book = load_state(_store(workspace)).get("receivables")
+def vendor_payments(workspace, *, by_card=False):
+    """(vendor id, date, amount) for money paid on bills, less refunds of it. by_card gives the payments made
+    from a credit card account instead: the card company reports those on Form 1099-K, so they stay off 1099-NEC."""
+    from aera import arap_posting
+    from aera.ui import services
+    state = load_state(_store(workspace))
+    book = state.get("receivables")
     if book is None:
         return []
-    return [(doc["party"], on, amount) for doc in book.to_dict()["documents"] if doc["kind"] == "AP"
-            for _payment_id, amount, on in doc["payments"] if on]
+    paid_from = state.get(arap_posting.DEPOSIT_TO_GROUP) or {}
+    types = services.company_types(workspace)[0]
+    links = arap_posting.read_links(CompanyStore(workspace.path))
+    out = []
+    for doc in book.to_dict()["documents"]:
+        if doc["kind"] != "AP":
+            continue
+        wanted = {payment_id for payment_id, _amount, _on in doc["payments"]
+                  if (str(types.get(paid_from.get(payment_id), "")).upper() == "CREDIT") == by_card}
+        out += [(doc["party"], on, amount) for payment_id, amount, on in doc["payments"]
+                if on and payment_id in wanted]
+        for refund_id, payment_id, amount in doc["refunds"]:
+            link = links.get(f"{doc['id']}/{refund_id}")
+            if payment_id in wanted:
+                out.append((doc["party"], link.posted_on if link else doc["posted_on"], str(-Decimal(amount))))
+    return out
 
 
 def subjects(workspace):

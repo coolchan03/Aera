@@ -153,6 +153,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 49: year-end reports checked; balance sheet splits earlier years from current earnings.
   Windows native suite passed on pre56.
 
+- 2027-01-01 pass 50: 1099 totals now leave out card payments and take off refunds. Windows native suite
+  passed on pre57.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.

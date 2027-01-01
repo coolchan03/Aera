@@ -813,26 +813,30 @@ def account_list(workspace, end):
 
 
 def vendors_1099(workspace, start, end):
-    """What was paid to each vendor marked for a 1099, and whether their W-9 is on file. Card payments are
-    reported by the card company, so check how each was paid before filing."""
+    """What was paid to each vendor marked for a 1099, less refunds, and whether their W-9 is on file. Payments
+    from a credit card account are shown apart: the card company reports them."""
     from decimal import Decimal
-    from aera.company_records import load_state
     from aera.ui import report_view
-    book = load_state(CompanyStore(workspace.path)).get("receivables")
-    paid = {}
-    for doc in (book.to_dict()["documents"] if book else []):
-        if doc["kind"] != "AP":
-            continue
-        for payment in doc["payments"]:
-            if start <= payment[2] <= end:
-                paid[doc["party"]] = paid.get(doc["party"], Decimal("0")) + Decimal(payment[1])
+    from aera.ui.tax_forms_service import vendor_payments
+
+    def totals(by_card):
+        out = {}
+        for vendor, day, amount in vendor_payments(workspace, by_card=by_card):
+            if start <= day <= end:
+                out[vendor] = out.get(vendor, Decimal("0")) + Decimal(amount)
+        return out
+    paid, card = totals(False), totals(True)
     marked = [p for p in list_parties(workspace) if p["kind"] == "vendor" and p.get("form_1099") == "yes"]
     if not marked:
         return report_view.ReportResult("vendors_1099", "1099 Vendors and W-9s", (), "no data",
                                         "Mark vendors for a 1099 under Customers and vendors.")
-    rows = [["Vendor", "W-9 received", "Paid in period"]]
-    rows += [[p["name"], p.get("w9_received") or "MISSING", f"{paid.get(p['id'], Decimal('0')):.2f}"] for p in marked]
-    return report_view.ReportResult("vendors_1099", f"1099 Vendors and W-9s {start} to {end}", tuple(map(tuple, rows)))
+    carded = any(card.get(p["id"]) for p in marked)
+    rows = [["Vendor", "W-9 received"] + (["Paid by card (not on your 1099)"] if carded else []) + ["Paid in period"]]
+    rows += [[p["name"], p.get("w9_received") or "MISSING"]
+             + ([f"{card.get(p['id'], Decimal('0')):.2f}"] if carded else [])
+             + [f"{paid.get(p['id'], Decimal('0')):.2f}"] for p in marked]
+    return report_view.ReportResult("vendors_1099", f"1099 Vendors and W-9s {start} to {end}", tuple(map(tuple, rows)),
+                                    amount_columns=2 if carded else 1)
 
 
 def positive_pay(workspace, start, end):
