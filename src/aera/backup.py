@@ -104,9 +104,18 @@ def backup_company(company_file, backup_root, *, now=None):
     return {"folder": str(folder), **manifest}
 
 
-def rotate_backups(root, keep):
+def _belongs(folder, company_id, file_name):
+    try:
+        manifest = json.loads((folder / MANIFEST_NAME).read_text(encoding="utf-8"))
+        return manifest.get("company_id") == company_id and manifest.get("file") == file_name
+    except (ValueError, OSError, AttributeError):
+        return False
+
+
+def rotate_backups(root, keep, *, company_id=None, file_name=None):
     """Keep the newest `keep` backup folders under root and remove older ones. Only folders with a
-    backup manifest are considered; other files and folders are left alone."""
+    backup manifest are considered; other files and folders are left alone. Give company_id and file_name
+    when the folder may hold other companies' backups: only that company's are then counted or removed."""
     if type(keep) is not int or keep < 1:
         raise BackupError("keep must be a positive integer")
     folder = Path(root)
@@ -115,6 +124,8 @@ def rotate_backups(root, keep):
     backups = sorted((p for p in folder.iterdir()
                       if p.is_dir() and (p / MANIFEST_NAME).is_file() and not p.name.startswith(".")),
                      key=lambda p: p.name, reverse=True)
+    if company_id is not None:
+        backups = [p for p in backups if _belongs(p, company_id, file_name)]
     removed = []
     for old in backups[keep:]:
         shutil.rmtree(old)
