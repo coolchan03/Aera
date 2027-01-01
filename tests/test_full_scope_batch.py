@@ -179,7 +179,7 @@ class TaxoraImportTests(Base):
             import_adjustments(self.service, self.path, [self._proposal(scope="tax_only")], actor="a", approved=True)
         with self.assertRaises(TaxoraImportError):
             import_adjustments(self.service, self.path, [self._proposal(value="1.00")], actor="a", approved=True,
-                               current_book_sha256="b" * 64)
+                               hash_books=lambda _postings: "b" * 64)
         bad = self._proposal()
         bad["company_id"] = str(uuid4())
         with self.assertRaises(TaxoraImportError):

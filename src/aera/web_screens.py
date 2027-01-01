@@ -11,6 +11,7 @@ from aera import terms
 from aera.company_records import load_state, update_group
 from aera.security import require_permission
 from aera.storage import CompanyStore
+from aera.ui.party_credits import PartyCreditsSheet
 from aera.ui.taxora_sheet import TaxoraSheet
 from aera.ui import (book_links, check_service, payroll_actions, rules_service, services, tax_forms_service,
                      worksheet_logic as wl)
@@ -675,11 +676,11 @@ class PayrollActions(Screen):
 
 class Credits(Screen):
     key, title = "credits", "Credit notes and refunds"
-    hint = "Choose an invoice or bill, then give a credit note or a refund."
+    hint = ("Choose an invoice or bill, then give a credit note against what is open, or refund its latest payment. "
+            "For a credit that is not for one invoice or bill, use Credits on account.")
 
     def fields(self, ws):
-        return [_field("amount", "Amount"), _field("date", "Date", _today()),
-                _field("account", "Offset or bank account", "Operating bank")]
+        return [_field("amount", "Amount"), _field("date", "Date", _today())]
 
     def tables(self, ws):
         names = {p["id"]: p["name"] for p in services.list_parties(ws)}
@@ -693,15 +694,17 @@ class Credits(Screen):
                 _action("refund", "Refund", "post", engine=True, pick="documents")]
 
     def run(self, ws, action, values, tables, user):
-        run = {"credit": services.credit_document, "refund": services.refund_document}.get(action)
-        if run is None:
+        number, amount, day = (str(values.get(k, "")).strip() for k in ("row", "amount", "date"))
+        if action == "credit":
+            identity = services.credit_document(ws, number, amount, day)
+        elif action == "refund":
+            payments = services.document_payments(ws, number)
+            if not payments:
+                raise ValueError(f"{number} has no payment to refund.")
+            identity = services.refund_document(ws, number, payments[-1][0], amount, day)
+        else:
             return super().run(ws, action, values, tables, user)
-        _types, names, _cash = services.company_types(ws)
-        account = next((i for i, n in names.items() if n.lower() == str(values.get("account", "")).lower()), None)
-        if account is None:
-            raise ValueError("There is no account with that name.")
-        run(ws, values.get("row", ""), values.get("amount", ""), values.get("date", ""), account)
-        return Result(message="Recorded.")
+        return Result(message=f"{identity} is recorded and posted.")
 
 
 # --- loans, leases, assets, bank imports, entry tags and group sign-ins ----------------------------------------
@@ -1757,6 +1760,13 @@ def _discount(sheet, data, values):
     return Result(tables={"discount": []}, message=message)
 
 
+def _credit_step(action, clears=None):
+    def run(sheet, data, values):
+        message = getattr(sheet, action)(data)
+        return Result(tables={clears: []} if clears else {}, message=message)
+    return run
+
+
 def _extra(name, label, permission, run, fields=(), engine=False):
     return (_action(name, label, permission, engine, tables=True), list(fields), run)
 
@@ -1777,6 +1787,10 @@ SCREENS = {screen.key: screen for screen in (
         "enter", "Enter what is due", "post", _enter_due, [], True)]),
     SheetScreen("paybills", wl.PayBillsSheet, extra=[_extra(
         "pay", "Pay these bills", "post", _pay_bills, [], True)]),
+    SheetScreen("partycredits", PartyCreditsSheet, extra=[
+        _extra("record", "Record the credit", "post", _credit_step("record", "credit"), [], True),
+        _extra("use", "Use these credits", "post", _credit_step("use", "use"), [], True),
+        _extra("undo", "Undo a credit", "post", _credit_step("undo"), [], True)]),
     SheetScreen("cancelreceipt", wl.CancelReceiptSheet, extra=[_extra(
         "cancel", "Cancel the receipt", "post", _cancel_receipt, [], True)]),
     SheetScreen("paysalestax", wl.PaySalesTaxSheet, extra=[_extra(

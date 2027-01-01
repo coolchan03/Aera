@@ -4,6 +4,8 @@ from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from aera.ar_ap import APPLIED
+
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 BUCKETS = (30, 60, 90)
@@ -46,6 +48,12 @@ def open_documents(book, kind, as_of, names):
             age = (date.fromisoformat(as_of) - date.fromisoformat(doc["posted_on"])).days
             found.append((names.get(doc["party"], doc["party"]), doc["posted_on"], doc["id"], age,
                           Decimal(doc["total"]), balance))
+    for credit in book.credit_sources(kind):
+        unused = book.credit_open(credit["id"], as_of)
+        if unused:
+            age = (date.fromisoformat(as_of) - date.fromisoformat(credit["on"] or as_of)).days
+            found.append((names.get(credit["party"], credit["party"]), credit["on"], f"Credit {credit['id']}", age,
+                          -credit["amount"], -unused))
     for name, posted, number, age, total, balance in sorted(found, key=lambda f: (f[0].casefold(), f[1], f[2])):
         rows.append([name, number, posted, str(age), _money(total), _money(balance)])
         total_open += balance
@@ -58,6 +66,15 @@ def statements(book, start, end, names, links):
     payment, credit and refund dated start..end, and the balance due. Credits and refunds take the date of
     their ledger entry, or of their invoice when they were never posted."""
     events = defaultdict(list)
+    used = {u["id"] for u in book.credit_uses() if u["doc_id"]}  # the credit itself is listed, not each use
+    for credit in book.credit_sources("AR"):
+        lines = events[credit["party"]]
+        word = "Deposit not applied" if credit["deposit"] else "Credit"
+        lines.append((credit["on"], 2, f"{word} {credit['id']}", -credit["amount"]))
+        lines += [(u["on"], 3, f"Credit {credit['id']} paid out", u["amount"])
+                  for u in book.credit_uses(credit["id"]) if not u["doc_id"]]
+        if credit["cancelled_on"]:
+            lines.append((credit["cancelled_on"], 3, f"Credit {credit['id']} cancelled", credit["amount"]))
     for doc in book.to_dict()["documents"]:
         if doc["kind"] != "AR":
             continue
@@ -69,9 +86,9 @@ def statements(book, start, end, names, links):
         lines = events[doc["party"]]
         lines.append((doc["posted_on"], 0, f"Invoice {doc['id']}", Decimal(doc["total"])))
         lines += [(on or doc["posted_on"], 1, f"Payment {pid} on {doc['id']}", -Decimal(amount))
-                  for pid, amount, on in doc["payments"]]
+                  for pid, amount, on in doc["payments"] if pid not in used]
         lines += [(dated(cid), 2, f"Credit {cid} on {doc['id']}", -Decimal(amount))
-                  for cid, amount in doc["credits"]]
+                  for cid, amount in doc["credits"] if cid not in used]
         lines += [(dated(rid), 3, f"Refund {rid} on {doc['id']}", Decimal(amount))
                   for rid, _payment, amount in doc["refunds"]]
     rows = [["Customer", "Date", "Item", "Amount", "Balance"]]
@@ -176,6 +193,23 @@ def cash_basis_entries(postings, book, links, types):
         owed = owed or control(posting, kind)
         add(posting, "out", posting["posted_on"], [(a, -v, held) for a, v, held in lines_of(posting, owed)])
 
+    for credit in book.credit_sources():
+        posting = by_id.get(getattr(links.get(f"credit:{credit['id']}"), "command_id", None))
+        if credit["deposit"] or posting is None:
+            continue
+        owed = control(posting, credit["kind"])
+        take_out(posting["command_id"], owed, credit["kind"])
+        cancelled = links.get(f"credit:{credit['id']}/cancelled")
+        if cancelled:
+            take_out(cancelled.command_id, owed, credit["kind"])
+        lines, out = lines_of(posting, owed), ZERO
+        done = [ZERO] * len(lines)
+        for index, use in enumerate(u for u in book.credit_uses(credit["id"]) if not u["doc_id"]):
+            out += use["amount"]  # money that changed hands on the credit counts when it did
+            due = [(v * out / credit["amount"]).quantize(CENT, rounding=ROUND_HALF_UP) for _a, v, _held in lines]
+            add(posting, f"credit-{index + 1}", use["on"],
+                [(a, now - before, held) for (a, _v, held), now, before in zip(lines, due, done)])
+            done = due
     for doc in book.to_dict()["documents"]:
         link = links.get(doc["id"])
         posting = by_id.get(link.command_id) if link else None
@@ -301,7 +335,22 @@ def printed_order(order, lines, business, contact):
 def sales_credits(doc, write_offs=()):
     """Credit notes and returns on a document. Bad debt write-offs and early-payment discounts are left out:
     they are booked to their own account and the sale or purchase still happened."""
-    return sum((Decimal(amount) for credit_id, amount in doc["credits"] if credit_id not in write_offs), ZERO)
+    return sum((Decimal(amount) for credit_id, amount in doc["credits"]
+                if credit_id not in write_offs and not credit_id.startswith(APPLIED)), ZERO)
+
+
+def account_credits(book, kind, start, end):
+    """{party: credits on account given start..end, less those cancelled then}. Unapplied deposits are money
+    received, not a reduction of sales."""
+    out = defaultdict(lambda: ZERO)
+    for credit in book.credit_sources(kind):
+        if credit["deposit"]:
+            continue
+        if start <= credit["on"] <= end:
+            out[credit["party"]] += credit["amount"]
+        if start <= (credit["cancelled_on"] or "") <= end:
+            out[credit["party"]] -= credit["amount"]
+    return out
 
 
 def _before_tax(doc):
@@ -321,7 +370,7 @@ def _credited_before_tax(doc, write_offs):
 def by_item(book, kind, start, end, write_offs=()):
     """What was sold (AR) or bought (AP), by product or description, before discounts and tax. Credit notes
     and returns on those documents are taken off in one line."""
-    totals, names, credited = {}, {}, ZERO
+    totals, names, credited = {}, {}, sum(account_credits(book, kind, start, end).values(), ZERO)
     for doc in book.to_dict()["documents"]:
         if doc["kind"] != kind or not start <= doc["posted_on"] <= end or (doc.get("details") or {}).get("opening"):
             continue

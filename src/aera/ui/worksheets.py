@@ -15,6 +15,7 @@ from aera.storage import CompanyStore
 from aera.ui import book_links, services
 from aera.ui import worksheet_logic as wl
 from aera.ui.worksheet_logic import SAMPLE, _money, _whole  # noqa: F401
+from aera.ui.party_credits import PartyCreditsSheet
 from aera.ui.taxora_sheet import TaxoraSheet
 from aera.ui.inventory_page import add_row, editable_table, table_rows
 
@@ -601,6 +602,30 @@ class CreditLimitsPage(WorksheetPage):
     tables, result_headers = logic.tables, logic.result_headers
 
 
+class PartyCreditsPage(SalesReceiptPage):
+    logic = PartyCreditsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    ACTIONS = (("Record the credit...", "record", "Record this credit and post it?"),
+               ("Use these credits...", "use", "Use these credits? Amounts going to a bank account are posted."),
+               ("Undo a credit...", "undo", "Take this credit off its invoices or bills, or cancel it if it is unused?"))
+
+    def extra_buttons(self, layout):
+        row = QHBoxLayout()  # the three steps, on their own line
+        for button, action, question in self.ACTIONS:
+            self._button(row, button, lambda a=action, q=question: self.ask(a, q))
+        row.addStretch(1)
+        self.layout().addLayout(row)
+
+    def ask(self, action, question):
+        if QMessageBox.question(self, self.title, question) == QMessageBox.Yes:
+            self.act(action)
+
+    def act(self, action):
+        self.action = action
+        self.run_action()
+
+
 class TaxoraPage(WorksheetPage):
     def __init__(self, window):
         super().__init__(window)
@@ -661,5 +686,5 @@ class TaxoraPage(WorksheetPage):
             self.notice.setText(f"Nothing more was posted: {error}")
 
 
-PAGES = {"taxora": TaxoraPage, "bookdepreciation": BookDepreciationPage, "assetdisposal": AssetDisposalPage, "paysalestax": PaySalesTaxPage, "cancelreceipt": CancelReceiptPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+PAGES = {"partycredits": PartyCreditsPage, "taxora": TaxoraPage, "bookdepreciation": BookDepreciationPage, "assetdisposal": AssetDisposalPage, "paysalestax": PaySalesTaxPage, "cancelreceipt": CancelReceiptPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}

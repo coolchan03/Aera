@@ -330,6 +330,40 @@ def post_deposit(service, path, deposit_id, *, actor):
                  make_command=lambda accounts, company: deposit_command(facts, accounts, company))
 
 
+def post_party_credit(service, path, credit_id, *, actor, use_id="", bank="", cancel=False):
+    """Post a credit on account, the cash paid out of it (use_id, bank), or its reversal (cancel)."""
+    from aera.ar_ap import ReceivablesBook
+    from aera.company_records import load_state
+    store = CompanyStore(path)
+    book = load_state(store).get("receivables") or ReceivablesBook()
+    source = next((c for c in book.credit_sources() if c["id"] == credit_id), None)
+    if source is None:
+        raise ArapPostingError(f"No credit {credit_id!r} in this company. Nothing was posted.")
+    use = next((u for u in book.credit_uses(credit_id) if u["id"] == use_id), None)
+    role, receivable = ("receivable", True) if source["kind"] == "AR" else ("payable", False)
+    key = f"credit:{credit_id}" + (f"/{use_id}" if use_id else "/cancelled" if cancel else "")
+    original = read_links(store).get(f"deposit:{credit_id}" if source["deposit"] else f"credit:{credit_id}")
+    if (use_id or cancel) and (original is None or not original.native_transaction_id):
+        raise ArapPostingError(f"Post {credit_id} to the ledger first. Nothing was posted.")
+
+    def make(accounts, company):
+        owed = accounts[role]
+        if original is not None and (use_id or cancel):  # the account the credit really sits in
+            entry = next((p for p in read_postings(store) if p["command_id"] == original.command_id), None)
+            side = [a for a, v in (entry["splits"] if entry else []) if (Decimal(v) < 0) == receivable]
+            owed = side[0] if len(side) == 1 else owed
+        other, amount, on = (bank, use["amount"], use["on"]) if use_id else (
+            source["account"], source["amount"], source["cancelled_on"] if cancel else source["on"])
+        # Giving the credit: customer Dr income, Cr receivable; vendor Dr payable, Cr expense. The rest reverse it.
+        debit, credit = (other, owed) if receivable != bool(use_id or cancel) else (owed, other)
+        text = (f"Credit {credit_id} paid out" if use_id else f"Cancel credit {credit_id}" if cancel
+                else f"Credit {credit_id}" + (f": {source['memo']}" if source["memo"] else ""))
+        return _journal(command_id_for(company, key), company, on, text, debit, credit, amount)
+
+    return _post(service, path, key=key, kind="party credit", doc_id="", payment_id=credit_id,
+                 label=f"credit {credit_id}", actor=actor, roles={role: ROLES[role]}, make_command=make)
+
+
 DEPOSIT_TO_GROUP = "receipt_deposit_accounts"  # payment id -> account a sales receipt was paid into
 
 

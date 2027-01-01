@@ -93,6 +93,11 @@ def vendor_payments(workspace, *, by_card=False):
             link = links.get(f"{doc['id']}/{refund_id}")
             if payment_id in wanted:
                 out.append((doc["party"], link.posted_on if link else doc["posted_on"], str(-Decimal(amount))))
+    for credit in book.credit_sources("AP"):  # a vendor credit paid to us in cash
+        for use in book.credit_uses(credit["id"]):
+            into = (state.get(arap_posting.DEPOSIT_TO_GROUP) or {}).get(use["id"])
+            if not use["doc_id"] and (str(types.get(into, "")).upper() == "CREDIT") == by_card:
+                out.append((credit["party"], use["on"], str(-use["amount"])))
     return out
 
 

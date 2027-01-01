@@ -763,9 +763,11 @@ def contact_list(workspace, kind):
 
 
 def audit_trail(workspace, start, end):
-    """Every change to the ledger and chart of accounts made between two dates: when, who and what."""
+    """Every change to the ledger, the chart of accounts, contacts and lists made between two dates: when, who and
+    what."""
     import json
     from decimal import Decimal
+    from aera.company_records import load_state
     from aera.postings import read_postings
     from aera.ui import report_view
     store = CompanyStore(workspace.path)
@@ -783,6 +785,12 @@ def audit_trail(workspace, start, end):
                   if entry else "")
         rows.append((when[:19].replace("T", " "), event["actor"], str(event["action"]).replace(".", " "),
                      entry["posted_on"] if entry else str(details.get("posted_on", "")), description, amount))
+    for note in load_state(store).get("list_history") or []:
+        if start <= note["at"][:10] <= end:
+            rows.append((note["at"][:19].replace("T", " "), note["who"],
+                         f"{note['list']} {note['change'] if note['change'] in ('added', 'removed') else 'changed'}",
+                         "", f"{note['record']}: {note['change']}", ""))
+    rows[1:] = sorted(rows[1:], key=lambda r: r[0])
     if len(rows) == 1:
         return report_view.ReportResult("audit_trail", "Audit Trail", (), "no data",
                                         "Nothing was changed between those dates.")
@@ -1702,6 +1710,10 @@ def sales_by_customer(workspace, start, end, kind="by_customer"):
                 and not (doc.get("details") or {}).get("opening")):
             net = Decimal(doc["total"]) - book_reports.sales_credits(doc, written_off)
             totals[doc["party"]] = totals.get(doc["party"], Decimal("0")) + net
+    if book:
+        for party, amount in book_reports.account_credits(book, "AR" if kind == "by_customer" else "AP",
+                                                          start, end).items():
+            totals[party] = totals.get(party, Decimal("0")) - amount
     who, what, title = (("Customer", "Invoiced", "Sales by Customer") if kind == "by_customer"
                         else ("Vendor", "Billed", "Purchases by Vendor"))
     rows = [[who, what]]
