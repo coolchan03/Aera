@@ -1,4 +1,4 @@
-Aera 1.0.0-pre62 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre63 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,6 @@ Aera 1.0.0-pre62 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre61**
-- Fixed: importing a spreadsheet or CSV by choosing its columns read a decimal comma as a thousands mark, so
-  12,50 came in as 1250. Such rows are now listed as skipped.
+**New since 1.0.0-pre62**
+- Fixed: a "$" typed in Credit limits, Products or Price levels was accepted there, then caused an error when
+  an invoice or sales receipt used it.

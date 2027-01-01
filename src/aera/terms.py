@@ -3,6 +3,7 @@ import re
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
+from aera import amounts
 from aera.company_records import load_state
 
 _NET = re.compile(r"(?:(\d+(?:\.\d+)?)\s*%\s*(\d+)\s*,?\s*)?net\s*(\d+)", re.I)
@@ -49,18 +50,19 @@ def product(store, name):
     wanted = str(name).strip().lower()
     for item, price, account in _rows(store, "products", "products", 3):
         if wanted and item.lower() == wanted:
-            return price, account
+            return amounts.plain(price), account
     return None
 
 
 def level_price(store, party, price):
     """The list price adjusted by the customer's price level; unchanged when they have none."""
+    price = amounts.plain(price)  # "$1,200" as typed in a list
     level = str((party or {}).get("price_level") or "").strip()
     if not level or not str(price).strip():
         return price
     for name, percent in _rows(store, "pricelevels", "levels", 2):
         if name.lower() == level.lower():
-            adjusted = Decimal(price.replace(",", "")) * (1 + Decimal(percent.replace("%", "")) / 100)
+            adjusted = Decimal(price) * (1 + Decimal(percent.replace("%", "")) / 100)
             return f"{adjusted.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):f}"
     raise ValueError(f"{party.get('name')} has the price level {level!r}, which is not set up under Price levels.")
 
@@ -68,5 +70,5 @@ def level_price(store, party, price):
 def credit_limit(store, customer_name):
     for name, limit, _note in _rows(store, "creditlimits", "limits", 3):
         if name.lower() == str(customer_name).strip().lower() and limit:
-            return Decimal(limit.replace(",", ""))
+            return Decimal(amounts.plain(limit))
     return None
