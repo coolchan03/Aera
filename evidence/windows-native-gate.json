@@ -3,18 +3,18 @@
   "result": "passed",
   "exit_code": 0,
   "timed_out": false,
-  "duration_seconds": 2200.43,
-  "recorded_at_utc": "2027-01-01T02:33:03.680752+00:00",
+  "duration_seconds": 1824.89,
+  "recorded_at_utc": "2027-01-01T03:26:53.633675+00:00",
   "runner": {
     "os": "Windows",
     "arch": "X64",
-    "name": "GitHub Actions 1000007820",
+    "name": "GitHub Actions 1000007837",
     "image": "win25-vs2026"
   },
   "github": {
-    "run_id": "53072312069",
+    "run_id": "53078857061",
     "run_attempt": "1",
-    "head_sha": "3b7c30ead1d52d9cd2951348f47ebeef20ac2212",
+    "head_sha": "fa510b60dbc9f66145c7b47f5eec69d69916073c",
     "ref": "claude/inspiring-knuth-gom0cn"
   },
   "command": [
@@ -31,13 +31,13 @@
     "AERA_GNUCASH_BUILD_DIR": "D:/a/Aera/Aera/build/gnucash-engine"
   },
   "counts": {
-    "passed": 2493,
+    "passed": 2494,
     "failed": 0,
     "skipped": 4,
     "errors": 0,
     "subtests_passed": 867,
     "subtests_failed": 0,
-    "summary": "2493 passed, 4 skipped, 867 subtests passed in 2196.26s (0:36:36)"
+    "summary": "2494 passed, 4 skipped, 867 subtests passed in 1821.57s (0:30:21)"
   },
   "log_file": "build\\native-gate-logs\\pytest.log",
   "log_tail": [
@@ -73,9 +73,9 @@
     ".................................................................. [ 86%]",
     "........................................................................ [ 89%]",
     "........................................................................ [ 92%]",
-    "........................................................................ [ 95%]",
+    "........................................................................ [ 94%]",
     "........................................................................ [ 97%]",
-    "....................................................                     [100%]",
-    "2493 passed, 4 skipped, 867 subtests passed in 2196.26s (0:36:36)"
+    ".....................................................                    [100%]",
+    "2494 passed, 4 skipped, 867 subtests passed in 1821.57s (0:30:21)"
   ]
 }
