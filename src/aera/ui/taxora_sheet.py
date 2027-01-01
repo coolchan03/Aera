@@ -120,6 +120,10 @@ class TaxoraSheet(Sheet):
         problems, _totals = self._check(payload)
         message = (f"Exported, but Taxora will refuse {len(problems)} account(s). Press Calculate to see them."
                    if problems else "Exported. Ready for Taxora.")
+        held = services.unused_deposits(self.workspace, payload["period"]["end"])
+        if held and payload["accounting_basis"] == "cash":
+            message += (f" {held:.2f} of customer deposits was not used on an invoice by the end of the year and is not "
+                        "in the cash-basis income. Decide whether it is income for this return.")
         return (f"taxora-{payload['tax_year']}-{payload['accounting_basis']}.json",
                 json.dumps(payload, indent=2).encode("utf-8"), message)
 

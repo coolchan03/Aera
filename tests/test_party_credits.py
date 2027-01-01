@@ -66,11 +66,14 @@ class Tests(unittest.TestCase):
         made = services.record_deposit(self.ws, self.party("customer"), "130.00", "0", "2026-02-01")
         services.post_deposit(self.ws, made["deposit_id"])
         self.assertEqual((self.net("RECEIVABLE"), self.aging("AR", "2026-02-28")), (D(-30), D(-30)))
+        title = lambda: services.run_report(self.ws, "cash_basis_profit_and_loss", *YEAR).title
+        self.assertIn("30.00 of customer deposits", title())  # received, but for what is not known
         later = self.document("AR", "50.00", "2026-03-01")
         pc.use(self.ws, made["deposit_id"], later, "2026-03-02", "")
         book = load_state(CompanyStore(self.ws.path))["receivables"]
         self.assertEqual((book.balance(first), book.balance(later)), (D(0), D(20)))
         self.assertEqual(self.net("RECEIVABLE"), D(20))
+        self.assertNotIn("deposits", title())
         rows = self.report("customer_statements")
         self.assertEqual(rows[-1][-1], "20.00")
 

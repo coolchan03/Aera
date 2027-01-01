@@ -1061,6 +1061,9 @@ def book_report(workspace, kind, start, end):
         amounts = 1
         if missing:
             title += f" ({missing} paid invoice(s) or bill(s) not posted to the ledger are left out)"
+        held = unused_deposits(workspace, end)
+        if held:
+            title += f" ({held:.2f} of customer deposits not used on an invoice is left out)"
     return report_view.ReportResult(kind, title, tuple(map(tuple, rows)), amount_columns=amounts)
 
 
@@ -2193,6 +2196,29 @@ def _taxora_mileage(state, start, end):
     return vehicles, trips, years
 
 
+def _taxora_dispositions(state, postings):
+    """{asset id: date sold or scrapped, proceeds and book figures} for disposals still standing in the ledger."""
+    from uuid import UUID, uuid5
+    saved = state.get("book_depreciation") or {}
+    dates = {p["command_id"]: p["posted_on"] for p in postings}
+    out = {}
+    for asset, command in (saved.get("disposed") or {}).items():
+        if command in dates and str(uuid5(UUID(command), "reversal")) not in dates:
+            facts = (saved.get("disposal_facts") or {}).get(command) or {}
+            out[asset] = {"date": dates[command], "source_command_id": command,
+                          **{k: facts.get(k) for k in ("proceeds", "book_depreciation", "book_gain_or_loss")}}
+    return out
+
+
+def unused_deposits(workspace, end):
+    """Customer deposits received by end and not yet used on an invoice then. Cash-basis income leaves them out,
+    because nothing says what they were for."""
+    from aera.company_records import load_state
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    return sum((book.credit_open(c["id"], end) for c in (book.credit_sources("AR") if book else []) if c["deposit"]),
+               Decimal("0"))
+
+
 def taxora_year(workspace, tax_year):
     """(first, last) day of the company's tax year: the fiscal year that starts in tax_year."""
     from aera.periods import monthly_periods
@@ -2241,6 +2267,7 @@ def build_taxora_export(workspace, tax_year, accounting_basis, *, assets=None, p
         account_names=names,
         currency=currency,
         assets=list_assets(workspace) if assets is None else assets,
+        dispositions=_taxora_dispositions(state, postings),
         vehicles=vehicles, trips=trips, mileage=mileage, payroll=payroll,
         section_reasons=reasons,
         basis_entries=entries,

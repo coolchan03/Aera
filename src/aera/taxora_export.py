@@ -114,6 +114,7 @@ def build_export(
     account_names: Optional[Dict[str, str]] = None,
     currency: str = "USD",
     assets: Optional[Iterable[Any]] = None,
+    dispositions: Optional[Dict[str, Dict[str, Any]]] = None,
     vehicles: Optional[Iterable[Any]] = None,
     trips: Optional[Iterable[Any]] = None,
     mileage: Optional[Iterable[Any]] = None,
@@ -139,12 +140,21 @@ def build_export(
     ``tax_type``, a mapping is sent as the row's ``tax_category`` text for the preparer to read.
     ``basis_entries`` turn the ledger into the stated basis (``book_reports.cash_basis_entries``). They are
     required for cash, so that accrual figures are never labelled cash. The book hash covers ``postings`` only.
+    ``dispositions`` gives, by asset id, what was sold or scrapped and when: an asset gone before the year is left
+    out, and one that went during it says so.
     ``section_reasons`` says why a section that is not passed is missing.
     """
     account_names = account_names or {}
     given = {"assets": assets, "vehicles": vehicles, "mileage": mileage, "trips": trips, "payroll": payroll,
              "actual_vehicle_expenses": actual_vehicle_expenses, "ownership": ownership}
-    asset_list = [a for a in map(_asset_to_dict, assets or []) if (a.get("acquisition_date") or "") <= period_end]
+    asset_list = []
+    for asset in map(_asset_to_dict, assets or []):
+        gone = (dispositions or {}).get(asset.get("asset_id"))
+        if (asset.get("acquisition_date") or "") > period_end or (gone and gone["date"] < period_start):
+            continue  # not owned at any time in the year
+        if gone and gone["date"] <= period_end:
+            asset["disposition"] = dict(gone)
+        asset_list.append(asset)
     vehicle_list = [v if isinstance(v, dict) else dict(v) for v in (vehicles or [])]
     trip_list = [t if isinstance(t, dict) else dict(t) for t in (trips or [])]
     mileage_list = [m if isinstance(m, dict) else dict(m) for m in (mileage or [])]
