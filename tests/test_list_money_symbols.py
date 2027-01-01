@@ -26,5 +26,19 @@ class Tests(unittest.TestCase):
         self.assertEqual(terms.level_price(store, None, "$12"), "12")
 
 
+class DecimalCommaTests(unittest.TestCase):
+    """"12,50" is refused everywhere it is typed or imported, never read as 1250."""
+
+    def test_refused(self):
+        from aera import bank_file_import, list_import
+        with self.assertRaises(ValueError):
+            list_import._price("12,50")
+        self.assertEqual(list_import._price("$1,200.5"), "1200.50")
+        with self.assertRaises(bank_file_import.BankFileError):
+            bank_file_import.check_balances({"opening": "0", "closing": "12,50"}, [D("1250")])
+        with self.assertRaises(bank_file_import.BankFileError):
+            bank_file_import.parse_file(b"!Type:Bank\nD1/2/2027\nT12,50\n^\n", "qif")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1015,3 +1015,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 53: bank file import formats; 1.0.0-pre61.
 - Pass 55: decimal commas in column-picking import; 1.0.0-pre62.
 - Pass 56: "$" in saved lists; 1.0.0-pre63.
+- Pass 57: decimal commas refused everywhere typed or imported; 1.0.0-pre64.

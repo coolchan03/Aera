@@ -170,6 +170,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 - 2027-01-01 pass 56: "$" amounts in the saved lists (credit limits, products, price levels).
 
+- 2027-01-01 pass 57: every comma-stripping amount parser now uses amounts.plain. Report export checked;
+  known limit: PDF export cannot draw letters outside Western European fonts.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.

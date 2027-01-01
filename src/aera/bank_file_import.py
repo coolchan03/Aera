@@ -18,6 +18,7 @@ import io
 from dataclasses import dataclass
 
 from aera import amounts, security
+from aera.amounts import plain as plain_amount
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -200,7 +201,7 @@ def check_balances(mapping, amounts):
     if not opening and not closing:
         return
     try:
-        start, end = (Decimal(value.replace(",", "").replace("$", "")) for value in (opening, closing))
+        start, end = (Decimal(plain_amount(value)) for value in (opening, closing))
     except ArithmeticError:
         raise BankFileError(f"Give both the opening and closing balance, or neither. {REFUSED}") from None
     total = start + sum((Decimal(str(amount)) for amount in amounts), Decimal("0"))
