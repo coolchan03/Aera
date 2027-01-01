@@ -113,6 +113,8 @@ CT 27900 https://portal.ct.gov/dol/divisions/unemployment-insurance-tax/importan
 DE 16500 19 Del. C. 3302(28)(A)(ix), https://delcode.delaware.gov/title19/c033/sc01/index.html
 FL 7000 fixed by statute
 IA 21100 https://workforce.iowa.gov/announcement/2026-06-30/iowans-unemployment-benefits-increase-starting-july-5
+HI 67200 https://labor.hawaii.gov/ui/tax-rate-schedule-and-weekly-benefit-amount/
+ID 61500 https://www.labor.idaho.gov/businesses/unemployment-tax-rates/
 IL 14592 820 ILCS 405/235, https://ilga.gov/legislation/ilcs/documents/082004050K235.htm
 MN 46000 https://www.uimn.org/employers/employer-account/news-updates/overview-tax-rates.jsp
 MO 8500 https://labor.mo.gov/des/employers/tax-rates
@@ -123,6 +125,7 @@ ND 47800 https://www.jobsnd.com/sites/default/files/documents/jsnd-documents/UI/
 NJ 46400 New Jersey DOL 2027 rate notice
 NV 45400 https://nevadaworkforce.com/_docs/EDS_Wage-Benefit/MWB-Statewide-2026.pdf
 NY 18600 https://dol.ny.gov/bizserve/ui/prg/rate/wbarchive
+OK 24400 https://oklahoma.gov/content/dam/ok/en/oesc/images/misc/Employer-Improtant-Numbers-2027.pdf
 OR 58600 https://www.oregon.gov/employ/businesses/pages/current-tax-rate.aspx
 TX 9000 Texas Labor Code 201.082(1)
 WA 82000 ESD release on 2027 wage estimates

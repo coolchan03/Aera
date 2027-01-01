@@ -34,8 +34,8 @@ class StateTests(unittest.TestCase):
 
     def test_a_state_without_a_2027_document_is_refused(self):
         with self.assertRaisesRegex(state_withholding.StateWithholdingError, "2027"):
-            tax("VA", "1000", 52, {})
-        self.assertGreater(tax("VA", "1000", 52, {"use_2026_rules": 1}), D("0"))  # the user's explicit choice
+            tax("GA", "1000", 52, {})
+        self.assertGreater(tax("GA", "1000", 52, {"use_2026_rules": 1}), D("0"))  # the user's explicit choice
 
     def test_states_that_published_late_in_december(self):
         self.assertEqual(tax("KY", "3270", 12, {}), D("104.33"))  # the 42A003 (TCF) example
@@ -43,6 +43,24 @@ class StateTests(unittest.TestCase):
         self.assertEqual(tax("MS", "1000", 52, {"exemption_amount": "6000"}), D("24"))
         self.assertEqual(tax("MS", "5000", 12, {"exemption_amount": "12000"}, "mfj"), D("104"))
         self.assertEqual(tax("MI", "1000", 26, {"exemptions": 2}), D("22.56"))  # 6,100 each
+
+    def test_published_examples_read_on_new_years_day(self):
+        self.assertEqual(tax("VA", "2649", 24, {"exemptions": 5}), D("108.42"))
+        self.assertEqual(tax("OK", "1825", 24, {"allowances": 2}, "mfj"), D("37"))
+        # Montana prints nine examples. The ninth says $33 for 1,375 semimonthly, but 4.7% of (1,375 - 692) is 32.10:
+        # $33 was the 2026 answer to the same example. Aera follows the formula.
+        self.assertEqual(tax("MT", "1375", 24, {}), D("32"))
+        for wages, periods, status, due in (("3642", 26, "single", 145), ("475", 52, "single", 7), ("1416", 24, "mfj", 2),
+                                            ("7335", 26, "mfj", 292), ("725", 52, "mfj", 4),
+                                            ("1375", 24, "hoh", 16), ("4950", 26, "hoh", 190), ("575", 52, "hoh", 5)):
+            self.assertEqual(tax("MT", wages, periods, {}, status), D(due), (wages, status))
+        self.assertEqual(tax("ID", "26100", 1, {}), D("530.00"))
+
+    def test_montana_amounts_at_the_second_step_follow_from_the_first(self):
+        from aera.state_withholding_tables import _MT_2027
+        for periods, columns in _MT_2027.items():
+            for start, upper, amount in columns:
+                self.assertAlmostEqual((upper - start) * D(".047"), D(amount), delta=D("1"), msg=periods)
 
     def test_texas_and_mississippi_wage_bases_are_set_by_law(self):
         from aera.state_unemployment import BASES_2027
@@ -98,7 +116,7 @@ class PayRunTests(unittest.TestCase):
     def test_confirmed_wage_bases_are_used_without_asking(self):
         texas = self.run_one("TX", suta_rate=D("2.7"))
         self.assertEqual((texas.suta_wage_base, texas.suta_employer), (D("9000"), D("27.00")))
-        for state, base in (("WY", "34900"), ("MO", "8500"), ("DE", "16500"), ("NY", "18600")):
+        for state, base in (("WY", "34900"), ("MO", "8500"), ("DE", "16500"), ("NY", "18600"), ("OK", "24400")):
             self.assertEqual(self.run_one(state, suta_rate=D("2")).suta_wage_base, D(base), state)
 
     def test_every_2027_wage_base_names_its_source(self):
