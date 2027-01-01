@@ -102,10 +102,35 @@ def info(state):
     return TABLE[state]
 
 
-# 2027 wage bases confirmed on 2026-12-29: California and Florida fixed by statute ($7,000; EDD 2027 rates page),
-# Washington (ESD release), Wyoming (DWS page). Texas ($9,000, Labor Code 201.082(1)) and Mississippi ($14,000,
-# Code 71-5-351(4)) are fixed by statute, read 2027-01-01. For any other state the base comes from the employer's notice.
-BASES_2027 = {"TX": Decimal("9000"), "MS": Decimal("14000"), "AK": Decimal("56900"), "NJ": Decimal("46400"), "CA": Decimal("7000"), "FL": Decimal("7000"), "WA": Decimal("82000"), "WY": Decimal("34900")}
+# 2027 wage bases, each read on the state's own page or statute (2026-12-29 and 2027-01-01; stored copies read as text).
+# Any state not listed is refused until the user enters the base from the employer's rate notice. Left out on purpose:
+# RI ($32,000, or $33,500 for the highest-rate employers: the notice decides) and UT, VT, CO and KS, whose 2027
+# figures were only found quoted elsewhere because the official page could not be read.
+_BASES_2027 = """
+AK 56900 https://labor.alaska.gov/estax/2027-industry-rates.html
+CA 7000 EDD 2027 rates page; fixed by statute
+CT 27900 https://portal.ct.gov/dol/divisions/unemployment-insurance-tax/important-information-regarding-unemployment-insurance-tax-and-benefits-for-2027
+DE 16500 19 Del. C. 3302(28)(A)(ix), https://delcode.delaware.gov/title19/c033/sc01/index.html
+FL 7000 fixed by statute
+IA 21100 https://workforce.iowa.gov/announcement/2026-06-30/iowans-unemployment-benefits-increase-starting-july-5
+IL 14592 820 ILCS 405/235, https://ilga.gov/legislation/ilcs/documents/082004050K235.htm
+MN 46000 https://www.uimn.org/employers/employer-account/news-updates/overview-tax-rates.jsp
+MO 8500 https://labor.mo.gov/des/employers/tax-rates
+MS 14000 Miss. Code 71-5-351(4)
+MT 49600 https://uid.dli.mt.gov/employers/
+NC 35600 https://www.des.nc.gov/employers/tax-rate-information
+ND 47800 https://www.jobsnd.com/sites/default/files/documents/jsnd-documents/UI/V3A_2027%20Experience%20Rate%20Schedule.pdf
+NJ 46400 New Jersey DOL 2027 rate notice
+NV 45400 https://nevadaworkforce.com/_docs/EDS_Wage-Benefit/MWB-Statewide-2026.pdf
+NY 18600 https://dol.ny.gov/bizserve/ui/prg/rate/wbarchive
+OR 58600 https://www.oregon.gov/employ/businesses/pages/current-tax-rate.aspx
+TX 9000 Texas Labor Code 201.082(1)
+WA 82000 ESD release on 2027 wage estimates
+WY 34900 https://dws.wyo.gov/dws-division/unemployment-insurance/wyui/unemployment-taxable-wage-base/
+"""
+_ROWS_2027 = [line.split(" ", 2) for line in _BASES_2027.split("\n") if line]
+BASES_2027 = {state: Decimal(base) for state, base, _source in _ROWS_2027}
+SOURCES_2027 = {state: source for state, _base, source in _ROWS_2027}
 
 
 def contribution(state, wages, prior_wages, rate_percent, *, wage_base=None):

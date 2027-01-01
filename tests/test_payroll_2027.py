@@ -87,13 +87,25 @@ class PayRunTests(unittest.TestCase):
                                    **extra)
         return p.employee_result(employee, 2027, p.StateRules(), PAID)
 
-    def test_texas_needs_the_wage_base_from_the_notice(self):
+    def test_a_state_without_a_confirmed_wage_base_needs_the_notice(self):
         from aera import payroll_v1 as p
-        self.assertEqual(self.run_one("TX").suta_employer, D("0.00"))
-        with self.assertRaisesRegex(p.PayrollV1Error, "wage base"):
-            self.run_one("TX", suta_rate=D("2.7"))
-        self.assertEqual(self.run_one("TX", suta_rate=D("2.7"), suta_wage_base=D("9000")).suta_employer, D("27.00"))
-        self.assertEqual(self.run_one("WY", suta_rate=D("2")).suta_wage_base, D("34900"))
+        self.assertEqual(self.run_one("UT").suta_employer, D("0.00"))
+        for state in ("UT", "RI"):
+            with self.assertRaisesRegex(p.PayrollV1Error, "wage base"):
+                self.run_one(state, suta_rate=D("2.7"))
+        self.assertEqual(self.run_one("UT", suta_rate=D("2.7"), suta_wage_base=D("9000")).suta_employer, D("27.00"))
+
+    def test_confirmed_wage_bases_are_used_without_asking(self):
+        texas = self.run_one("TX", suta_rate=D("2.7"))
+        self.assertEqual((texas.suta_wage_base, texas.suta_employer), (D("9000"), D("27.00")))
+        for state, base in (("WY", "34900"), ("MO", "8500"), ("DE", "16500"), ("NY", "18600")):
+            self.assertEqual(self.run_one(state, suta_rate=D("2")).suta_wage_base, D(base), state)
+
+    def test_every_2027_wage_base_names_its_source(self):
+        from aera.state_unemployment import BASES_2027, SOURCES_2027
+        self.assertEqual(set(BASES_2027), set(SOURCES_2027))
+        self.assertTrue(all(SOURCES_2027.values()))
+
 
 
 if __name__ == "__main__":

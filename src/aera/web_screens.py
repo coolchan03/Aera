@@ -494,7 +494,7 @@ class CheckLayout(Screen):
 
 class TaxForms(Screen):
     key, title, view = "taxforms", "Tax forms", "payroll"
-    hint = ("Tax year 2026, filled from approved pay runs and bill payments on the official IRS forms. Nothing is "
+    hint = ("Tax year 2026; the Texas wage file can also be made for 2027. Filled from approved pay runs and bill payments on the official IRS forms. Nothing is "
             "filed. W-2 Copy A, W-3, W-3c and 1096 cannot be filed from a printout. On 941-X you choose the process, tick the certifications and sign. Check every figure.")
 
     def _subjects(self, ws):
@@ -502,6 +502,7 @@ class TaxForms(Screen):
 
     def fields(self, ws):
         return [_field("form", "Form", options=list(tax_forms_service.FORMS)),
+                _field("year", "Year", "2026", list(tax_forms_service.YEARS)),
                 _field("quarter", "Quarter", "1", ["1", "2", "3", "4"]), _field("deposits", "Deposits made", "0"),
                 _field("subject", "Details for", options=list(self._subjects(ws)))]
 
@@ -531,12 +532,13 @@ class TaxForms(Screen):
         chosen = subjects.get(values.get("subject")) or ["employer", ""]
         form = values.get("form", "941")
         lines, make = tax_forms_service.build(ws, form, quarter=int(values.get("quarter") or 1),
-                                              subject=tuple(chosen), deposits=values.get("deposits", "0"))
+                                              subject=tuple(chosen), deposits=values.get("deposits", "0"),
+                                              year=int(values.get("year") or 2026))
         results = _table("results", "Form lines", ("Line", "Value"), lines)
         if action == "preview":
             return Result(results=results)
         stem = {"txwages": "tx-wages", "dewages": "de-leave-wages"}.get(form)
-        name = f"{stem}-2026-Q{int(values.get('quarter') or 1)}.csv" if stem else f"{form}-2026.pdf"
+        name = f"{stem}-{values.get('year') or 2026}-Q{int(values.get('quarter') or 1)}.csv" if stem else f"{form}-2026.pdf"
         return Result(results=results, file=_file(name, make()),
                       message="The file contains taxpayer numbers; store it safely.")
 
