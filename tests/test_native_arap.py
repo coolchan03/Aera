@@ -76,6 +76,29 @@ class NativeArApTests(unittest.TestCase):
             self.assertEqual(sorted(types[s["account_id"]] for s in paid["splits"]), ["BANK", "PAYABLE"])
             self.assertEqual(len(details["transactions"]), 2)
 
+    def test_credit_on_account_used_on_a_bill_paid_out_and_cancelled(self):
+        from aera.ui import entry_service, party_credits, services
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-arap-", dir=runtime) as folder:
+            engine, service, path, _, vendor = self._company(folder)
+            workspace = services.open_company(path, service.engine)
+            kinds = {str(kind).upper(): i for i, _n, kind in entry_service.accounts(workspace)}
+            bill = party_book.create_document(CompanyStore(path), "AP", vendor, "40.00", "2026-03-02")
+            ap.post_document(service, path, bill, actor="synthetic-test")
+            credit = party_credits.record(workspace, vendor, "2026-03-03", "30.00", kinds["EXPENSE"])
+            party_credits.use(workspace, credit, bill, "2026-03-04", "10.00")
+            self.assertEqual(len(self._transactions(engine, path)["transactions"]), 2)  # using it posts nothing
+            party_credits.pay_out(workspace, credit, kinds["BANK"], "2026-03-05")
+            mistake = party_credits.record(workspace, vendor, "2026-03-06", "5.00", kinds["EXPENSE"])
+            party_credits.cancel(workspace, mistake, "2026-03-07")
+            details = self._transactions(engine, path)
+            types, totals = {a["id"]: a["type"] for a in details["accounts"]}, {}
+            for transaction in details["transactions"]:
+                for split in transaction["splits"]:
+                    kind = types[split["account_id"]]
+                    totals[kind] = totals.get(kind, 0) + split["value"]["num"] * 100 // split["value"]["denom"]
+            self.assertEqual(totals, {"PAYABLE": -3000, "EXPENSE": 1000, "BANK": 2000})
+
     def test_deposit_with_fee_and_excess_posts_natively_once(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         with tempfile.TemporaryDirectory(prefix="native-arap-", dir=runtime) as folder:

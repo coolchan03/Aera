@@ -562,7 +562,7 @@ class RegisterPage(QWidget):
             current = next((posting_tags(p) for p in services.tagged_postings(ws)
                             if p["command_id"] == item.command_id), {})
             dialog = QDialog(self)
-            dialog.setWindowTitle("Job and fund")
+            dialog.setWindowTitle("Job, department and fund")
             form = QFormLayout(dialog)
             edits = {}
             for word in TAG_WORDS:
@@ -581,7 +581,7 @@ class RegisterPage(QWidget):
         except ValueError as error:
             self.row_error.setText(str(error))
             return
-        self.notice.setText("Saved. Job costs, funds and the reports by job, project, class and fund use it.")
+        self.notice.setText("Saved. Job costs, funds and the reports by job, project, class, department, location and fund use it.")
 
     def _on_delete(self):
         self.row_error.setText("")

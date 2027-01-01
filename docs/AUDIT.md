@@ -197,9 +197,15 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   one line like the balance sheet (released in pre69). Date presets, month-end schedules and budget drafts
   read through; no change.
 
+- 2027-01-01 accounting, payroll and Taxora pass: see `docs/BASELINE_2027-01-01.md` for findings and fixes, and
+  `PROGRESS.md` for the test counts. Windows native suite passed.
+
+- 2027-01-01 pass 65: merged PR #88 and audited it (credits stress-tested against ledger, aging, statements and
+  sales reports; web sweep 79 screens, 47 reports, 0 problems). Sales by rep now subtracts credits on account.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
-- Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
-- Departments and custom dimensions on transaction lines.
+- Report designer: custom columns and formulas are limited.
+- Custom dimensions, and any dimension on a single line of an entry.
 - Configurable register columns.
 - Scheduled backups run only when the desktop app opens the company (no background scheduler).
 - Encryption by default for company files; passwords are optional.
@@ -207,7 +213,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - Native GnuCash, Windows installer signing, device, accessibility and security gates (need outside parts).
 
 ## To audit next
-- Vendor credits applied across bills; audit history for list records.
+- How customer deposits not used on an invoice should count on the cash basis.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

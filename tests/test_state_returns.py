@@ -218,13 +218,26 @@ class MississippiReturnTests(unittest.TestCase):
             self.assertIn("mdes.ms.gov", text)
 
 
+class NextYearTests(unittest.TestCase):
+    def test_2027_returns_use_the_2027_wage_bases(self):
+        for state, base, extra in (("TX", "9000", {}), ("MS", "14000", {"training_rate_percent": "0"}),
+                                   ("DE", "16500", {})):
+            with self.subTest(state=state):
+                runs = [pay_run("OLD", "2026-12-15", [employee("E1", "Alpha", state=state, wages="9000")]),
+                        pay_run("NEW", "2027-02-15", [employee("E1", "Alpha", state=state, wages="20000")])]
+                result = sr.build_return(runs, state, 2027, 1, "1", **extra)
+                self.assertEqual((result.wage_base, result.total_wages, result.total_taxable_wages),
+                                 (D(base), D("20000"), D(base)))  # the 2026 wages do not count toward 2027
+                self.assertEqual(result.due_date, date(2027, 4, 30))
+
+
 class RefusalTests(unittest.TestCase):
     def setUp(self):
         self.runs = [pay_run("R1", "2026-02-15", [employee("T1", "Alpha", wages="4000", suta="108.00"),
                                                   employee("M1", "Gamma", state="MS", wages="4000", suta="40.00")])]
 
     def test_bad_state_year_and_quarter_are_refused(self):
-        cases = (("CA", 2026, 1, "2.7"), ("ZZ", 2026, 1, "2.7"), ("TX", 2025, 1, "2.7"), ("TX", 2027, 1, "2.7"),
+        cases = (("CA", 2026, 1, "2.7"), ("ZZ", 2026, 1, "2.7"), ("TX", 2025, 1, "2.7"), ("TX", 2028, 1, "2.7"),
                  ("TX", 2026, 0, "2.7"), ("TX", 2026, 5, "2.7"), ("TX", True, 1, "2.7"), ("TX", 2026, True, "2.7"),
                  ("TX", "2026", 1, "2.7"))
         for state, year, quarter, rate in cases:

@@ -17,6 +17,8 @@ FORMS = {"941": "Form 941 (quarterly)", "940": "Form 940 (annual FUTA)", "944": 
          "dewages": "Delaware paid leave wage upload file (CSV)",
          "w4": "Form W-4 (blank, for an employee)",
          "w9": "Form W-9 (blank, for a vendor)"}
+YEARS_BY_FORM = {"txwages": (2026, 2027)}  # every other form is the 2026 revision only
+YEARS = ("2026", "2027")
 FIELDS = {
     "employer": ("name", "ein", "trade_name", "address", "city", "state", "zip", "state_id", "contact",
                  "phone", "email"),
@@ -91,6 +93,11 @@ def vendor_payments(workspace, *, by_card=False):
             link = links.get(f"{doc['id']}/{refund_id}")
             if payment_id in wanted:
                 out.append((doc["party"], link.posted_on if link else doc["posted_on"], str(-Decimal(amount))))
+    for credit in book.credit_sources("AP"):  # a vendor credit paid to us in cash
+        for use in book.credit_uses(credit["id"]):
+            into = (state.get(arap_posting.DEPOSIT_TO_GROUP) or {}).get(use["id"])
+            if not use["doc_id"] and (str(types.get(into, "")).upper() == "CREDIT") == by_card:
+                out.append((credit["party"], use["on"], str(-use["amount"])))
     return out
 
 
@@ -136,7 +143,7 @@ def default_subject(workspace, form, current):
     return (group, keys[0]) if keys else current
 
 
-def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0"):
+def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0", year=None):
     """(lines to show, function returning the PDF bytes). Raises TaxFormError with what is missing."""
     info = profile(workspace)
     employer = info["employer"]
@@ -144,6 +151,12 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
         paid_in = Decimal(str(deposits).strip() or "0")
     except InvalidOperation:
         raise tax_forms.TaxFormError(f"Deposits {deposits!r} is not an amount.") from None
+    year = year or tax_forms.YEAR
+    if year != tax_forms.YEAR and form not in YEARS_BY_FORM:
+        raise tax_forms.TaxFormError(f"Only the {tax_forms.YEAR} version of this form is available. Nothing was "
+                                     f"filled in for {year}.")
+    if year not in YEARS_BY_FORM.get(form, (tax_forms.YEAR,)):
+        raise tax_forms.TaxFormError(f"This file cannot be made for {year}.")
     group, key = subject
     if form in ("941", "944", "940", "w2", "w3"):
         runs = _runs(workspace)
@@ -171,7 +184,7 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
     elif form == "txwages":
         from aera import state_returns, txus
         try:
-            content = txus.wage_file(_runs(workspace), quarter, employer, info["employees"])
+            content = txus.wage_file(_runs(workspace), quarter, employer, info["employees"], year)
         except (txus.TxusError, state_returns.StateReturnError) as error:
             raise tax_forms.TaxFormError(str(error)) from None
         rows = content.decode().splitlines()

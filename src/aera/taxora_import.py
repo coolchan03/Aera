@@ -118,11 +118,26 @@ def validate_proposal(proposal, company_id=None):
     return command
 
 
-def import_adjustments(service, path, proposals, *, actor, approved=False, current_book_sha256=None):
+def _check_books(store, commands, hash_books):
+    """Refuse proposals made from other books. This batch's own entries do not count as a change, so a batch
+    that stopped part way can be finished and a finished one can be sent again."""
+    from aera.postings import read_postings
+    postings = read_postings(store)
+    batch = {command.command_id for _proposal, command in commands}
+    posted = batch & {p["command_id"] for p in postings}
+    before = hash_books([p for p in postings if p["command_id"] not in batch])
+    for proposal, command in commands:
+        if proposal["source_book_sha256"] != before and command.command_id not in posted:
+            raise TaxoraImportError("Adjustment proposal was made from a different book revision; re-export first.")
+
+
+def import_adjustments(service, path, proposals, *, actor, approved=False, hash_books=None):
     """Post approved financial-book adjustment proposals through the common posting boundary.
 
     Returns one result per proposal. Idempotent by journal command_id (a repeat returns the saved
-    receipt). Nothing is posted unless approved is True.
+    receipt). Nothing is posted unless approved is True. hash_books(postings) gives the book hash to compare
+    with each proposal's. What was approved, by whom and why is kept in the company file (group
+    "taxora_imports").
     """
     if approved is not True:
         raise TaxoraImportError("Posting adjustments requires explicit human approval.")
@@ -130,19 +145,29 @@ def import_adjustments(service, path, proposals, *, actor, approved=False, curre
         raise TaxoraImportError("An explicit actor is required.")
     if not isinstance(proposals, list):
         raise TaxoraImportError("Proposals must be a list.")
+    from aera import security
+    from aera.company_records import load_state, update_group
     from aera.storage import CompanyStore
-    company_id = CompanyStore(path).read().metadata["company_id"]
-    commands = []
-    for proposal in proposals:
-        if not isinstance(proposal, dict):
-            raise TaxoraImportError("Each adjustment proposal must be an object.")
-        if current_book_sha256 is not None and proposal.get("source_book_sha256") != current_book_sha256:
-            raise TaxoraImportError("Adjustment proposal was made from a different book revision; re-export first.")
-        commands.append((proposal, validate_proposal(proposal, company_id)))
+    actor = security.permit(path, "post") or actor  # whoever is signed in approved it
+    store = CompanyStore(path)
+    company_id = store.read().metadata["company_id"]
+    commands = [(proposal, validate_proposal(proposal, company_id)) for proposal in proposals]
+    used = {r["proposal_id"]: r["command_id"] for r in load_state(store).get("taxora_imports") or []}
+    for proposal, command in commands:
+        if used.setdefault(proposal["proposal_id"], command.command_id) != command.command_id:
+            raise TaxoraImportError("That proposal number was already used for a different entry. Nothing was posted.")
+    if hash_books is not None:
+        _check_books(store, commands, hash_books)
     results = []
     for proposal, command in commands:
         receipt = post_and_record(service, path, command, actor=actor.strip())
-        results.append({"proposal_id": proposal["proposal_id"], "command_id": command.command_id,
-                        "native_transaction_id": receipt.native_transaction_id,
-                        "generation": receipt.generation, "imported_at": datetime.now(timezone.utc).isoformat()})
+        done = {"proposal_id": proposal["proposal_id"], "command_id": command.command_id,
+                "native_transaction_id": receipt.native_transaction_id,
+                "generation": receipt.generation, "imported_at": datetime.now(timezone.utc).isoformat()}
+        results.append(done)
+        record = {**done, "source_package_id": proposal["source_package_id"],
+                  "source_book_sha256": proposal["source_book_sha256"], "tax_year": proposal["tax_year"],
+                  "reason": proposal["reason"].strip(), "approved_by": actor.strip()}
+        update_group(store, "taxora_imports", list, lambda rows, record=record: (
+            rows if any(r["command_id"] == record["command_id"] for r in rows) else [*rows, record], None))
     return results

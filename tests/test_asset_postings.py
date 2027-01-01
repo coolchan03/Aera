@@ -54,6 +54,14 @@ class Tests(base.ItemizedInventoryBase):
             disposal.dispose({"disposal": [row]})
         self.assertEqual(sheet.compute(self.data("2027")), [])
 
+        def exported(year):
+            return services.build_taxora_export(self.ws, year, "accrual")["assets"]
+        self.assertNotIn("disposition", exported(2025)[0])  # still owned then
+        sold = exported(2026)[0]["disposition"]
+        self.assertEqual((sold["date"], sold["proceeds"], sold["book_depreciation"], sold["book_gain_or_loss"]),
+                         ("2026-12-31", "7000.00", "3600.00", "600.00"))
+        self.assertEqual(exported(2027), [])
+
 
 if __name__ == "__main__":
     unittest.main()

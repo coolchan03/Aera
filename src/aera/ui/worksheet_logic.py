@@ -43,6 +43,10 @@ class Sheet:
     def compute(self, data):
         raise NotImplementedError
 
+    def choices(self, name, data):
+        """{column number: values to pick from} for a table, given the rows on screen."""
+        return {}
+
     def before_save(self, data):
         """Anything to record about the change from the saved rows to these."""
 
@@ -1271,7 +1275,10 @@ class AssetDisposalSheet(_AssetPosting):
         command = entry_service.new_split_command(self.workspace, row[1], f"Disposal of {asset.asset_id}", lines)
         entry_service.post_command(self.workspace, command)
         update_group(CompanyStore(self.workspace.path), "book_depreciation", dict, lambda current: (
-            {**current, "disposed": {**(current.get("disposed") or {}), asset.asset_id: command.command_id}}, None))
+            {**current, "disposed": {**(current.get("disposed") or {}), asset.asset_id: command.command_id},
+             "disposal_facts": {**(current.get("disposal_facts") or {}), command.command_id: {
+                 "proceeds": f"{proceeds:.2f}", "book_depreciation": f"{taken:.2f}",
+                 "book_gain_or_loss": f"{result.gain_loss:.2f}"}}}, None))
         update_group(CompanyStore(self.workspace.path), self.group, dict, lambda _c: ({}, None))
         return f"Removed {asset.asset_id} from the books."
 

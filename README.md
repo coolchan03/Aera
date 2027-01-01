@@ -2,80 +2,45 @@
 
 Aera Desktop is a Windows-first accounting application under development, intended as a QuickBooks alternative. Aera Online (web) and Aera Mobile (Android, which opens the web version from your own server) use the same accounting service and company files. GnuCash is the ledger foundation; the application does not maintain a substitute ledger.
 
-## Current pass: 2026-12-25 third-pass follow-up (release version 1.0.0-pre8; Android 0.5.0)
+## Where it stands
 
-The first pass (pre6 / 0.3.0) fixed the December 24 audit's top browser data-loss risks and several UI/accessibility
-gaps: no work-file deletion, validated uploads, Download / Discard / Cancel guard, IndexedDB recovery copy with
-Resume, File System Access save where supported, a fail-closed XML subset, encryption/version indicators, sortable
-asset and loan tables, grouped settings and Android font scaling and state restore. It also added the first set of
-regression tests.
+Version 1.0.0-pre61. [docs/BASELINE_2027-01-01.md](docs/BASELINE_2027-01-01.md) has the latest findings and the order of
+the next work, [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md) what is open or blocked, and
+[docs/AUDIT.md](docs/AUDIT.md) what each pass checked and fixed.
 
-Release version `1.0.0-pre8` (Android `0.5.0`, `versionCode` 5) is the version bump for this pass; it changes the version labels and build metadata from the verified `1.0.0-pre7` / Android `0.4.0` tree recorded below.
-
-The second pass added desktop inventory posting; itemized invoice and bill editors with preview and
-print; SimpleFIN setup-token claim, per-company credential storage and desktop/web hooks; Windows OCR packaging
-wiring (Tesseract and pypdfium2), licence files and a Bank review Statement page viewer; loan auto-split review;
-lease/tax/property screens; Texas Form C-3 and Mississippi UI quarterly payroll worksheets; and server and service
-role checks. An internal AI review found one High and several Medium issues, which were fixed.
-
-This follow-up pass adds: itemized invoice/bill lines linked to a saved inventory item post stock and COGS (invoice)
-or stock at cost (bill) in the same posting; the Inventory page voids the latest posted manual movement with a
-reversing entry on desktop and web; per-line edit of an imported bank line date, amount or description on desktop
-and web before matching; web screens for itemized documents, inventory, loan review, leases, tax depreciation,
-assets/property and TX/MS state returns (the Android WebView app opens the same web screens); request-scope checks
-and guards inside the main record-level domain helpers; browser-edition sign-in and roles for files that have
-users; a debug Android APK built and smoke-run on an API 34 emulator; and an SBOM, feature registry, release
-manifest tooling, signing checklist, external-review package and manual release workflow. A second same-workspace
-AI review pass led to fixes for a desktop SimpleFIN permission bypass, loan approver binding in request scope, the
-web lease-modification meaning and term limit, and overstated registry claims.
-
-Not verified or blocked here: live SimpleFIN acceptance (no token), Windows build with Tesseract and pypdfium2 and
-OCR on Windows, native GnuCash 5.17 posting round trip, signed release artifacts (no certificate or release
-keystore), real Windows/Android device checks, and a real outside human or firm security review. The Android APK is
-debug-signed. The emulator smoke was rerun on the final tree and the home screen no longer shows the server
-absolute path. See
-[docs/audit/2026-12-25-remediation.md](docs/audit/2026-12-25-remediation.md),
-[docs/security/2026-12-25-independent-review.md](docs/security/2026-12-25-independent-review.md),
-[docs/feature-registry.json](docs/feature-registry.json) and
-[evidence/android-0.4.0-2026-12-25.md](evidence/android-0.4.0-2026-12-25.md) for what changed, what is still open
-and the evidence. Both security reviews were done by `freebuff-auditor` AI agents in the same workspace, not an
-outside firm.
-
-**This repository is a development foundation, not an accepted professional accounting release.** Use synthetic data. The current .aera envelope is plaintext development storage; professional-data encryption, recovery/security acceptance and native accounting integration remain open.
+**This repository is a development foundation, not an accepted professional accounting release.** Use synthetic data. Company files are plain unless you set a password. Nothing is e-filed. Builds are unsigned, and there has been no outside security review or physical device test.
 
 ## What is verified
 
-The deterministic journal validator, selected SQLite envelope behavior, company/profile/template boundaries and controlled native-adapter checks have retained test evidence. The current company adapter is restricted to ordinary USD journals with a currency fraction of 100; it checks native account and transaction units and rejects unsupported operations.
+- **Most tests** run on Linux against a controlled ledger engine and synthetic companies.
+- **Native tests** use the real GnuCash engine. The Windows workflow runs them with the pinned GnuCash 5.17;
+  [docs/AUDIT.md](docs/AUDIT.md) records each pass. They are skipped where the engine is not installed, and a skipped test
+  is not a pass.
+- **Not verified**: a real Windows desktop or Android phone, screen readers, a live bank feed, and a bank's or agency's
+  acceptance of any file.
 
-The company checkpoint passed six company boundary tests and twelve controlled native API/protocol/environment tests. Its one real GnuCash integration test was explicitly skipped. The SQLite smoke fixture uses synthetic opaque bytes, so its successful disk reopen is not proof of a GnuCash accounting round trip. See [PROGRESS.md](PROGRESS.md), [the company verification record](evidence/company-foundation-verification.json) and [the storage verification record](evidence/storage-verification.json) for exact scope and counts.
+[PROGRESS.md](PROGRESS.md) has the counts for each session.
 
-## Run the verified CLI and validator checks
+## Run it from source
 
-From the integrated Aera checkout on P:, use PowerShell with Python available:
+With Python 3.13 and `requirements-ui.txt` and `packaging/requirements-test.txt` installed:
 
-~~~powershell
-$env:PYTHONDONTWRITEBYTECODE = '1'
-$env:PYTHONPATH = Join-Path $PWD.Path 'src'
-
-python -B -m aera templates
-python -B -m unittest discover -s tests -p 'test_validation*.py' -v
+~~~sh
+export PYTHONPATH=src        # PowerShell: $env:PYTHONPATH = 'src'
+python -m aera templates     # lists the starter charts of accounts
+python -m pytest -n 4 tests  # needs pytest-xdist; one process is very slow
 ~~~
 
-The templates command returns JSON for business, HOA, nonprofit and government starter charts. The verified output contains 18, 19, 18 and 18 chart accounts respectively, with no opening balances. The validator suite has 17 passing tests. These two commands do not require GnuCash bindings.
-
-[COMPANY_WORKFLOW.md](COMPANY_WORKFLOW.md) describes the company service, CLI contracts and guarded integration harness. Native company creation/posting require the pinned GnuCash interpreter and bindings; unavailable runtime support fails without producing a fake book. The CLI's explicit approval flag is an application boundary, not a claim of completed authenticated role-based authorization.
-
-## Native-build blocker
-
-Portable MSYS2 extraction on P: was stopped incomplete after measured extreme host I/O latency. The exact owned process tree was verified absent and the source archives and partial extraction were preserved. Native configuration, compilation, upstream tests, installation, Python-binding import and the native accounting round trip were not attempted.
-
-The reproducible next steps and pins are in [docs/GNUCASH_BASELINE.md](docs/GNUCASH_BASELINE.md), with evidence under [evidence/gnucash](evidence/gnucash). A skipped native test must not be reported as a passing integration test.
+`.github/workflows/windows-native-gate.yml` shows the settings for the native tests with GnuCash 5.17.
+[COMPANY_WORKFLOW.md](COMPANY_WORKFLOW.md) describes the company service and command line, and
+[docs/GNUCASH_BASELINE.md](docs/GNUCASH_BASELINE.md) the engine pins. Without the engine, a company that needs it is
+refused; no substitute book is written.
 
 ## Scope and release gates
 
 The foundation stores an opaque native XML snapshot plus application metadata, drafts, audit records and receipts inside a versioned .aera SQLite envelope. A separate native worker stages changes. Candidate native bytes must reopen in a fresh worker and match the supported logical snapshot before atomic publication.
 
-Desktop, web and Android versions exist and cover banking, invoices and bills, reports, payroll, tax forms, assets and inventory, but only the first of 24 milestones is formally accepted. See docs/architecture/milestone-acceptance.md for what each one lacks. Starter charts do not establish industry compliance; draft Taxora schemas do not establish interoperability; no nationwide tax or filing coverage is claimed.
+Desktop, web and Android versions exist and cover banking, invoices and bills, reports, payroll, tax forms, assets and inventory, but only the first of 24 milestones is formally accepted. See docs/architecture/milestone-acceptance.md for what each one lacks. Starter charts do not establish industry compliance; the Taxora export is checked against Taxora's own import code, not yet with a real return; no nationwide tax or filing coverage is claimed.
 
 The governing documents are:
 
@@ -84,7 +49,7 @@ The governing documents are:
 - [MILESTONES.md](MILESTONES.md): observable acceptance gates.
 - [FOUNDATION_PLAN.md](FOUNDATION_PLAN.md): foundation execution sequence.
 - [PROGRESS.md](PROGRESS.md): verified evidence and blockers.
-- [INTEGRATION_SPEC.md](INTEGRATION_SPEC.md): draft Aera-Taxora contract.
+- [INTEGRATION_SPEC.md](INTEGRATION_SPEC.md): Aera-Taxora contract.
 - [AGENTS.md](AGENTS.md): development and evidence rules.
 - [design-system/aera/README.md](design-system/aera/README.md): design-system entry point; generated artifacts do not imply a rendered application is complete.
 

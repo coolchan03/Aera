@@ -43,6 +43,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(run("2026-04-01", "2026-04-30"), ["-55.00", "-50.00", "-50.00"])
         self.assertEqual(run("2026-01-01", "2026-12-31"), ["0.00", "0.00", "0.00"])
 
+    def test_a_credit_on_account_comes_off_the_reps_sales(self):
+        from aera.ui import party_credits
+        self.invoice()
+        customer = services.list_parties(self.ws)[0]["id"]
+        income = next(i for i, _n, t in self.accounts if t == "INCOME")
+        party_credits.record(self.ws, customer, "2026-03-05", "30.00", income)
+        rows = services.run_report(self.ws, "sales_by_rep", "2026-01-01", "2026-12-31").rows
+        self.assertEqual(list(rows)[-1][-1], "70.00")
+
 
 if __name__ == "__main__":
     unittest.main()

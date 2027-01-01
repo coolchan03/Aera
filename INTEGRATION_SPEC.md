@@ -1,12 +1,25 @@
 # Aera-Taxora integration v1
-Status: draft contract, not an implemented Taxora round trip. Both products must adopt the same schema version and pass M20 acceptance before interoperability is claimed.
+Status: built on the Aera side and checked with synthetic companies against Taxora's own import code. A real return has
+not been prepared from an export, and M20 is not accepted.
+
+Built in Aera (`src/aera/taxora_export.py`, `src/aera/taxora_import.py`, the Taxora screen):
+- Income and expense accounts cover one tax year; balance sheet accounts carry forward. A fiscal-year company exports its own year.
+- `tax_type` and a tax group for each account, chosen by the user. Aera suggests groups and never applies a suggestion by itself.
+- Cash basis uses the same entries as the cash-basis report (`basis_entries`). It is refused when a paid invoice or bill is
+  not in the ledger. Customer deposits not used on an invoice are left out, and the user is told the amount.
+- Fixed assets with `disposition` when sold or scrapped in the year: date, proceeds, book depreciation, book gain or loss and the
+  ledger entry. Taxora does not use `disposition` yet.
+- `section_status` with a reason for each section Aera has no records for. Ownership, actual vehicle expenses and supporting
+  records are always unavailable.
+- Returned adjustments are posted once per proposal (`taxora_imports`). A proposal from old books, or a reused id with other
+  content, is refused.
 
 The export envelope schema is schemas/taxora-transfer-v1.schema.json. The return-proposal schema is schemas/taxora-adjustment-v1.schema.json. Existing consumer behavior must not be changed implicitly; this draft preserves the original integration requirements and makes source identity/missing-data/approval semantics explicit.
 
 ## Envelope and trust
 Each package identifies its version, permanent package/company/client IDs, tax year, currency, accounting basis, period, committed company generation, native book hash, app/engine versions and generation time. IDs and exact decimal strings retain precision. Native transaction/account/split GUIDs are preserved, not regenerated during export.
 
-A section distinguishes available data (possibly a legitimately empty list), not applicable, and unavailable data with a reason. Missing asset/payroll/ownership records must never become invented zero amounts. The draft schemas are a structural boundary, not an enabled exchange. Trial balance, fixed-asset, mileage and returned journal records have typed draft shapes. Other section record shapes remain provisional and must be finalized with Taxora. A JSON Schema implementation must enable format validation; accounting precision, numeric ranges, identity linkage, cross-record validation and source/basis consistency still require code and shared fixtures before release.
+A section distinguishes available data (possibly a legitimately empty list), not applicable, and unavailable data with a reason. Missing asset/payroll/ownership records must never become invented zero amounts. Trial balance, fixed-asset, mileage and returned journal records have typed draft shapes. Other section record shapes remain provisional and must be finalized with Taxora. A JSON Schema implementation must enable format validation; accounting precision, numeric ranges, identity linkage, cross-record validation and source/basis consistency still require code and shared fixtures before release.
 
 ## Required sections
 | Section | Contract |
