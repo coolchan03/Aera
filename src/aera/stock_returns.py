@@ -76,6 +76,9 @@ def post_return(service, path, doc_id, return_id, quantities, on, *, actor):
     method = inventory_posting.read_method(store)
     new, net_by_account, tax, inventory_total = [], {}, Decimal("0.00"), Decimal("0.00")
     inventory_account = cogs_account = None
+    # This return's own movements, left out when it is retried. Return numbers repeat from one document to the
+    # next, so the document has to be matched as well.
+    own = lambda m: m.movement_id.startswith(f"{prefix}{doc_id}:") and m.movement_id.endswith(":" + return_id)
     for index, quantity in sorted(quantities.items()):
         line = numbers["lines"][index - 1] if 1 <= index <= len(numbers["lines"]) else None
         sale = links.get(inventory_posting.document_movement_id(doc_id, index)) if line else None
@@ -100,7 +103,7 @@ def post_return(service, path, doc_id, return_id, quantities, on, *, actor):
                 raise refuse(f"Line {index}: the cost returned rounds to zero.")
         item_id = line["item_id"]
         for move in active:
-            if move.item_id != item_id or move.movement_id.endswith(":" + return_id):
+            if move.item_id != item_id or own(move):
                 continue
             posted = (links.get(move.movement_id) or {}).get("native_transaction_id")
             if move.on > day or (move.on == day and not move.inbound and not vendor):
@@ -118,7 +121,7 @@ def post_return(service, path, doc_id, return_id, quantities, on, *, actor):
                                           f"Returned on invoice {doc_id} line {index}")
         item = next(i for i in items if i.item_id == item_id)
         history = inventory_posting._ordered(
-            [m for m in active if m.item_id == item_id and not m.movement_id.endswith(":" + return_id)]
+            [m for m in active if m.item_id == item_id and not own(m)]
             + [m for m, *_ in new if m.item_id == item_id])
         try:
             delta = (inventory.round_cents(inventory_posting._ending(item, history + [movement], method))

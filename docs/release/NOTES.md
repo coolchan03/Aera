@@ -1,4 +1,4 @@
-Aera 1.0.0-pre67 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre68 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,7 +13,8 @@ Aera 1.0.0-pre67 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre66**
-- Fixed a data loss bug in scheduled backups: when two companies backed up to the same folder, removing old
-  backups could delete the other company's, including one just taken. If you share a backup folder, check
-  that each company has recent backups in it.
+**New since 1.0.0-pre67**
+- Fixed stock returns: when a bill's return and an invoice's return had the same return number, the inventory
+  account could be credited with the wrong amount, or the return refused as "Inventory records are incomplete".
+  If you have recorded returns, open Inventory and run Reconcile; "Does not tie out" means a past return needs
+  a correcting entry.
