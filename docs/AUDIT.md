@@ -194,8 +194,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   credits by their own entry.
 
 - 2027-01-01 pass 64: year rollover checked (statements correct). Trial balance now closes earlier years into
-  one line like the balance sheet. NOT YET RELEASED: merged while pre68 was building; bump to pre69 with a
-  release note about the trial balance.
+  one line like the balance sheet (released in pre69). Date presets, month-end schedules and budget drafts
+  read through; no change.
 
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
