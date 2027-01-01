@@ -69,15 +69,14 @@ _TAG = re.compile(r"\[(job|project|class|department|location|fund):\s*([^\]]+?)\
 TAG_WORDS = tuple(TAG_REPORTS.values())
 
 
-def posting_tags(posting, account=None):
+def posting_tags(posting, line=None):
     """The job, project, class, department, location and fund of one saved entry: tags set on the entry (the "tags" key that
-    services adds from the entry_tags records) win over [Job: x] style tags in its description. With an account,
-    tags set on that account's line of the entry win over the entry's own."""
+    services adds from the entry_tags records) win over [Job: x] style tags in its description. With line, a position
+    in its splits, the tags of that one line, which win over the entry's."""
     found = {m.group(1).lower(): m.group(2) for m in _TAG.finditer(posting.get("description") or "")}
-    saved = posting.get("tags") or {}
-    found.update({word: value for word, value in saved.items() if value and word != "lines"})
-    if account is not None:
-        found.update({word: value for word, value in saved.get("lines", {}).get(account, {}).items() if value})
+    found.update({word: value for word, value in (posting.get("tags") or {}).items() if value})
+    if line is not None:
+        found.update((posting.get("line_tags") or {}).get(line, {}))
     return found
 EXPORT_FORMATS = ("csv", "html", "xlsx", "pdf")
 COLUMN_CHOICES = (("total", "Total only"), ("percent", "Total and percent"), ("year", "Years"), ("quarter", "Quarters"), ("month", "Months"))
@@ -367,12 +366,11 @@ def _by_tag(kind, postings, splits, types, start, end, names, title):
     word = TAG_REPORTS[kind]
     spelled, tags = {}, {}  # "Kitchen" and "kitchen" are one job; the first spelling is shown
     for posting in postings:
-        for account, _value in posting["splits"]:
-            found = posting_tags(posting, account)
+        for line in range(len(posting["splits"])):
+            found = posting_tags(posting, line)
             if word in found:
-                tags[posting["command_id"], account] = spelled.setdefault(found[word].casefold(), found[word])
-    splits = [replace(s, dimensions={word: tags[s.transaction_id, s.account]}
-                      if (s.transaction_id, s.account) in tags else {})
+                tags[f"{posting['command_id']}:{line}"] = spelled.setdefault(found[word].casefold(), found[word])
+    splits = [replace(s, dimensions={word: tags[s.split_id]} if s.split_id in tags else {})
               for s in splits if start <= s.date <= end]
     if not any(s.dimensions for s in splits):
         return ReportResult(kind, title, (), "no data", f"No entry in this period is tagged. Give an entry a "
@@ -489,6 +487,37 @@ def apply_formulas(result, formulas):
         head = ("Calculated", label) if width == 2 else (label,)
         added.append(head + tuple(values))
     return replace(result, rows=tuple(result.rows) + tuple(added))
+
+
+def apply_columns(result, columns):
+    """result with one calculated column per (label, expression). The expression uses c1, c2, ... for the amount
+    columns from left to right and total for the last of them. A blank amount counts as zero; a line with no amounts
+    (a heading) stays blank; division by zero shows "n/a"."""
+    if not columns or result.state != "ok" or result.kind == "general_ledger":
+        return result
+    width = len(result.rows[0]) - result.amount_columns
+    rows = [tuple(result.rows[0]) + tuple(label for label, _expression in columns)]
+    for row in result.rows[1:]:
+        amounts = row[width:]
+        added = []
+        for label, expression in columns:
+            if not any(amounts):
+                added.append("")
+                continue
+            try:
+                values = {f"c{n}": Decimal(text or "0") for n, text in enumerate(amounts, 1) if text != "n/a"}
+                if amounts[-1] != "n/a":
+                    values["total"] = values[f"c{len(amounts)}"]
+                added.append(_money(evaluate(expression, values)))
+            except FormulaDivisionError:
+                added.append("n/a")
+            except (FormulaError, ArithmeticError, RecursionError) as error:
+                if "n/a" in amounts:
+                    added.append("n/a")
+                else:
+                    return _unavailable(result.kind, result.title, f"Calculated column {label!r}: {error}")
+        rows.append(tuple(row) + tuple(added))
+    return replace(result, rows=tuple(rows), amount_columns=result.amount_columns + len(columns))
 
 
 def export_report(result, fmt):

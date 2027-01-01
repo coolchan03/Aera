@@ -41,8 +41,8 @@ def job_costs(workspace):
     types, names = _chart(workspace)
     totals = {}
     for posting in services.tagged_postings(workspace):
-        for account, value in posting["splits"]:
-            job = posting_tags(posting, account).get("job")
+        for line, (account, value) in enumerate(posting["splits"]):
+            job = posting_tags(posting, line).get("job")
             if job and types.get(account) == "EXPENSE":
                 key = (job, names[account])
                 totals[key] = totals.get(key, Decimal("0")) + Decimal(value)
@@ -56,8 +56,8 @@ def fund_amounts(workspace):
     types, _names = _chart(workspace)
     totals = {}
     for posting in services.tagged_postings(workspace):
-        for account, value in posting["splits"]:
-            fund = posting_tags(posting, account).get("fund")
+        for line, (account, value) in enumerate(posting["splits"]):
+            fund = posting_tags(posting, line).get("fund")
             if fund and types.get(account) in ("INCOME", "EXPENSE"):
                 totals[fund] = totals.get(fund, Decimal("0")) - Decimal(value)
     return sorted(totals.items())

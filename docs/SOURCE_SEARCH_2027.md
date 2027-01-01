@@ -23,6 +23,14 @@ https://taxnews.ey.com/news/2026-2741-2027-state-supplemental-flat-tax-and-highe
 | NM | EY says revised for 2027; the state page that opened has no tables and no FYI-104 for 2027 was found | FYI-104 for 2027 |
 | VT | A page titled "2027 VT Tax Tables" (https://tax.vermont.gov/document/2027-vt-tax-tables) could not be opened | GB-1210 for 2027 |
 
+Searched again later on 2027-01-01 (state sites for AR, GA, MD, ME, ND, NM and VT, then general searches for all ten).
+Nothing could be added:
+- AR: the formula files that open are for 2026 (`Withholding-Tax-Formula.pdf`) and October 2022 (`whformula.pdf`).
+- GA, MD, ND and NM: no 2027 document in the search results of the state's own site.
+- ME and VT: the state pages still could not be opened from here. A vendor page quotes Maine's 2027 brackets
+  (https://www.halfpricesoft.com/2027/taxrate-maine-2027/). They are UNVERIFIED and are not in the code.
+- AL, HI and LA: nothing from the state in the general searches.
+
 ## Unemployment wage bases left to the employer's notice
 | State | What was found |
 |---|---|

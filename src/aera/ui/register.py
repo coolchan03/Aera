@@ -293,7 +293,7 @@ class RegisterPage(QWidget):
         self.void_button.setToolTip("Void the selected entry with a reversing entry; the original is kept")
         self.void_button.clicked.connect(self._on_void)
         self.tags_button = QPushButton("Job and fund...")
-        self.tags_button.setToolTip("Set the job, project, class or fund of the selected posted entry")
+        self.tags_button.setToolTip("Set the job, class, department, location or fund of the selected entry, or of its single lines")
         self.tags_button.clicked.connect(lambda _checked=False: self._on_tags())
         self._rows = ()
 
@@ -550,7 +550,7 @@ class RegisterPage(QWidget):
         self._after_change("Entry changed. The change and its reason are in the audit history.")
 
     def _on_tags(self, values=None):
-        """Set the job, project, class and fund of the selected entry; values skips the form (tests)."""
+        """Set the job, project, class and fund of the selected entry and of its lines; values skips the form (tests)."""
         from aera.ui.report_view import TAG_WORDS, posting_tags
         self.row_error.setText("")
         ws = self.window.workspace
@@ -558,33 +558,41 @@ class RegisterPage(QWidget):
         if item is None:
             self.row_error.setText("Select a posted entry first. Nothing was changed.")
             return
+        by_line = []  # (position, tags) of the lines that were changed
         if values is None:
-            posting = next((p for p in services.tagged_postings(ws) if p["command_id"] == item.command_id),
-                           {"splits": [], "description": ""})
+            current = next((posting_tags(p) for p in services.tagged_postings(ws)
+                            if p["command_id"] == item.command_id), {})
             dialog = QDialog(self)
             dialog.setWindowTitle("Job, department and fund")
             form = QFormLayout(dialog)
-            names = services.company_types(ws)[1]
-            target = QComboBox()
-            target.setAccessibleName("Applies to")
-            target.addItem("The whole entry", "")
-            for account, _value in posting["splits"]:
-                if target.findData(account) < 0:
-                    target.addItem(f"Only the {names.get(account, account)} line", account)
-            form.addRow("Applies to", target)
             edits = {}
             for word in TAG_WORDS:
-                edits[word] = QLineEdit(posting_tags(posting).get(word, ""))
+                edits[word] = QLineEdit(current.get(word, ""))
                 edits[word].setAccessibleName(word.capitalize())
                 form.addRow(word.capitalize(), edits[word])
-
-            def show(_index):
-                chosen = target.currentData()
-                saved = (posting.get("tags") or {}).get("lines", {}).get(chosen, {}) if chosen else posting_tags(posting)
-                for word, edit in edits.items():
-                    edit.setText(saved.get(word, ""))
-
-            target.currentIndexChanged.connect(show)
+            lines = services.taggable_lines(ws, item.command_id)
+            table = None
+            if len(lines) > 1:  # with one line, the entry's own tags say it all
+                note = QLabel("Fill in a line below only where it differs from the whole entry.")
+                note.setWordWrap(True)
+                form.addRow(note)
+                headers = ["Account", "Amount", *(word.capitalize() for word in TAG_WORDS)]
+                table = QTableWidget(len(lines), len(headers))
+                table.setAccessibleName("Single lines of this entry")
+                table.setHorizontalHeaderLabels(headers)
+                for row, (_line, account, amount, tags) in enumerate(lines):
+                    for column, text in enumerate([account, amount, *(tags.get(word, "") for word in TAG_WORDS)]):
+                        cell = QTableWidgetItem(text)
+                        if column < 2:
+                            cell.setFlags(cell.flags() & ~Qt.ItemIsEditable)
+                        if column == 1:
+                            cell.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                        table.setItem(row, column, cell)
+                table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+                for column in (0, 1):
+                    table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
+                table.setMinimumSize(920, 180)
+                form.addRow(table)
             buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
             buttons.accepted.connect(dialog.accept)
             buttons.rejected.connect(dialog.reject)
@@ -592,9 +600,14 @@ class RegisterPage(QWidget):
             if dialog.exec() != QDialog.Accepted:
                 return
             values = {word: edit.text().strip() for word, edit in edits.items()}
-            values["account"] = target.currentData()
+            for row, (line, _account, _amount, tags) in enumerate(lines if table is not None else []):
+                typed = {word: table.item(row, 2 + n).text().strip() for n, word in enumerate(TAG_WORDS)}
+                if typed != {word: tags.get(word, "") for word in TAG_WORDS}:
+                    by_line.append((line, typed))
         try:
             services.set_entry_tags(ws, item.command_id, **values)
+            for line, typed in by_line:
+                services.set_entry_tags(ws, item.command_id, line=line, **typed)
         except ValueError as error:
             self.row_error.setText(str(error))
             return

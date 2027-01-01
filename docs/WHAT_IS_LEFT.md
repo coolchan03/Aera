@@ -10,7 +10,7 @@ Current list. The dated sections below are history and parts of them are out of 
 | Live bank feed (SimpleFIN) | Create a SimpleFIN Bridge token and give it to Aera |
 | Direct deposit and positive pay | Send your bank's positive pay layout; run a test NACHA file through its test channel |
 | E-filing (IRS, SSA, states) | Get transmitter or filer codes; attach SSA's 26efw2.pdf |
-| Mississippi and Delaware wage upload files | Download the states' upload layouts and attach them |
+| Mississippi and Delaware wage upload files | Download the states' upload layouts and attach them (mdes.ms.gov refuses automated fetches) |
 | 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM, VT | Attach each state's 2027 guide (see SOURCE_SEARCH_2027.md) |
 | Device, screen reader and keyboard testing | Try the released apps and report what goes wrong |
 | Security review | Choose an outside reviewer |
@@ -45,8 +45,9 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] 2027 IRS and state forms. The Texas, Mississippi and Delaware returns for 2027 follow the 2026 lines and say so.
 
 ## Not built
-- [ ] Job, class, department, location and fund on single lines (they are set on the whole entry), and custom ones.
-- [ ] Configurable register columns. Custom report columns and formulas are limited.
+- [ ] Dimensions of your own beyond job, project, class, department, location and fund.
+- [ ] Custom report columns and formulas are limited. Register columns can be chosen, moved and resized on the
+      desktop, not on the web.
 - [ ] Backups on a schedule while Aera is closed.
 - [ ] Multi-currency books. There is an exchange gain or loss worksheet only.
 - [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas.

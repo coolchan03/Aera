@@ -10,7 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QDialog, QTableWidget
 
 from aera.arap_posting import Link, _save_link
 from aera.company import CompanyService
@@ -216,6 +217,31 @@ class RegisterChangeTests(unittest.TestCase):
         self.assertEqual(posting["tags"], {"job": "Kitchen", "fund": "GEN"})
         self.page._on_tags({"job": "[bad]"})
         self.assertIn("square brackets", self.page.row_error.text())
+
+    def test_the_form_sets_tags_on_single_lines(self):
+        from decimal import Decimal as D
+        from aera.ui import book_links, entry_service, services
+        ws = self.win.workspace
+        rows = entry_service.accounts(ws)
+        income = next(i for i, _n, k in rows if k == "INCOME")
+        bank = self.page.account.currentData()
+        entry_service.post_command(ws, entry_service.new_split_command(ws, "2031-01-02", "Hardware store", [
+            (income, D("-6.00"), ""), (income, D("-4.00"), ""), (bank, D("10.00"), "")]))
+        self.page.refresh()
+        row = next(r for r in range(self.page.table.rowCount())
+                   if self.page.table.item(r, 2).text() == "Hardware store")
+        self.page.table.setCurrentCell(row, 0)
+
+        def fill(dialog):
+            lines = dialog.findChild(QTableWidget)
+            self.assertEqual(lines.rowCount(), 2)
+            self.assertFalse(lines.item(0, 0).flags() & Qt.ItemIsEditable)
+            lines.item(1, 7).setText("GEN")  # account, amount, then job to fund
+            return QDialog.Accepted
+        with patch.object(QDialog, "exec", fill):
+            self.page._on_tags()
+        self.assertIn("Saved.", self.page.notice.text())
+        self.assertEqual(book_links.fund_amounts(ws), [("GEN", D("4.00"))])
 
 
 if __name__ == "__main__":

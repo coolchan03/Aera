@@ -76,3 +76,12 @@ class TemplateTests(unittest.TestCase):
         for name, formulas in (("", [("A", "1")]), ("X", [("A", "1 +")]), ("X", [("A", "1"), ("A", "2")])):
             with self.assertRaises(ValueError):
                 report_templates.save(self.store, name, "profit_and_loss", "total", formulas)
+
+    def test_calculated_columns_are_saved_apart_from_rows(self):
+        report_templates.save(self.store, "Change", "profit_and_loss", "year", [("A", "1 + 1")], [("C", "c2 - c1")])
+        saved = report_templates.saved(self.store)[0]
+        self.assertEqual((saved.formulas, saved.column_formulas), ((("A", "1 + 1"),), (("C", "c2 - c1"),)))
+
+
+if __name__ == "__main__":
+    unittest.main()
