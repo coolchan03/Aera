@@ -23,7 +23,7 @@ the next work, [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md) what is open or bloc
 
 ## Run it from source
 
-With Python 3.13 and the packages in `packaging/` installed:
+With Python 3.13 and `requirements-ui.txt` and `packaging/requirements-test.txt` installed:
 
 ~~~sh
 export PYTHONPATH=src        # PowerShell: $env:PYTHONPATH = 'src'
@@ -31,7 +31,7 @@ python -m aera templates     # lists the starter charts of accounts
 python -m pytest -n 4 tests  # needs pytest-xdist; one process is very slow
 ~~~
 
-Set `AERA_RUN_NATIVE=1` and `AERA_GNUCASH_PYTHON` to run the native tests with an installed GnuCash 5.17.
+`.github/workflows/windows-native-gate.yml` shows the settings for the native tests with GnuCash 5.17.
 [COMPANY_WORKFLOW.md](COMPANY_WORKFLOW.md) describes the company service and command line, and
 [docs/GNUCASH_BASELINE.md](docs/GNUCASH_BASELINE.md) the engine pins. Without the engine, a company that needs it is
 refused; no substitute book is written.
