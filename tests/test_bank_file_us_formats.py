@@ -32,5 +32,15 @@ class Tests(unittest.TestCase):
         self.assertEqual([t.name for t in imports.parse_ofx(data).transactions], ["AT&T", "Fee"])
 
 
+class ColumnPickingTests(unittest.TestCase):
+    def test_debit_credit_columns_and_decimal_comma(self):
+        from aera import import_table
+        rows = [["Date", "Description", "Debit", "Credit"], ["01/02/2027", "Rent", "$1,200.00", ""],
+                ["01/03/2027", "Typo", "12,50", ""], ["01/04/2027", "Sale", "", "(100.00)"]]
+        lines, skipped = import_table.convert(rows, 0, import_table.guess_columns(rows[0]))
+        self.assertEqual([line[2] for line in lines], [D("-1200.00"), D("100.00")])
+        self.assertEqual([number for number, _reason in skipped], [3])
+
+
 if __name__ == "__main__":
     unittest.main()
