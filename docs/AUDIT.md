@@ -162,6 +162,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 52: check printing (long words, unprintable letters, fractional cents, who voided).
   Windows native suite passed on pre59. Not tried: printing on check stock.
 
+- 2027-01-01 pass 53: bank file import (US dates and amounts, card QIF, OFX names). Gap: a CSV with separate
+  debit and credit columns still cannot be mapped.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.
