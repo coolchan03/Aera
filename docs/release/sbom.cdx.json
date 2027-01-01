@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:6094f8e1-a101-55e4-9a06-e739bb4057ec",
+  "serialNumber": "urn:uuid:ff35df13-39e2-5eed-b131-ff2d0fccbc0a",
   "version": 1,
   "metadata": {
     "tools": {
@@ -585,10 +585,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:pypi/pycparser@3.12",
+      "bom-ref": "pkg:pypi/pycparser@3.13",
       "name": "pycparser",
-      "version": "3.12",
-      "purl": "pkg:pypi/pycparser@3.12",
+      "version": "3.13",
+      "purl": "pkg:pypi/pycparser@3.13",
       "scope": "required",
       "licenses": [
         {

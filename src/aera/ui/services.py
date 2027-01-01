@@ -857,6 +857,14 @@ def write_off_ids(workspace):
     return set(load_state(CompanyStore(workspace.path)).get(WRITE_OFF_GROUP) or {})
 
 
+def _entry_dates(workspace):
+    """"document/entry id" -> the date of that entry on the ledger."""
+    from aera import arap_posting
+    from aera.company_records import load_state
+    links = arap_posting.links_from_state(load_state(CompanyStore(workspace.path)))
+    return {key: link.posted_on for key, link in links.items()}
+
+
 def sales_by_rep(workspace, start, end):
     """Invoiced before tax less credit notes, grouped by the sales rep on each customer's record."""
     from aera import book_reports
@@ -864,7 +872,7 @@ def sales_by_rep(workspace, start, end):
     from aera.ui import report_view
     book = load_state(CompanyStore(workspace.path)).get("receivables")
     reps = {p["id"]: str(p.get("sales_rep") or "").strip() for p in list_parties(workspace)}
-    rows = book_reports.by_rep(book, reps, start, end, write_off_ids(workspace)) if book else None
+    rows = book_reports.by_rep(book, reps, start, end, write_off_ids(workspace), _entry_dates(workspace)) if book else None
     if not rows:
         return report_view.ReportResult("sales_by_rep", "Sales by Sales Rep", (), "no data",
                                         "No invoices in this period.")
@@ -1040,7 +1048,7 @@ def book_report(workspace, kind, start, end):
         rows, amounts = book_reports.open_documents(book, "AR" if kind == "open_invoices" else "AP", end, names)
     elif kind in ("sales_by_item", "purchases_by_item"):
         rows, amounts = book_reports.by_item(book, "AR" if kind == "sales_by_item" else "AP", start, end,
-                                            write_off_ids(workspace))
+                                            write_off_ids(workspace), _entry_dates(workspace))
     elif kind == "customer_statements":
         rows, amounts = book_reports.statements(book, start, end, names, links)
     elif kind == "journal":
@@ -1697,10 +1705,14 @@ def sales_by_customer(workspace, start, end, kind="by_customer"):
     book = load_state(CompanyStore(workspace.path)).get("receivables")
     from aera import book_reports
     totals, written_off = {}, write_off_ids(workspace)
+    dates = _entry_dates(workspace)
     for doc in (book.to_dict()["documents"] if book else []):
-        if (doc["kind"] == ("AR" if kind == "by_customer" else "AP") and start <= doc["posted_on"] <= end
-                and not (doc.get("details") or {}).get("opening")):
-            net = Decimal(doc["total"]) - book_reports.sales_credits(doc, written_off)
+        if doc["kind"] != ("AR" if kind == "by_customer" else "AP") or (doc.get("details") or {}).get("opening"):
+            continue
+        invoiced = start <= doc["posted_on"] <= end
+        credited = book_reports.sales_credits(doc, written_off, dates, start, end)
+        if invoiced or credited:
+            net = (Decimal(doc["total"]) if invoiced else Decimal("0")) - credited
             totals[doc["party"]] = totals.get(doc["party"], Decimal("0")) + net
     who, what, title = (("Customer", "Invoiced", "Sales by Customer") if kind == "by_customer"
                         else ("Vendor", "Billed", "Purchases by Vendor"))

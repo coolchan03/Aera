@@ -189,6 +189,10 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 62: stock return costing matched movements of other documents by return number. Random
   stock runs now keep the inventory account equal to stock value.
 
+- 2027-01-01 pass 63: pre68 release failed only because pycparser 3.13 appeared (transitive libraries are not
+  pinned, so a new one makes the SBOM check fail until it is regenerated). Sales and purchase reports now date
+  credits by their own entry.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.

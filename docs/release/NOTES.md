@@ -14,6 +14,8 @@ Aera 1.0.0-pre68 (pre-release). Test builds: Windows is not code-signed.
   the AI assistant and the saved-statement-page viewer are desktop only.
 
 **New since 1.0.0-pre67**
+- Sales by customer, by item and by sales rep, and purchases by vendor and by item, now count a credit note or
+  return in the period it is dated, as profit and loss does, not in the period of the original invoice.
 - Fixed stock returns: when a bill's return and an invoice's return had the same return number, the inventory
   account could be credited with the wrong amount, or the return refused as "Inventory records are incomplete".
   If you have recorded returns, open Inventory and run Reconcile; "Does not tie out" means a past return needs

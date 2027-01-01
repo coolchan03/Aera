@@ -33,6 +33,16 @@ class Tests(unittest.TestCase):
         services.write_off_document(self.ws, unpaid, "110.00", "2026-03-03", expense)
         self.assertEqual(self.totals(), ["110.00", "100.00", "100.00"])
 
+    def test_a_credit_counts_in_the_period_it_is_dated(self):
+        doc_id = self.invoice()
+        services.credit_document(self.ws, doc_id, "55.00", "2026-04-02")
+        services.credit_document(self.ws, doc_id, "55.00", "2026-05-02")
+        run = lambda start, end: [list(services.run_report(self.ws, kind, start, end).rows)[-1][-1]
+                                  for kind in ("by_customer", "sales_by_rep", "sales_by_item")]
+        self.assertEqual(run("2026-03-01", "2026-03-31"), ["110.00", "100.00", "100.00"])
+        self.assertEqual(run("2026-04-01", "2026-04-30"), ["-55.00", "-50.00", "-50.00"])
+        self.assertEqual(run("2026-01-01", "2026-12-31"), ["0.00", "0.00", "0.00"])
+
 
 if __name__ == "__main__":
     unittest.main()
