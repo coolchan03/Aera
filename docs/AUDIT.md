@@ -159,6 +159,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 51: aging as of a past date now leaves out later credits and refunds. Windows native suite
   passed on pre58.
 
+- 2027-01-01 pass 52: check printing (long words, unprintable letters, fractional cents, who voided).
+  Windows native suite passed on pre59. Not tried: printing on check stock.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.

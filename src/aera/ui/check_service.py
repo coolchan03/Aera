@@ -110,7 +110,9 @@ def check_pdf(voucher, offset_x=0, offset_y=0, layout=None):
         safe = str(text).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
         left = (x + offset_x) * 72 / 25.4
         bottom = 792 - (y + down + offset_y) * 72 / 25.4
-        return f"BT /F1 {size} Tf {left:.2f} {bottom:.2f} Td ({safe}) Tj ET"
+        # A long amount in words or payee is printed smaller rather than cut off at the edge of the page.
+        fitted = min(size, round(max(612 - left - 18, 72) / (max(len(str(text)), 1) * 0.55), 1))
+        return f"BT /F1 {fitted} Tf {left:.2f} {bottom:.2f} Td ({safe}) Tj ET"
 
     lines = [put(layout["date"], voucher.date), put(layout["payee"], voucher.payee),
              put(layout["amount"], f"**{voucher.amount:,.2f}"),
@@ -196,6 +198,14 @@ def write(workspace, *, payee, amount, day, memo, account, first_number, offset_
         value = Decimal(amounts.plain(amount))
     except InvalidOperation:
         raise ValueError("check the amount") from None
+    if value.is_finite() and value != round(value, 2):
+        raise ValueError("The check amount can have at most two decimal places.")
+    for label, text in (("payee", payee), ("memo", memo)):
+        try:
+            str(text).encode("cp1252")
+        except UnicodeEncodeError:
+            raise ValueError(f"The {label} has a character the check printer font cannot print. "
+                             "Write it without that character.") from None
     offsets = float(offset_x or 0), float(offset_y or 0)
     day = date.fromisoformat(str(day).strip()).isoformat()
     current = book(workspace) or CheckBook.open("Operating bank", int(first_number), _layout())
@@ -206,10 +216,12 @@ def write(workspace, *, payee, amount, day, memo, account, first_number, offset_
 
 
 def void(workspace, number, reason):
+    from aera import security
     current = book(workspace)
     if current is None:
         raise ValueError("There are no checks.")
-    voided = current.void_check(int(number), "administrator", reason, "desktop")  # refuses before anything posts
+    actor = security.permit(workspace.path, "post") or "desktop"
+    voided = current.void_check(int(number), "administrator", reason, actor)  # refuses before anything posts
     _reverse_posting(workspace, int(number), reason)
     save(workspace, voided)
 

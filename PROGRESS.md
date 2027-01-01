@@ -1011,3 +1011,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 49: balance sheet earlier-years line; 1.0.0-pre57.
 - Pass 50: 1099 totals (cards, refunds); 1.0.0-pre58.
 - Pass 51: as-of-date aging; 1.0.0-pre59.
+- Pass 52: check printing fixes; 1.0.0-pre60.
