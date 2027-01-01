@@ -8,6 +8,8 @@ import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from aera import amounts
+
 MAX_ROWS = 10000
 
 
@@ -82,13 +84,14 @@ def _date(text, day_first):
 
 
 def _money(text):
-    clean = text.replace(",", "").replace("$", "").replace(" ", "")
+    clean = text.replace(" ", "")
     if not clean or clean in ("-", "--"):
         return Decimal("0")
     negative = clean.startswith("(") and clean.endswith(")") or clean.endswith("-")
     clean = clean.strip("()").rstrip("-")
     try:
-        value = Decimal(clean)
+        # "1,200.00" is grouping; "12,50" is a decimal comma, which is refused rather than read as 1250.
+        value = Decimal(amounts.plain(clean))
     except InvalidOperation:
         raise TableError(f"amount {text!r} is not a number") from None
     if not value.is_finite():
