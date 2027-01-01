@@ -152,7 +152,27 @@ class ReportsPage(QWidget):
         self.columns.setEnabled(not ledger and self.kind.currentData() not in ("general_ledger_all", "audit_trail", "account_list", "customer_contacts", "vendor_contacts", "by_customer", "by_vendor", "unemployment",
                                                                        "federal_deposits", "tip_credit", "form_figures", *services.BOOK_REPORTS, "state_programs",
                                                                        "state_wage_detail", "sales_tax_figures", "backup_withholding", "bank_duplicates")
-                                and self.kind.currentData() not in TAG_REPORTS)
+                                and not self._by_tag())
+
+    def _by_tag(self):
+        kind = self.kind.currentData() or ""
+        return kind in TAG_REPORTS or kind.startswith("by_tag")
+
+    def showEvent(self, event):
+        self._fill_kinds()
+        super().showEvent(event)
+
+    def _fill_kinds(self):
+        """One report for each kind of tag the company added, after the built-in ones."""
+        own = services.report_choices(self.window.workspace)[len(REPORTS):]
+        if own == [(self.kind.itemData(i), self.kind.itemText(i)) for i in range(len(REPORTS), self.kind.count())]:
+            return
+        chosen = self.kind.currentData()
+        while self.kind.count() > len(REPORTS):
+            self.kind.removeItem(len(REPORTS))
+        for key, label in own:
+            self.kind.addItem(label, key)
+        self.kind.setCurrentIndex(max(self.kind.findData(chosen), 0))
 
     def _fill_accounts(self):
         current = self.account.currentData()
@@ -164,6 +184,7 @@ class ReportsPage(QWidget):
         self.account.setCurrentIndex(max(index, 0))
 
     def run(self):
+        self._fill_kinds()
         self._fill_accounts()
         result = services.run_report(
             self.window.workspace, self.kind.currentData(),
@@ -373,8 +394,7 @@ class ReportsPage(QWidget):
         """From a summary line open that account's ledger; from a ledger line show the whole entry; from a
         customer or vendor line show its invoices or bills; from a job, project, class or fund amount show
         the entries behind it."""
-        from aera.ui.report_view import TAG_REPORTS
-        if self.kind.currentData() in TAG_REPORTS and column is not None and column >= 2 \
+        if self._by_tag() and column is not None and column >= 2 \
                 and column < self.table.columnCount() - 1:
             header, account = self.table.horizontalHeaderItem(column), self.table.item(row, 1)
             if header and account:

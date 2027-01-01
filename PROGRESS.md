@@ -1045,3 +1045,9 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - PR #103's per-line tags replace the by-account version from pass 66, which was never released.
 - Percent columns; web register columns can be hidden. Fixed the random Taxora page test and the Windows native
   trial-balance expectation.
+
+## 2027-01-01 kinds of tag of your own
+- A company can add its own kinds of tag, such as Truck, on the desktop register and the web. Each has a profit and loss
+  report. Renaming one or stopping its use leaves recorded tags as they were.
+- Linux suite, controlled ledger engine and synthetic companies: 2,518 passed, 86 skipped (native engine not present). The
+  native engine was not run for this change; it writes no ledger entries.
