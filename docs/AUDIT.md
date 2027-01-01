@@ -203,17 +203,13 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 65: merged PR #88 and audited it (credits stress-tested against ledger, aging, statements and
   sales reports; web sweep 79 screens, 47 reports, 0 problems). Sales by rep now subtracts credits on account.
 
-- 2027-01-01 pass 66: web register columns can be hidden (desktop already could); tags on one account's line of
-  an entry; "Total and percent" columns on profit and loss and balance sheet.
-  NOT YET RELEASED (pre70 was building): release as pre71 with release notes for these three. Fixed a
-  random failure in test_taxora_page (it could pick a heading account).
-
-- HOLD (2027-01-01 18:20 UTC): do not release pre71 until the owner chooses between the line tags merged in PR
-  #104 (by account) and open PR #103 from the other session (by line; saved format differs). Asked in chat.
+- 2027-01-01 pass 66: web register columns can be hidden (desktop already could); tags on single lines of an entry; "Total and percent" columns on profit and loss and balance sheet.
+  Released in pre71 with PR #103's tags on single lines, which replaced pass 66's by-account version (never
+  released; no company file holds it). The random test_taxora_page failure is fixed.
 
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns are limited to periods and percent; formulas are calculated rows only.
-- Custom dimensions. (A line of an entry is tagged by account; two lines on one account share a tag.)
+- Custom dimensions.
 - Scheduled backups run only when the desktop app opens the company (no background scheduler).
 - Encryption by default for company files; passwords are optional.
 - Plaid feeds. Positive pay is a generic list, not any bank's layout.

@@ -1686,8 +1686,9 @@ class ReportCopies(Screen):
 
 class EntryTags(Screen):
     key, title, view = "entrytags", "Job, department and fund on entries", "view"
-    hint = ("Select an entry and give its job, project, class, department, location or fund. These win over [Job: name] style tags in the "
-            "description. Leave one empty to remove it.")
+    hint = ("Select an entry and give its job, project, class, department, location or fund. These win over [Job: name] "
+            "style tags in the description. To split one entry between two jobs, select its single lines instead; a "
+            "line's own value wins over the entry's. Leave one empty to remove it.")
 
     def fields(self, ws):
         from aera.ui.report_view import TAG_WORDS
@@ -1695,22 +1696,37 @@ class EntryTags(Screen):
 
     def tables(self, ws):
         from aera.ui.report_view import TAG_WORDS, posting_tags
-        rows = []
+        types, names, _cash = services.company_types(ws)
+        rows, lines = [], []
         for posting in reversed(services.tagged_postings(ws)[-200:]):
             tags = posting_tags(posting)
+            found = [(line, account, value) for line, (account, value) in enumerate(posting["splits"])
+                     if types.get(account) in ("INCOME", "EXPENSE")]
+            if len(found) > 1:  # with one line, the entry's own tags say it all
+                lines += [(f"{posting['command_id']}:{line}", posting["posted_on"], posting.get("description", ""),
+                           names.get(account) or account, value,
+                           *((posting.get("line_tags") or {}).get(line, {}).get(word, "") for word in TAG_WORDS))
+                          for line, account, value in found]
             rows.append((posting["command_id"], posting["posted_on"], posting.get("description", ""),
                          *(tags.get(word, "") for word in TAG_WORDS)))
         return [_table("entries", "Latest 200 entries", ("Entry", "Date", "Description",
-                                                         *(word.capitalize() for word in TAG_WORDS)), rows)]
+                                                         *(word.capitalize() for word in TAG_WORDS)), rows),
+                _table("lines", "Single lines of those entries", ("Line", "Date", "Description", "Account", "Amount",
+                                                                  *(word.capitalize() for word in TAG_WORDS)), lines)]
 
     def actions(self, ws):
-        return [_action("save", "Save for selected entry", "records", pick="entries")]
+        return [_action("save", "Save for selected entry", "records", pick="entries"),
+                _action("saveline", "Save for selected line", "records", pick="lines")]
 
     def run(self, ws, action, values, tables, user):
         from aera.ui.report_view import TAG_WORDS
         if action == "save":
             services.set_entry_tags(ws, values.get("row", ""), **{w: values.get(w, "") for w in TAG_WORDS})
             return Result(message="Saved.")
+        if action == "saveline":
+            entry, _, line = str(values.get("row", "")).rpartition(":")
+            services.set_entry_tags(ws, entry, line=line, **{w: values.get(w, "") for w in TAG_WORDS})
+            return Result(message="Saved for that line.")
         return super().run(ws, action, values, tables, user)
 
 

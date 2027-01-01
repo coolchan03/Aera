@@ -954,23 +954,51 @@ def report_accounts(workspace):
 
 
 def tagged_postings(workspace):
-    """Saved postings, each with the job, project, class and fund set on it (a "tags" key) where there are any.
+    """Saved postings, each with the job, project, class and fund set on it (a "tags" key) where there are any, and
+    those set on its single lines (a "line_tags" key: position in the splits to tags).
     The reversal of a tagged entry carries the same tags, so voiding it also takes it out of the job or fund."""
     from uuid import UUID, uuid5
     from aera.company_records import load_state
     from aera.postings import read_postings
     store = CompanyStore(workspace.path)
-    tags = dict(load_state(store).get("entry_tags") or {})
-    for command_id, value in list(tags.items()):
-        for _ in range(4):  # a reversal can itself be reversed
-            try:
-                command_id = str(uuid5(UUID(command_id), "reversal"))
-            except ValueError:
-                break
-            if command_id in tags:
-                break
-            tags[command_id] = value
-    return [dict(p, tags=dict(tags[p["command_id"]])) if p["command_id"] in tags else p for p in read_postings(store)]
+    state = load_state(store)
+
+    def with_reversals(group):
+        tags = dict(state.get(group) or {})
+        for command_id, value in list(tags.items()):
+            for _ in range(4):  # a reversal can itself be reversed
+                try:
+                    command_id = str(uuid5(UUID(command_id), "reversal"))
+                except ValueError:
+                    break
+                if command_id in tags:
+                    break
+                tags[command_id] = value
+        return tags
+
+    tags, line_tags = with_reversals("entry_tags"), with_reversals("entry_line_tags")
+    out = []
+    for posting in read_postings(store):
+        command_id = posting["command_id"]
+        if command_id in tags:
+            posting = dict(posting, tags=dict(tags[command_id]))
+        if command_id in line_tags:
+            accounts = [account for account, _value in posting["splits"]]
+            posting = dict(posting, line_tags={
+                int(line): dict(saved["tags"]) for line, saved in line_tags[command_id].items()
+                if int(line) < len(accounts) and accounts[int(line)] == saved["account"]})
+        out.append(posting)
+    return out
+
+
+def taggable_lines(workspace, command_id):
+    """The income and expense lines of an entry: (position, account name, amount, its own tags)."""
+    types, names, _cash = company_types(workspace)
+    posting = next((p for p in tagged_postings(workspace) if p["command_id"] == command_id), None)
+    if posting is None:
+        return []
+    return [(line, names.get(account) or account, str(value), (posting.get("line_tags") or {}).get(line, {}))
+            for line, (account, value) in enumerate(posting["splits"]) if types.get(account) in ("INCOME", "EXPENSE")]
 
 
 def tag_entries_text(workspace, start, end, kind, value, account_label):
@@ -987,18 +1015,19 @@ def tag_entries_text(workspace, start, end, kind, value, account_label):
     for posting in tagged_postings(workspace):
         if not start <= posting["posted_on"] <= end:
             continue
-        tag = posting_tags(posting).get(word)
-        if (tag is None and wanted != str(UNASSIGNED).casefold()) or (tag is not None and tag.casefold() != wanted):
-            continue
-        for account, amount in posting["splits"]:
+        for line, (account, amount) in enumerate(posting["splits"]):
+            tag = posting_tags(posting, line).get(word)
+            if (str(UNASSIGNED) if tag is None else tag).casefold() != wanted:
+                continue
             if (names.get(account) or account) == account_label:
                 lines.append(f"{posting['posted_on']}  {posting.get('description', '')}: {amount}")
     return "\n".join(sorted(lines))
 
 
-def set_entry_tags(workspace, command_id, **tags):
-    """Set an entry's job, project, class, department, location or fund without touching the entry itself. An empty value removes that
-    tag. These win over [Job: x] style tags in the description."""
+def set_entry_tags(workspace, command_id, *, line=None, **tags):
+    """Set the job, project, class, department, location or fund of an entry, or of one of its income or expense
+    lines (line: its position in the splits), without touching the entry itself. An empty value removes that tag.
+    A line's tags win over the entry's, and the entry's over [Job: x] style tags in the description."""
     _permit(workspace, "records")
     from aera.company_records import update_group
     from aera.postings import read_postings
@@ -1014,8 +1043,31 @@ def set_entry_tags(workspace, command_id, **tags):
         if len(value) > 64 or any(ch in value for ch in "[]\n"):
             raise ValueError(f"A {word} name is at most 64 characters, on one line, without square brackets.")
         clean[word] = value
-    if not any(p["command_id"] == command_id for p in read_postings(CompanyStore(workspace.path))):
+    store = CompanyStore(workspace.path)
+    splits = next((p["splits"] for p in read_postings(store) if p["command_id"] == command_id), None)
+    if splits is None:
         raise ValueError("That entry is not in the saved postings. Nothing was changed.")
+    if line is not None:
+        if not str(line).isdigit() or int(line) >= len(splits):
+            raise ValueError("That entry has no such line. Nothing was changed.")
+        account = splits[int(line)][0]
+        if company_types(workspace)[0].get(account) not in ("INCOME", "EXPENSE"):
+            raise ValueError("Choose an income or expense line. Nothing was changed.")
+
+        def mutate_line(current):
+            current = dict(current) if isinstance(current, dict) else {}
+            lines = dict(current.get(command_id, {}))
+            saved = lines.pop(str(int(line)), None)
+            merged = {**(saved["tags"] if saved and saved["account"] == account else {}), **clean}
+            merged = {word: value for word, value in merged.items() if value}
+            if merged:
+                lines[str(int(line))] = {"account": account, "tags": merged}
+            current.pop(command_id, None)
+            if lines:
+                current[command_id] = lines
+            return current, merged
+
+        return update_group(store, "entry_line_tags", dict, mutate_line)
 
     def mutate(current):
         current = dict(current) if isinstance(current, dict) else {}
