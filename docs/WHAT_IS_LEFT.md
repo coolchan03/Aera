@@ -24,8 +24,8 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] 2027 IRS and state forms. The Texas, Mississippi and Delaware returns for 2027 follow the 2026 lines and say so.
 
 ## Not built
-- [ ] Departments and custom dimensions on transaction lines; configurable register columns.
-- [ ] Report cover pages, notes pages and saved snapshots; custom columns and formulas are limited.
+- [ ] Job, class, department, location and fund on single lines (they are set on the whole entry), and custom ones.
+- [ ] Configurable register columns. Custom report columns and formulas are limited.
 - [ ] Backups on a schedule while Aera is closed.
 - [ ] Multi-currency books. There is an exchange gain or loss worksheet only.
 - [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas.

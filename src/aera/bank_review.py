@@ -532,6 +532,12 @@ class ReconciliationPreview:
                 str(self.balance.adjusted), tuple(c.sequence for c in self.balance.changes), self.cleared_ids)
 
 
+def _cleared_before(history, book, account):
+    """Lines already cleared, including one matched to an entry that was ticked against a paper statement."""
+    ids = {cid for record in history.records(account) for cid in record.cleared_ids}
+    return ids | {line.provider_id for line in book.lines if line.command_id and f"entry:{line.command_id}" in ids}
+
+
 def reconciliation_preview(store, *, statement_date, beginning, ending, audit_entries=None):
     """Changes since the last reconciliation, the adjusted beginning balance and the tie-out. Refuses when the
     history is missing or unverifiable, or when the beginning does not continue the previous reconciliation."""
@@ -563,7 +569,7 @@ def reconciliation_preview(store, *, statement_date, beginning, ending, audit_en
     except ChangeError as error:
         raise BankReviewError(f"Change history cannot be verified: {error}. Nothing was saved.") from None
     balance = beginning_balance(previous_ending, changes, account)
-    cleared_before = {cid for record in history.records(account) for cid in record.cleared_ids}
+    cleared_before = _cleared_before(history, book, account)
     cleared = [line for line in book.lines
                if line.status in ("posted", "matched") and line.date <= statement_date
                and line.provider_id not in cleared_before]
@@ -725,7 +731,7 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
                 "replayed": True}
     state = load_state(store)
     history = state.get("reconciliation") or ReconciliationHistory()
-    cleared_before = {cid for record in history.records(book.bank_account_id) for cid in record.cleared_ids}
+    cleared_before = _cleared_before(history, book, book.bank_account_id)
     cleared = [line for line in book.lines
                if line.status in ("posted", "matched") and line.date <= statement_date
                and line.provider_id not in cleared_before]
@@ -807,43 +813,44 @@ def _undone(store, account_id):
     return sum(1 for row in load_state(store).get("reconciliation_undone") or [] if row["account_id"] == account_id)
 
 
-def undo_reconciliation(store, service, *, actor):
-    """Undo the newest reconciliation of the feed's bank account: its cleared entries lose the reconcile mark
-    and its lines wait for a statement again. Pass service=None where no ledger marks were written (the demo
-    company). Returns the statement date undone."""
+def undo_reconciliation(store, service, *, actor, account_id=None):
+    """Undo the newest reconciliation of an account (the feed's bank account unless another is given): its cleared
+    entries lose the reconcile mark and wait for a statement again. Pass service=None where no ledger marks were
+    written (the demo company). Returns the statement date undone."""
     security.permit(store.path, "reconcile")
-    book = _book(store)
+    book = _book(store) if account_id is None else read_book(store)
+    account = account_id or book.bank_account_id
     history = load_state(store).get("reconciliation") or ReconciliationHistory()
-    latest = history.latest(book.bank_account_id) if book.bank_account_id else None
+    latest = history.latest(account) if account else None
     if latest is None:
         raise BankReviewError("There is no reconciliation to undo. Nothing was changed.")
     if service is not None:
         entries = {p["command_id"]: p for p in read_postings(store)}
         snapshot, native = service.inspect(store.path)
         transactions = {t["id"]: t for t in native.details["transactions"]}
+        commands = {line.command_id for line in (book.lines if book else ()) if line.provider_id in latest.cleared_ids}
+        commands |= {i[len("entry:"):] for i in latest.cleared_ids if i.startswith("entry:")}
         split_ids = []
-        for line in book.lines:
-            if line.provider_id not in latest.cleared_ids:
-                continue
-            entry = entries.get(line.command_id) or {}
-            for split in transactions.get(entry.get("native_transaction_id"), {}).get("splits", []):
-                if (split["account_id"] == book.bank_account_id and split["reconcile"] == "y"
+        for command in sorted(c for c in commands if c):
+            # An entry from an opened GnuCash file has no saved posting: its own transaction ID was recorded.
+            identity = (entries.get(command) or {}).get("native_transaction_id") or command
+            for split in transactions.get(identity, {}).get("splits", []):
+                if (split["account_id"] == account and split["reconcile"] == "y"
                         and split["reconciled_at"].startswith(latest.statement_date)):
                     split_ids.append(split["id"])
         if split_ids:
             command_id = str(uuid5(NAMESPACE_URL, f"aera-undo-recn:{snapshot.metadata['company_id']}:"
-                                   f"{book.bank_account_id}:{latest.sequence}:{_undone(store, book.bank_account_id)}"))
+                                   f"{account}:{latest.sequence}:{_undone(store, account)}"))
             try:
-                service.unreconcile_splits(store.path, command_id=command_id, account_id=book.bank_account_id,
+                service.unreconcile_splits(store.path, command_id=command_id, account_id=account,
                                            split_ids=split_ids, expected_generation=snapshot.generation,
                                            actor=actor, approved=True)
             except (ValueError, PermissionError) as error:
                 raise BankReviewError(f"Undo refused: {error}. Nothing was changed.") from None
-    row = {"account_id": book.bank_account_id, "statement_date": latest.statement_date,
+    row = {"account_id": account, "statement_date": latest.statement_date,
            "ending": str(latest.ending_balance), "actor": actor, "undone_at": _utc_now()}
     update_group(store, "reconciliation_undone", list, lambda rows: (list(rows) + [row], None))
-    update_group(store, "reconciliation", ReconciliationHistory,
-                 lambda h: (h.without_latest(book.bank_account_id), None))
+    update_group(store, "reconciliation", ReconciliationHistory, lambda h: (h.without_latest(account), None))
     return latest.statement_date
 
 

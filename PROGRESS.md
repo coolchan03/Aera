@@ -1015,8 +1015,8 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 
 ## 2027-01-01 accounting, payroll and Taxora session (draft PR 88)
 - Changes and findings: `docs/BASELINE_2027-01-01.md`. Sources searched: `docs/SOURCE_SEARCH_2027.md`.
-- Linux suite, controlled ledger engine and synthetic companies: 2,472 passed, 85 skipped (native engine not present).
+- Linux suite, controlled ledger engine and synthetic companies: 2,486 passed, 86 skipped (native engine not present).
   This includes the contract tests against Taxora's own import code.
-- Native GnuCash, Ubuntu's 5.5 with a copy of Aera patched to accept it: 93 passed, including a credit on account used on a
-  bill, paid out and cancelled. This is not the pinned 5.17; the Windows workflow has not run on this branch.
+- Native GnuCash, Ubuntu's 5.5 with a copy of Aera patched to accept it: 93 passed, then the new statement reconciliation
+  test on its own. They include a credit on account used on a bill, paid out and cancelled. This is not the pinned 5.17; the Windows workflow has not run on this branch.
 - Looked at on screen with synthetic data: desktop at 1366x800, web at 1366 and 820 pixels wide. No physical device.

@@ -88,6 +88,7 @@ NAV = (
     ("Copy invoice or bill", "copydoc", "duplicate a transaction"),
     ("Memorized transactions", "memorized", "scheduled invoices, bills and entries"),
     ("Pay bills", "paybills", "pay several bills at once"),
+    ("Reconcile a statement", "statementreconcile", "tick entries against a bank or card statement"),
     ("Credits on account", "partycredits", "vendor and customer credits, and deposits not yet applied"),
     ("Pay sales tax", "paysalestax", "record sales tax paid to the agency"),
     ("Cancel a sales receipt", "cancelreceipt", "refund a receipt and reverse the sale"),
@@ -114,7 +115,7 @@ NAV = (
 # One navigation, in the destinations of design-system/aera/pages/desktop-workspace.md. Same groups as the web app.
 NAV_GROUPS = (
     ("Overview", ("home", "dashboard")),
-    ("Transactions", ("transactions", "accounts", "checks", "attachments", "mileage")),
+    ("Transactions", ("transactions", "accounts", "checks", "statementreconcile", "attachments", "mileage")),
     ("Import inbox", ("banking", "rules")),
     ("Customers and vendors", ("parties", "documents", "salesreceipt", "financecharge", "copydoc", "memorized",
                                "paybills", "partycredits", "writeoff", "receivepayments", "deposits", "paysalestax", "cancelreceipt", "search",
@@ -139,7 +140,7 @@ MENU_SCREENS = {
                   "financecharge", "discount", "writeoff", "cancelreceipt", "copydoc", "paysalestax"),
     "Vendors": ("parties", "documents", "orders", "paybills", "checks", "partycredits", "discount", "inventory"),
     "Payroll": ("employees", "payroll", "employerrates", "openingpayroll", "dewithholding", "taxes", "taxforms"),
-    "Banking": ("banking", "transactions", "checks", "deposits", "rules"),
+    "Banking": ("banking", "transactions", "checks", "deposits", "statementreconcile", "rules"),
     "Reports": ("reports", "dashboard", "budgets", "forecasts"),
     "Accountant": ("assets", "bookdepreciation", "assetdisposal", "loanrates", "payoffquote", "loanapproval",
                    "accruals", "jobs", "exchange", "close", "periodlock", "workpapers", "taxora"),

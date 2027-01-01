@@ -321,6 +321,28 @@
       ]
     },
     {
+      "id": "statement-reconciliation",
+      "name": "Reconcile a statement",
+      "summary": "Reconcile any bank, card, asset or liability account against a paper statement by ticking ledger entries, with undo. Shares its history with the bank feed's reconciliation.",
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
+      "status": "partial",
+      "evidence": [
+        "src/aera/statement_reconcile.py",
+        "src/aera/ui/statement_reconcile_sheet.py",
+        "tests/test_statement_reconcile.py",
+        "tests/ui/test_statement_reconcile_page.py",
+        "tests/test_native_statement_reconcile.py"
+      ],
+      "gaps": [
+        "The pinned GnuCash 5.17 run is recorded in PROGRESS.md.",
+        "One unfinished statement can be saved at a time."
+      ]
+    },
+    {
       "id": "reports-and-exports",
       "name": "Reports, drill-down and exports",
       "summary": "Financial reports, cash/accrual/tax bases, budgets and variance, document reports, drill-down and CSV/HTML/XLSX/PDF export.",
@@ -336,7 +358,9 @@
         "tests/test_report_export.py",
         "tests/ui/test_reports_page.py",
         "tests/ui/test_report_drill_screen.py",
-        "tests/test_list_history.py"
+        "tests/test_list_history.py",
+        "src/aera/report_copies.py",
+        "tests/test_report_copies.py"
       ],
       "gaps": [
         "Full cash-basis/tax-basis fixture coverage and report-to-split acceptance from the 2026-12-24 audit remain open."

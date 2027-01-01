@@ -10,11 +10,18 @@ from PySide6.QtWidgets import (QMessageBox, QInputDialog, QComboBox, QDateEdit, 
 from aera import export
 from aera.storage import CompanyStore
 from aera.ui import entry_service, report_templates, services
-from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, TAG_REPORTS, apply_formulas, export_report,
+from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, TAG_REPORTS, ReportResult, apply_formulas, export_report,
                                  formula_names)
 
 _FILTERS = {"csv": "CSV (*.csv)", "html": "HTML (*.html)", "xlsx": "Excel workbook (*.xlsx)",
             "pdf": "PDF (*.pdf)"}
+
+
+def _shrinkable(box, letters):
+    """Let a pick list be narrower than its longest entry; the open list still shows each one whole."""
+    box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+    box.setMinimumContentsLength(letters)
+    box.view().setTextElideMode(Qt.ElideNone)
 
 
 class ReportsPage(QWidget):
@@ -48,14 +55,19 @@ class ReportsPage(QWidget):
         self.run_button.clicked.connect(self.run)
         self.kind.currentIndexChanged.connect(lambda _index: self._sync_controls())
 
-        controls = QHBoxLayout()
+        # Long report and account names must not push the Run button off a 1366-pixel screen.
+        for box, letters in ((self.kind, 18), (self.account, 10)):
+            _shrinkable(box, letters)
+        controls, more = QHBoxLayout(), QHBoxLayout()
         for label, widget in (("Report", self.kind), ("Dates", self.period), ("From", self.start), ("To", self.end),
                               ("Columns", self.columns), ("Account", self.account)):
             caption = QLabel(label)
             caption.setBuddy(widget)
-            controls.addWidget(caption)
-            controls.addWidget(widget)
-        controls.addWidget(self.run_button)
+            row = more if widget in (self.columns, self.account) else controls
+            row.addWidget(caption)
+            row.addWidget(widget, 1 if widget is self.account else 0)
+        controls.addStretch(1)
+        more.addWidget(self.run_button)
 
         self.formula_label = QLineEdit()
         self.formula_text = QLineEdit()
@@ -63,6 +75,7 @@ class ReportsPage(QWidget):
         self.template_name = QLineEdit()
         self.templates = QComboBox()
         self.templates.setAccessibleName("Saved templates")
+        _shrinkable(self.templates, 12)
         calculated = QHBoxLayout()
         for label, widget, stretch in (("Row label", self.formula_label, 1), ("Formula", self.formula_text, 2)):
             caption = QLabel(label)
@@ -102,12 +115,22 @@ class ReportsPage(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addLayout(controls)
+        layout.addLayout(more)
         layout.addLayout(calculated)
         layout.addLayout(saved)
         layout.addWidget(self.notice)
         package = QPushButton("Financial package...")
         package.clicked.connect(lambda _c=False: self.package_requested())
-        layout.addWidget(package)
+        keep, self.copies = QPushButton("Keep a copy..."), QComboBox()
+        self.copies.setAccessibleName("Kept reports")
+        _shrinkable(self.copies, 16)
+        show, compare = QPushButton("Show kept report"), QPushButton("Compare with the books")
+        for button, action in ((keep, self.keep_requested), (show, self.show_kept), (compare, self.compare_kept)):
+            button.clicked.connect(lambda _c=False, a=action: a())
+        kept = QHBoxLayout()
+        for widget, stretch in ((package, 0), (keep, 0), (self.copies, 1), (show, 0), (compare, 0)):
+            kept.addWidget(widget, stretch)
+        layout.addLayout(kept)
         layout.addWidget(self.table)
         layout.addLayout(exports)
         self._sync_controls()
@@ -151,6 +174,64 @@ class ReportsPage(QWidget):
         self._result = result
         self._show(result)
         self._fill_templates()
+        self._fill_copies()
+
+    def _fill_copies(self):
+        chosen = self.copies.currentData()
+        self.copies.clear()
+        for copy in services.kept_reports(self.window.workspace):
+            self.copies.addItem(f"{copy['number']}. {copy['title']}, kept {copy['saved_at'][:10]}"
+                                + (f" ({copy['note']})" if copy["note"] else ""), copy["number"])
+        self.copies.setCurrentIndex(max(self.copies.findData(chosen), 0 if self.copies.count() else -1))
+
+    def keep_requested(self):
+        note, ok = QInputDialog.getText(self, "Keep a copy", "Note (optional), for example who it was sent to:")
+        if ok:
+            self.keep(note)
+
+    def keep(self, note=""):
+        if self.window.workspace is None:
+            self.notice.setText("No company is open.")
+            return
+        if self.formulas:
+            self.notice.setText("Not kept: remove the calculated rows first. A copy is checked against the books.")
+            return
+        try:
+            made = services.keep_report(
+                self.window.workspace, self.kind.currentData(), self.start.date().toString("yyyy-MM-dd"),
+                self.end.date().toString("yyyy-MM-dd"), account=self.account.currentData(),
+                columns=self.columns.currentData() if self.columns.isEnabled() else "total", note=note)
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(f"Not kept: {error}")
+            return
+        self._fill_copies()
+        self.copies.setCurrentIndex(self.copies.findData(made["number"]))
+        self.notice.setText(f"Kept as number {made['number']}.")
+
+    def _with_kept(self, action):
+        if self.copies.currentData() is None:
+            self.notice.setText("No report has been kept yet.")
+            return
+        try:
+            action(self.copies.currentData())
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+
+    def show_kept(self):
+        def show(number):
+            copy = services.kept_report(self.window.workspace, number)
+            self._result = ReportResult(copy["kind"], f"{copy['title']} (kept {copy['saved_at'][:10]})",
+                                        tuple(map(tuple, copy["rows"])), amount_columns=copy["amount_columns"])
+            self._show(self._result)
+        self._with_kept(show)
+
+    def compare_kept(self):
+        def compare(number):
+            rows, message = services.compare_kept_report(self.window.workspace, number)
+            self._result = ReportResult("compare", "Differences", rows, "ok" if rows else "no data")
+            self._show(self._result)
+            self.notice.setText(message)
+        self._with_kept(compare)
 
     def _store(self):
         workspace = self.window.workspace

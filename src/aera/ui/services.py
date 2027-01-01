@@ -898,16 +898,29 @@ def packing_slip(workspace, choice):
                                     tuple(map(tuple, rows)), amount_columns=amounts)
 
 
-def reconciliation_printout(workspace, end):
-    from aera import bank_review, book_reports
+def reconciliation_printout(workspace, end, account_id=None):
+    """The account asked for, else the feed's bank account, else the one reconciled last."""
+    from aera import bank_review, book_reports, statement_reconcile
     from aera.company_records import load_state
     from aera.ui import report_view
     store = CompanyStore(workspace.path)
     book = bank_review.read_book(store)
+    state = load_state(store)
+    history = state.get("reconciliation")
+    done = [r for r in history.to_dict()["records"] if r["statement_date"] <= end] if history else []
+    known = {r["account_id"] for r in done}
+    account = account_id if account_id in known else None
+    if account is None and not account_id and done:
+        feed = book.bank_account_id if book is not None else None
+        account = feed if feed in known else done[-1]["account_id"]
     made = None
-    if book is not None:
-        made = book_reports.reconciliation(load_state(store).get("reconciliation"), book.lines,
-                                           book.bank_account_id, end)
+    if account is not None:
+        by_hand = any(i.startswith(statement_reconcile.ENTRY) for r in history.records(account) for i in r.cleared_ids)
+        lines = statement_reconcile.report_lines(state, account) if by_hand else []
+        listed = {line.provider_id for line in lines}
+        if book is not None and book.bank_account_id == account:
+            lines += [line for line in book.lines if line.provider_id not in listed]
+        made = book_reports.reconciliation(history, lines, account, end)
     if made is None:
         return report_view.ReportResult("reconciliation_report", "Bank Reconciliation", (), "unavailable",
                                         "No bank reconciliation has been saved on or before the end date.")
@@ -976,7 +989,7 @@ def tag_entries_text(workspace, start, end, kind, value, account_label):
 
 
 def set_entry_tags(workspace, command_id, **tags):
-    """Set an entry's job, project, class or fund without touching the entry itself. An empty value removes that
+    """Set an entry's job, project, class, department, location or fund without touching the entry itself. An empty value removes that
     tag. These win over [Job: x] style tags in the description."""
     _permit(workspace, "records")
     from aera.company_records import update_group
@@ -986,7 +999,7 @@ def set_entry_tags(workspace, command_id, **tags):
         raise ValueError("No company is open. Nothing was changed.")
     unknown = sorted(set(tags) - set(TAG_WORDS))
     if unknown:
-        raise ValueError(f"An entry can be tagged with a job, project, class or fund, not {', '.join(unknown)}.")
+        raise ValueError(f"An entry can be tagged with a job, project, class, department, location or fund, not {', '.join(unknown)}.")
     clean = {}
     for word, value in tags.items():
         value = "" if value is None else str(value).strip()
@@ -1009,6 +1022,7 @@ def set_entry_tags(workspace, command_id, **tags):
     return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
 
 
+RECONCILED_KINDS = ("BANK", "CASH", "CREDIT", "LIABILITY", "ASSET")  # accounts that get a statement
 BOOK_REPORTS = ("printed_order", "inventory_valuation", "reconciliation_report", "packing_slip", "sales_by_item", "purchases_by_item", "printed_invoice", "customer_statement", "ar_aging", "ap_aging", "open_invoices", "open_bills", "customer_statements", "journal",
                 "profit_and_loss_vs_last_year", "balance_sheet_vs_last_year", "cash_basis_profit_and_loss")
 
@@ -1095,6 +1109,44 @@ def customer_statement(workspace, start, end, choice):
                                     f"{start} to {end}{demo}", tuple(mine), amount_columns=2)
 
 
+def keep_report(workspace, kind, start, end, *, account=None, columns="total", note="", actor="desktop-user"):
+    """Keep a copy of a report as it stands now."""
+    from datetime import datetime, timezone
+    from aera import report_copies
+    _permit(workspace, "records")
+    result = run_report(workspace, kind, start, end, account=account, columns=columns)
+    return report_copies.keep(CompanyStore(workspace.path), result, start=start, end=end, account=account,
+                              columns=columns, note=note, actor=security.resolve_actor(workspace.path, "records", actor),
+                              when=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+
+def kept_reports(workspace):
+    from aera import report_copies
+    return report_copies.saved(CompanyStore(workspace.path)) if workspace is not None else []
+
+
+def kept_report(workspace, number):
+    from aera import report_copies
+    return report_copies.get(CompanyStore(workspace.path), number)
+
+
+def compare_kept_report(workspace, number):
+    """(rows that differ from the books as they stand, or (), what to tell the user)."""
+    from aera import report_copies
+    copy = kept_report(workspace, number)
+    now = run_report(workspace, copy["kind"], copy["start"], copy["end"], account=copy["account"] or None,
+                     columns=copy["columns"])
+    gone, new = report_copies.differences(copy, now.rows)
+    if not gone and not new:
+        return (), f"The books still give the same figures as report {copy['number']}."
+    width = max(len(r) for r in [*gone, *new])
+    rows = [["", *([""] * width)]] if not copy["rows"] else [["", *copy["rows"][0], *[""] * (width - len(copy["rows"][0]))]]
+    rows += [[which, *row, *[""] * (width - len(row))] for which, group in (("Kept", gone), ("Now", new))
+             for row in group]
+    return tuple(map(tuple, rows)), (f"The books have changed since report {copy['number']} was kept on "
+                                     f"{copy['saved_at'][:10]}: {len(gone)} line(s) then, {len(new)} now.")
+
+
 def run_report(workspace, kind, start, end, account=None, columns="total"):
     """One report over the saved postings. Demo types come only from the labelled demo file."""
     from aera.postings import read_postings
@@ -1118,7 +1170,9 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
     if kind == "reconciliation_report":
-        return reconciliation_printout(workspace, end)
+        # The account box may hold a choice meant for another report.
+        banks = {i for i, kind in company_types(workspace)[0].items() if str(kind).upper() in RECONCILED_KINDS}
+        return reconciliation_printout(workspace, end, account if account in banks else None)
     if kind == "packing_slip":
         return packing_slip(workspace, account)
     if kind == "printed_invoice":

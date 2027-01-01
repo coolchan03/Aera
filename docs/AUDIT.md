@@ -166,8 +166,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   `PROGRESS.md` for the test counts.
 
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
-- Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
-- Departments and custom dimensions on transaction lines.
+- Report designer: custom columns and formulas are limited.
+- Custom dimensions, and any dimension on a single line of an entry.
 - Configurable register columns.
 - Scheduled backups run only when the desktop app opens the company (no background scheduler).
 - Encryption by default for company files; passwords are optional.
@@ -176,7 +176,6 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 ## To audit next
 - How customer deposits not used on an invoice should count on the cash basis.
-- Reconciliation: hide entries after the statement date, and mark cleared through a date.
 
 ## Cannot be done from here
 - E-filing, code-signing certificates, an outside security review, testing on physical devices.

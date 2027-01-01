@@ -16,6 +16,7 @@ from aera.ui import book_links, services
 from aera.ui import worksheet_logic as wl
 from aera.ui.worksheet_logic import SAMPLE, _money, _whole  # noqa: F401
 from aera.ui.party_credits import PartyCreditsSheet
+from aera.ui.statement_reconcile_sheet import StatementReconcileSheet
 from aera.ui.taxora_sheet import TaxoraSheet
 from aera.ui.inventory_page import add_row, editable_table, table_rows
 
@@ -626,6 +627,72 @@ class PartyCreditsPage(SalesReceiptPage):
         self.run_action()
 
 
+class StatementReconcilePage(PartyCreditsPage):
+    def __init__(self, window):
+        super().__init__(window)
+        self.grids["statement"].setMaximumHeight(76)  # one row; the room goes to the entries
+        self.results.setMaximumHeight(130)
+        self.layout().setStretchFactor(self.grids["items"], 1)
+        self.grids["items"].setColumnHidden(0, True)  # an internal number
+        self.grids["items"].itemChanged.connect(self.retotal)
+
+    logic = StatementReconcileSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    ACTIONS = (("Finish...", "finish", "Mark the ticked entries reconciled and record this statement?"),
+               ("Undo the last one...", "undo", "Undo the newest reconciliation of the account chosen above?"))
+
+    def extra_buttons(self, layout):
+        self._button(layout, "Tick or untick selected", self.tick_selected)
+        self._button(layout, "Tick all or none", self.tick_all)
+        super().extra_buttons(layout)
+
+    def load_from_books(self, answer=""):
+        self.filling = True  # one total at the end, not one for each cell
+        try:
+            super().load_from_books(answer)
+        finally:
+            self.filling = False
+
+    def refresh(self):
+        self.filling = True
+        try:
+            super().refresh()
+        finally:
+            self.filling = False
+
+    def retotal(self, item):
+        if item.column() == 4 and not self.filling:
+            self.calculate()
+
+    def _mark(self, rows):
+        grid = self.grids["items"]
+        self.filling = True
+        try:
+            for row, mark in rows:
+                grid.item(row, 4).setText(mark)
+        finally:
+            self.filling = False
+        self.calculate()
+
+    def tick_selected(self):
+        grid = self.grids["items"]
+        rows = sorted({i.row() for i in grid.selectedIndexes()})
+        if not rows:
+            self.notice.setText("Select one or more entries first.")
+            return
+        mark = "" if all(grid.item(r, 4).text() for r in rows) else "yes"
+        self._mark([(r, mark) for r in rows])
+
+    def tick_all(self):
+        try:
+            rows = self.logic(self.window.workspace).tick_all({n: self.rows(n) for n in self.grids})["items"]
+        except ValueError as error:
+            self.notice.setText(str(error))
+            return
+        self._mark([(r, row[4]) for r, row in enumerate(rows)])
+
+
 class TaxoraPage(WorksheetPage):
     def __init__(self, window):
         super().__init__(window)
@@ -686,5 +753,5 @@ class TaxoraPage(WorksheetPage):
             self.notice.setText(f"Nothing more was posted: {error}")
 
 
-PAGES = {"partycredits": PartyCreditsPage, "taxora": TaxoraPage, "bookdepreciation": BookDepreciationPage, "assetdisposal": AssetDisposalPage, "paysalestax": PaySalesTaxPage, "cancelreceipt": CancelReceiptPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+PAGES = {"statementreconcile": StatementReconcilePage, "partycredits": PartyCreditsPage, "taxora": TaxoraPage, "bookdepreciation": BookDepreciationPage, "assetdisposal": AssetDisposalPage, "paysalestax": PaySalesTaxPage, "cancelreceipt": CancelReceiptPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}
