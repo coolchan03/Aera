@@ -171,10 +171,6 @@ class ExportTests(unittest.TestCase):
         self.assertIn("Choose an account", page.notice.text())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ComparisonColumnScreenTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -226,3 +222,23 @@ class CalculatedRowScreenTests(ComparisonColumnScreenTests):
         self.page.templates.setCurrentIndex(self.page.templates.findText("Doubled"))
         self.page.load_template()
         self.assertEqual(table.item(table.rowCount() - 1, 1).text(), "Double")
+
+
+class CalculatedColumnTests(unittest.TestCase):
+    def test_columns_use_the_amount_columns(self):
+        from aera.ui.report_view import ReportResult, apply_columns
+        result = ReportResult("profit_and_loss", "t", (("Type", "Account", "2025", "2026"),
+                                                      ("Income", "Sales", "100.00", "150.00"),
+                                                      ("Expense", "Rent", "", "30.00"),
+                                                      ("Heading", "", "", "")), amount_columns=2)
+        out = apply_columns(result, [("Change", "c2 - c1"), ("Growth", "pct_change(c1, c2)")])
+        self.assertEqual(out.amount_columns, 4)
+        self.assertEqual(out.rows[0][-2:], ("Change", "Growth"))
+        self.assertEqual(out.rows[1][-2:], ("50.00", "50.00"))
+        self.assertEqual(out.rows[2][-2:], ("30.00", "n/a"))
+        self.assertEqual(out.rows[3][-2:], ("", ""))
+        self.assertNotEqual(apply_columns(result, [("Bad", "c3")]).state, "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()

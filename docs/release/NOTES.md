@@ -18,4 +18,5 @@ Aera 1.0.0-pre71 (pre-release). Test builds: Windows is not code-signed.
   one purchase can be split between two jobs. A company file that uses this cannot be opened by an older version
   of Aera, which refuses it and changes nothing.
 - "Total and percent" columns on Profit and Loss and Balance Sheet.
+- Desktop reports: calculated columns such as the change between two periods, saved in report templates.
 - Web and Android register: the Transfer and Balance columns can be hidden.

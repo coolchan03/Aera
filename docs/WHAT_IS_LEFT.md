@@ -10,7 +10,7 @@ Current list. The dated sections below are history and parts of them are out of 
 | Live bank feed (SimpleFIN) | Create a SimpleFIN Bridge token and give it to Aera |
 | Direct deposit and positive pay | Send your bank's positive pay layout; run a test NACHA file through its test channel |
 | E-filing (IRS, SSA, states) | Get transmitter or filer codes; attach SSA's 26efw2.pdf |
-| Mississippi and Delaware wage upload files | Download the states' upload layouts and attach them |
+| Mississippi and Delaware wage upload files | Download the states' upload layouts and attach them (mdes.ms.gov refuses automated fetches) |
 | 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM, VT | Attach each state's 2027 guide (see SOURCE_SEARCH_2027.md) |
 | Device, screen reader and keyboard testing | Try the released apps and report what goes wrong |
 | Security review | Choose an outside reviewer |

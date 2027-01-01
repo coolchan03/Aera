@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QMessageBox, QInputDialog, QComboBox, QDateEdit, 
 from aera import export
 from aera.storage import CompanyStore
 from aera.ui import entry_service, report_templates, services
-from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, TAG_REPORTS, ReportResult, apply_formulas, export_report,
+from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, TAG_REPORTS, ReportResult, apply_columns, apply_formulas, export_report,
                                  formula_names)
 
 _FILTERS = {"csv": "CSV (*.csv)", "html": "HTML (*.html)", "xlsx": "Excel workbook (*.xlsx)",
@@ -30,6 +30,7 @@ class ReportsPage(QWidget):
         self.window = window
         self._result = None
         self.formulas = []  # (label, expression) calculated rows
+        self.column_formulas = []  # (label, expression) calculated columns
         today = QDate.currentDate()
 
         self.kind = QComboBox()
@@ -77,12 +78,13 @@ class ReportsPage(QWidget):
         self.templates.setAccessibleName("Saved templates")
         _shrinkable(self.templates, 12)
         calculated = QHBoxLayout()
-        for label, widget, stretch in (("Row label", self.formula_label, 1), ("Formula", self.formula_text, 2)):
+        for label, widget, stretch in (("Label", self.formula_label, 1), ("Formula", self.formula_text, 2)):
             caption = QLabel(label)
             caption.setBuddy(widget)
             calculated.addWidget(caption)
             calculated.addWidget(widget, stretch)
-        for text, action in (("Add row", self.add_formula), ("Remove rows", self.clear_formulas)):
+        for text, action in (("Add row", self.add_formula), ("Add column", self.add_column),
+                             ("Remove added", self.clear_formulas)):
             button = QPushButton(text)
             button.clicked.connect(lambda _checked=False, a=action: a())
             calculated.addWidget(button)
@@ -169,8 +171,9 @@ class ReportsPage(QWidget):
             account=self.account.currentData(),
             columns=self.columns.currentData() if self.columns.isEnabled() else "total")
         self._names = formula_names(result)
-        result = apply_formulas(result, self.formulas)
-        self.formula_text.setToolTip("Row names: " + ", ".join(self._names))
+        result = apply_columns(apply_formulas(result, self.formulas), self.column_formulas)
+        self.formula_text.setToolTip("Row names: " + ", ".join(self._names) +
+                                     "\nColumn formulas use c1, c2, ... for the amount columns, and total.")
         self._result = result
         self._show(result)
         self._fill_templates()
@@ -193,8 +196,8 @@ class ReportsPage(QWidget):
         if self.window.workspace is None:
             self.notice.setText("No company is open.")
             return
-        if self.formulas:
-            self.notice.setText("Not kept: remove the calculated rows first. A copy is checked against the books.")
+        if self.formulas or self.column_formulas:
+            self.notice.setText("Not kept: remove the calculated rows and columns first. A copy is checked against the books.")
             return
         try:
             made = services.keep_report(
@@ -261,8 +264,24 @@ class ReportsPage(QWidget):
         self.formulas.append((label, expression))
         self.run()
 
+    def add_column(self):
+        label, expression = self.formula_label.text().strip(), self.formula_text.text().strip()
+        if not label or not expression:
+            self.notice.setText("A calculated column needs a label and a formula, for example c2 - c1.")
+            return
+        if label in [a for a, _b in self.column_formulas + self.formulas]:
+            self.notice.setText(f"There is already a calculated row or column called {label!r}.")
+            return
+        self.run()
+        trial = apply_columns(self._result, [(label, expression)])
+        if trial.state != "ok":
+            self.notice.setText(trial.reason or "Run a report before adding a column.")
+            return
+        self.column_formulas.append((label, expression))
+        self.run()
+
     def clear_formulas(self):
-        self.formulas = []
+        self.formulas, self.column_formulas = [], []
         self.run()
 
     def save_template(self):
@@ -272,7 +291,7 @@ class ReportsPage(QWidget):
             return
         try:
             report_templates.save(store, self.template_name.text(), self.kind.currentData(),
-                                  self.columns.currentData(), self.formulas)
+                                  self.columns.currentData(), self.formulas, self.column_formulas)
         except ValueError as error:
             self.notice.setText(f"Template not saved: {error}")
             return
@@ -289,6 +308,7 @@ class ReportsPage(QWidget):
         self.kind.setCurrentIndex(self.kind.findData(template.kind))
         self.columns.setCurrentIndex(self.columns.findData(template.columns))
         self.formulas = list(template.formulas)
+        self.column_formulas = list(template.column_formulas)
         self.template_name.setText(template.name)
         self.run()
 

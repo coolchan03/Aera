@@ -489,6 +489,37 @@ def apply_formulas(result, formulas):
     return replace(result, rows=tuple(result.rows) + tuple(added))
 
 
+def apply_columns(result, columns):
+    """result with one calculated column per (label, expression). The expression uses c1, c2, ... for the amount
+    columns from left to right and total for the last of them. A blank amount counts as zero; a line with no amounts
+    (a heading) stays blank; division by zero shows "n/a"."""
+    if not columns or result.state != "ok" or result.kind == "general_ledger":
+        return result
+    width = len(result.rows[0]) - result.amount_columns
+    rows = [tuple(result.rows[0]) + tuple(label for label, _expression in columns)]
+    for row in result.rows[1:]:
+        amounts = row[width:]
+        added = []
+        for label, expression in columns:
+            if not any(amounts):
+                added.append("")
+                continue
+            try:
+                values = {f"c{n}": Decimal(text or "0") for n, text in enumerate(amounts, 1) if text != "n/a"}
+                if amounts[-1] != "n/a":
+                    values["total"] = values[f"c{len(amounts)}"]
+                added.append(_money(evaluate(expression, values)))
+            except FormulaDivisionError:
+                added.append("n/a")
+            except (FormulaError, ArithmeticError, RecursionError) as error:
+                if "n/a" in amounts:
+                    added.append("n/a")
+                else:
+                    return _unavailable(result.kind, result.title, f"Calculated column {label!r}: {error}")
+        rows.append(tuple(row) + tuple(added))
+    return replace(result, rows=tuple(rows), amount_columns=result.amount_columns + len(columns))
+
+
 def export_report(result, fmt):
     """Export bytes for a report. Text formats are returned as str, binary formats as bytes."""
     if fmt not in EXPORT_FORMATS:
