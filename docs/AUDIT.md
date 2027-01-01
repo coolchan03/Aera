@@ -179,6 +179,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 pass 59: search by amount; cents check on multi-bill payment. Windows native suite passed on
   pre65.
 
+- 2027-01-01 pass 60: backup rotation now only counts and removes the same company's backups. Windows native
+  suite passed on pre66.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited; no cover pages, notes pages or saved report snapshots.
 - Departments and custom dimensions on transaction lines.

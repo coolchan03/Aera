@@ -70,7 +70,8 @@ def run_due_backup(store, *, now=None, force=False):
     if not force and not is_due(schedule, moment):
         return {"ran": False, "reason": "backup is not due yet", "last_backup": schedule.get("last_backup")}
     result = backup_company(store.path, schedule["external_folder"], now=moment)
-    removed = rotate_backups(schedule["external_folder"], int(schedule["keep"]))
+    removed = rotate_backups(schedule["external_folder"], int(schedule["keep"]),
+                             company_id=result["company_id"], file_name=result["file"])
     updated = dict(schedule, last_backup=moment.isoformat())
     update_group(store, GROUP, dict, lambda _c: (updated, updated))
     return {"ran": True, "backup": result, "removed": removed, "last_backup": updated["last_backup"]}
