@@ -45,7 +45,8 @@ class NativeRealCompanyReportTests(unittest.TestCase):
     Period 2026-01-01..2026-12-31 (as of 2026-12-31):
       Bank closing 362.15 = 50 + 300 - 80 + 125.25 - 33.10; opening (2026-01-01) 50.00
       Equipment 200.00; Loans payable 15.00 (credit); Opening equity 200.00 (credit)
-      Sales 425.25 (credit); Operating expenses 128.10 (80 + 33.10 + 15)
+      Sales 425.25 (credit); Earnings from earlier years 50.00 (credit, the 2025 sale)
+      Operating expenses 128.10 (80 + 33.10 + 15)
       Net income 297.15; current earnings 347.15 (sign-inverted sales-expenses incl. 2025 sales)
       Balance sheet: assets 562.15 = liabilities 15.00 + equity 200.00 + current earnings 347.15
       Cash flow 2026: opening 50.00, operating 312.15, net 312.15, closing 362.15
@@ -94,7 +95,8 @@ class NativeRealCompanyReportTests(unittest.TestCase):
             self.assertEqual(tb_rows["Equipment"], ("200.00", ""))
             self.assertEqual(tb_rows["Loans payable"], ("", "15.00"))
             self.assertEqual(tb_rows["Opening equity"], ("", "200.00"))
-            self.assertEqual(tb_rows["Sales"], ("", "475.25"))
+            self.assertEqual(tb_rows["Sales"], ("", "425.25"))  # this fiscal year only
+            self.assertEqual(tb_rows["Earnings from earlier years"], ("", "50.00"))
             self.assertEqual(tb_rows["Operating expenses"], ("128.10", ""))
             self.assertEqual(tb_rows["Total"][0], tb_rows["Total"][1])
 
