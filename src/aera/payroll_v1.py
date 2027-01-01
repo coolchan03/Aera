@@ -513,6 +513,9 @@ def run_payroll(run_id, pay_date, employees, preparer, year, rules):
 def approve_run(run, approver):
     if run.status != "draft":
         raise PayrollV1Error(f"only a draft run can be approved; this run is {run.status}")
+    if run.year != run.pay_date.year:
+        raise PayrollV1Error(f"{run.run_id} was figured with the wrong year's tax tables. Make a new pay run for "
+                             "that pay date.")
     if not approver or not approver.strip():
         raise PayrollV1Error("approval requires a named approver")
     if approver.strip() == run.preparer:

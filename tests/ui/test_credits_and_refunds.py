@@ -66,6 +66,7 @@ class FrequencyTests(unittest.TestCase):
 
 class DrillDownTests(unittest.TestCase):
     def test_profit_and_loss_opens_the_ledger_then_the_entry(self):
+        from PySide6.QtCore import QDate
         from aera.ui.reports_page import ReportsPage
         from aera.ui.shell import MainWindow
         folder = tempfile.TemporaryDirectory()
@@ -75,6 +76,8 @@ class DrillDownTests(unittest.TestCase):
         window.workspace = sample_company.create(Path(folder.name) / "T.aera", ControlledLedgerEngine())
         page = ReportsPage(window)
         page.kind.setCurrentIndex(page.kind.findData("profit_and_loss"))
+        page.start.setDate(QDate(2026, 1, 1))  # the sample books are dated 2026, whatever year it is now
+        page.end.setDate(QDate(2026, 12, 31))
         page.run()
         row = next(r for r in range(page.table.rowCount()) if page.table.item(r, 1).text() == "Sales")
         page.drill(row)

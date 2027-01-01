@@ -313,7 +313,7 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             tips_kept=number(row, "tips_kept"), tip_code=row.get("tip_code", "").strip()))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
-    run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())
+    run = p.run_payroll(run_id, paid_on, employees, preparer, paid_on.year, p.StateRules())
     if save:
         save_pay_run(store, run)
     return run
