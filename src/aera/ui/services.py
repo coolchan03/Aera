@@ -1833,6 +1833,7 @@ def save_budget_rows(workspace, name, rows, reason=""):
     """Save a budget as a new version. rows are (account, "YYYY-MM", amount text) triples; amounts are
     parsed as exact decimals here. A revision needs a reason. Raises BudgetError on any refusal."""
     from decimal import Decimal, InvalidOperation
+    from aera import amounts
     from aera.budgets import BudgetBook, BudgetError
     from aera.company_records import update_group
     if workspace is None:
@@ -1842,7 +1843,7 @@ def save_budget_rows(workspace, name, rows, reason=""):
     for account, period, amount in rows:
         account, period = str(account).strip(), str(period).strip()
         try:
-            value = Decimal(amount.strip())
+            value = Decimal(amounts.plain(amount))
         except (InvalidOperation, AttributeError):
             raise BudgetError(f"amount {amount!r} for {account} {period} is not a number") from None
         if (account, period) in lines:

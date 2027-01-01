@@ -1,4 +1,4 @@
-Aera 1.0.0-pre64 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre65 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,7 +13,7 @@ Aera 1.0.0-pre64 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre63**
-- Fixed: an amount typed with a decimal comma, such as 12,50, was read as 1250 in the item list import, QIF
-  files, opening payroll balances, statement balances and a few other places. It is now refused. Check item
-  prices imported from a file that used decimal commas.
+**New since 1.0.0-pre64**
+- Fixed: Make deposits still offered money that had since been refunded, such as a cancelled sales receipt.
+  If you used a holding account, check that its balance is not below zero.
+- Budget amounts typed as 1,200.00 or $1,200 are accepted.
