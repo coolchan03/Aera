@@ -1,4 +1,4 @@
-Aera 1.0.0-pre68 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre69 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,10 +13,6 @@ Aera 1.0.0-pre68 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre67**
-- Sales by customer, by item and by sales rep, and purchases by vendor and by item, now count a credit note or
-  return in the period it is dated, as profit and loss does, not in the period of the original invoice.
-- Fixed stock returns: when a bill's return and an invoice's return had the same return number, the inventory
-  account could be credited with the wrong amount, or the return refused as "Inventory records are incomplete".
-  If you have recorded returns, open Inventory and run Reconcile; "Does not tie out" means a past return needs
-  a correcting entry.
+**New since 1.0.0-pre68**
+- The trial balance shows income and expense for the current fiscal year only; earlier years' profit is one line,
+  "Earnings from earlier years", as on the balance sheet.

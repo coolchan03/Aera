@@ -1020,3 +1020,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 59: search by amount; 1.0.0-pre66.
 - Pass 60: scheduled backup rotation deleted other companies' backups; 1.0.0-pre67.
 - Pass 62: stock return costing; 1.0.0-pre68.
+- Passes 63-64: sales reports date credits by their own entry; trial balance at year rollover; 1.0.0-pre69.
