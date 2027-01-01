@@ -34,6 +34,17 @@ class TrialBalanceYearTests(unittest.TestCase):
         self.assertEqual(rows["rent"], ("50.00", ""))
         self.assertEqual(rows["Earnings from earlier years"], ("", "300.00"))
 
+    def test_percent_of_income_and_of_assets(self):
+        splits = entry(1, "2026-03-01", "sales", "-200.00") + entry(2, "2026-04-01", "rent", "50.00")
+        rows = report_view._with_percent(report_view._profit_and_loss(splits, TYPES, "2026-01-01", "2026-12-31",
+                                                                       {}, "t")).rows
+        self.assertEqual(rows[0][-1], "% of income")
+        self.assertEqual({row[0] + row[1]: row[-1] for row in rows[1:]}["Net income"], "75.0")
+        self.assertEqual({row[0] + row[1]: row[-1] for row in rows[1:]}["Expenserent"], "25.0")
+        sheet = report_view._with_percent(report_view._balance_sheet(splits, TYPES, "2026-12-31", {}, "t"))
+        self.assertEqual(sheet.rows[0][-1], "% of assets")
+        self.assertEqual(sheet.rows[-1][-1], "100.0")
+
 
 if __name__ == "__main__":
     unittest.main()

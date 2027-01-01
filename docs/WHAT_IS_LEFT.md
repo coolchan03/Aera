@@ -1,5 +1,26 @@
 # What is left to do
 
+## 2027-01-01: waiting on the owner
+Current list. The dated sections below are history and parts of them are out of date.
+
+| Waiting on | How to unblock it |
+|---|---|
+| Android updates keeping your data | Add the signing key (sent earlier as a zip) to the repository's Actions secrets |
+| Signed Windows installer | Buy a code-signing certificate and add it to the build secrets |
+| Live bank feed (SimpleFIN) | Create a SimpleFIN Bridge token and give it to Aera |
+| Direct deposit and positive pay | Send your bank's positive pay layout; run a test NACHA file through its test channel |
+| E-filing (IRS, SSA, states) | Get transmitter or filer codes; attach SSA's 26efw2.pdf |
+| Mississippi and Delaware wage upload files | Download the states' upload layouts and attach them |
+| 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM, VT | Attach each state's 2027 guide (see SOURCE_SEARCH_2027.md) |
+| Device, screen reader and keyboard testing | Try the released apps and report what goes wrong |
+| Security review | Choose an outside reviewer |
+| Taxora round trip | Open an Aera export in the real Taxora |
+| `UNFINISHED_WORK.md`, `BACKEND_CHECKLIST.md` | Not in the repository; attach them if they exist |
+
+Not blocked, not built: custom dimensions beyond job, project, class, department, location and fund; multi-currency
+books (owner said what works now is enough); a background backup scheduler while the app is closed; Plaid; a further
+design pass toward QuickBooks and SlowBooks.
+
 Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS.md`; the order of the next work is in
 `docs/BASELINE_2027-01-01.md`. Only milestone M01 is formally accepted
 ([architecture/milestone-acceptance.md](architecture/milestone-acceptance.md)).
