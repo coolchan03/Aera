@@ -12,7 +12,7 @@ KINDS = ("profit_and_loss", "profit_and_loss_vs_last_year", "cash_basis_profit_a
          "balance_sheet_vs_last_year", "trial_balance", "cash_flow", "general_ledger", "general_ledger_all", "journal",
          "ar_aging", "ap_aging", "open_invoices", "open_bills", "by_customer", "by_vendor", "sales_by_item",
          "purchases_by_item", "inventory_valuation", "reconciliation_report", "sales_tax_figures", "account_list",
-         "by_job", "by_project", "by_class", "by_department", "by_location", "by_fund")
+         "by_job", "by_project", "by_class", "by_department", "by_location", "by_fund", "by_custom")
 
 
 class CopyError(ValueError):

@@ -123,6 +123,13 @@ class EntryTagTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "income or expense line"):
             services.set_entry_tags(self.ws, entry, line=2, job="Deck")
 
+    def test_the_custom_field_has_its_own_report(self):
+        entry = self.split_bill()
+        services.set_entry_tags(self.ws, entry, line=0, custom="Truck 4")
+        report = services.run_report(self.ws, "by_custom", "2026-01-01", "2026-12-31")
+        self.assertEqual(report.rows[0][2:], ["Truck 4", "(unassigned)", "Total"])
+        self.assertEqual(report.rows[1][2:], ["600.00", "400.00", "1000.00"])
+
     def test_refusals(self):
         entry = self.post("Lumber", self.expense, "-1.00")
         with self.assertRaisesRegex(ValueError, "not colour"):

@@ -62,10 +62,11 @@ REPORTS = (
     ("by_department", "Profit and Loss by Department"),
     ("by_location", "Profit and Loss by Location"),
     ("by_fund", "Profit and Loss by Fund"),
+    ("by_custom", "Profit and Loss by Custom Field"),
 )
 TAG_REPORTS = {"by_job": "job", "by_project": "project", "by_class": "class",
-               "by_department": "department", "by_location": "location", "by_fund": "fund"}
-_TAG = re.compile(r"\[(job|project|class|department|location|fund):\s*([^\]]+?)\s*\]", re.IGNORECASE)
+               "by_department": "department", "by_location": "location", "by_fund": "fund", "by_custom": "custom"}
+_TAG = re.compile(r"\[(job|project|class|department|location|fund|custom):\s*([^\]]+?)\s*\]", re.IGNORECASE)
 TAG_WORDS = tuple(TAG_REPORTS.values())
 
 
