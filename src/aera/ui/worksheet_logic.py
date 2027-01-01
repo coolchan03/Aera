@@ -722,7 +722,7 @@ class DelawareDepositsSheet(Sheet):
         if not rows:
             return None
         try:
-            total = Decimal(str(rows[0][0]).replace(",", "").replace("$", "").strip())
+            total = Decimal(amounts.plain(rows[0][0]))
         except ArithmeticError:
             raise ValueError("The lookback total is not an amount.") from None
         if not total.is_finite() or total < 0:

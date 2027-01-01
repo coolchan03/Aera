@@ -9,7 +9,7 @@ import csv
 import io
 from decimal import Decimal, InvalidOperation
 
-from aera import party_book
+from aera import amounts, party_book
 from aera.company_records import load_state, update_group
 
 HEADERS = {"name": "name", "customer": "name", "vendor": "name", "kind": "kind", "type": "kind",
@@ -80,7 +80,7 @@ def parse(text):
 
 def _price(text):
     """A price as saved on the Products screen; "" when none. QuickBooks writes percentages with a % sign."""
-    text = str(text).strip().replace(",", "").lstrip("$")
+    text = amounts.plain(text)
     if not text or text.endswith("%"):
         return ""
     try:

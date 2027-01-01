@@ -163,7 +163,7 @@ def import_open(workspace, text):
                 raise ValueError(f"number {number} is already used by another invoice or bill; give it a different one")
             taken.add((kind, number.casefold()))
             used.add(number.casefold())
-            amount = Decimal(row.get("amount", "").replace(",", "").replace("$", ""))
+            amount = Decimal(amounts.plain(row.get("amount", "")))
             if not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal("0.01")):
                 raise ValueError("the amount must be more than zero, in cents")
             day = date.fromisoformat(row.get("date", "")).isoformat()

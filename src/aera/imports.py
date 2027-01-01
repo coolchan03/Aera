@@ -6,6 +6,8 @@ import csv
 import io
 import re
 
+from aera.amounts import plain
+
 
 class ImportFormatError(ValueError):
     pass
@@ -146,7 +148,7 @@ def parse_qif(data: bytes):
             posted = f"{year:04d}-{int(month):02d}-{int(day):02d}"
         except ValueError:
             raise ImportFormatError(f"record {number}: date {record['D']!r} is not month/day/year") from None
-        amount = record["T"].replace(",", "")
+        amount = plain(record["T"])
         payee, memo = record.get("P", ""), record.get("M", "")
         canonical = "\x1f".join((posted, amount, payee, memo))
         result.append(QifRecord(posted, amount, payee, memo,

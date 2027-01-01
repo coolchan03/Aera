@@ -16,6 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 import io
 from pathlib import Path
 
+from aera.amounts import plain
 from aera.tax_rules import get_year
 from aera.payroll_v1 import RETIREMENT_PLANS, ROTH_CODES, workers_on_12th
 
@@ -635,7 +636,7 @@ def form_941x(runs, quarter, filed):
     now = form_941(runs, quarter)
     out, total = {}, ZERO
     for line, (source, rate) in _941X_LINES.items():
-        raw = str(filed.get(source, "")).strip().replace(",", "")
+        raw = plain(filed.get(source, ""))
         if not raw:
             raise TaxFormError(f"Enter what Form 941 line {source} reported for quarter {quarter} "
                                "(0 when it was blank).")

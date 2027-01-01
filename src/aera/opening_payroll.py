@@ -7,6 +7,7 @@ for the previous system's rounding on each paycheck."""
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from aera import amounts
 from aera.payroll_v1 import EmployeeResult, PayRun
 from aera.tax_rules import get_year
 
@@ -36,7 +37,7 @@ def opening_runs(rows):
         if paid_on.year not in YEARS or not employee_id or not name or len(state) != 2:
             raise ValueError(f"{employee_id or 'A row'}: give a 2026 or 2027 date, employee ID, name and two-letter state.")
         try:
-            money = [Decimal(c.replace(",", "") or "0") for c in cells[4:len(COLUMNS)]]
+            money = [Decimal(amounts.plain(c) or "0") for c in cells[4:len(COLUMNS)]]
         except ArithmeticError:
             raise ValueError(f"{employee_id}: an amount is not a number.") from None
         if any(not m.is_finite() or m < 0 for m in money):

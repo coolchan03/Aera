@@ -6,6 +6,7 @@ import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
+from aera import amounts
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera.ui import entry_service, services
@@ -47,7 +48,7 @@ def _party(workspace, kind, name):
 
 def _amount(value):
     try:
-        number = Decimal(str(value).replace(",", ""))
+        number = Decimal(amounts.plain(value))
     except InvalidOperation:
         raise ActionError(f"{value!r} is not an amount.") from None
     if not number.is_finite() or number <= 0 or number != number.quantize(Decimal("0.01")):
