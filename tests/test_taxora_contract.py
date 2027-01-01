@@ -264,10 +264,14 @@ class RealTaxoraTests(base.ItemizedInventoryBase):
         for day, amount in (("2025-06-01", D("900.00")), ("2026-06-01", D("250.00"))):
             entry_service.post_command(self.ws, entry_service.new_register_command(
                 self.ws, bank, self.sales, day, "Sale", amount, None))
+        entry_service.post_command(self.ws, entry_service.new_register_command(
+            self.ws, self.ids["Equipment"], self.office, "2026-12-31", "Depreciation", D("-40.00"), None))
         options = dict(tax_type="1120-S", groups=services.suggested_tax_groups(self.ws, "1120-S"))
         payload = json.loads(json.dumps(services.build_taxora_export(self.ws, 2026, "accrual", **options)))
         result = map_trial_balance(payload, selected_tax_type="1120-S", expected_company_id=payload["company_id"],
                                    expected_tax_year=2026)
+        self.assertEqual([d["account_id"] for d in result["diagnostics"] if d["code"] == "OPPOSITE_SIDE_BALANCE"],
+                         [self.ids["Equipment"]])  # a contra balance is for review, not refused
         totals = {t["field"]: t["amount"] for t in result["target_totals"]}
         self.assertEqual(totals["gross_receipts"], "250.00")
 

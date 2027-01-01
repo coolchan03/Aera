@@ -92,7 +92,7 @@ class TaxoraSheet(Sheet):
                 problems.append(("Needs a group", label, f"{amount:.2f}"))
                 continue
             side = taxora_groups.side(tax_type, group)
-            if amount and (amount > 0) != (side == "debit"):
+            if group not in taxora_groups.NON_TAX and amount and (amount > 0) != (side == "debit"):
                 problems.append(("Wrong side", f"{label}: {group} is normally a {side}", f"{amount:.2f}"))
             entry = totals.setdefault(group, [[], Decimal("0")])
             entry[0].append(label)

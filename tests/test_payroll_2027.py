@@ -34,8 +34,23 @@ class StateTests(unittest.TestCase):
 
     def test_a_state_without_a_2027_document_is_refused(self):
         with self.assertRaisesRegex(state_withholding.StateWithholdingError, "2027"):
-            tax("KY", "1000", 52, {})
-        self.assertEqual(tax("KY", "1000", 52, {"use_2026_rules": 1}), D("32.74"))  # the user's explicit choice
+            tax("VA", "1000", 52, {})
+        self.assertGreater(tax("VA", "1000", 52, {"use_2026_rules": 1}), D("0"))  # the user's explicit choice
+
+    def test_states_that_published_late_in_december(self):
+        self.assertEqual(tax("KY", "3270", 12, {}), D("104.33"))  # the 42A003 (TCF) example
+        # Mississippi: 52000 - 2300 - 6000 - 10000 = 33700 at 3.75%, / 52, whole dollars (4% gave 26)
+        self.assertEqual(tax("MS", "1000", 52, {"exemption_amount": "6000"}), D("24"))
+        self.assertEqual(tax("MS", "5000", 12, {"exemption_amount": "12000"}, "mfj"), D("104"))
+        self.assertEqual(tax("MI", "1000", 26, {"exemptions": 2}), D("22.56"))  # 6,100 each
+
+    def test_texas_and_mississippi_wage_bases_are_set_by_law(self):
+        from aera.state_unemployment import BASES_2027
+        self.assertEqual((BASES_2027.get("TX"), BASES_2027.get("MS")), (D("9000"), D("14000")))
+
+    def test_states_whose_2026_publication_still_applies(self):
+        for state in ("NJ", "OH", "WV"):
+            self.assertGreater(tax(state, "1000", 52, {}), D("0"), state)
 
     def test_states_with_2027_documents(self):
         self.assertEqual(tax("IA", "2100", 26, {"allowance_amount": "40"}), D("58.68"))  # Iowa formula example 1

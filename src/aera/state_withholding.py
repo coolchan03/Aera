@@ -149,10 +149,16 @@ class StateWithholdingError(ValueError):
 # IN: Departmental Notice #1 (R48 / 01-27), 2.90%. NC: NC-30 for 2027, 3.59%. MN: 2027 booklet, computer formula.
 # IA: withholding formula effective 1/1/2027. MO: 2027 formula. NE: 2027 Circular EN. OR: 150-206-436 (Rev. 12-28-26).
 # RI: 2027 withholding tables booklet. MA: Circular M draft of December 11, 2026 (not final).
-SUPPORTED_2027 = ("AZ", "CA", "CO", "IA", "IL", "IN", "MA", "MN", "MO", "NC", "NE", "NY", "OR", "RI", "SC")
+# Read 2027-01-01: KY: 2027 formula 42A003 (TCF) (10-2026), with its example. MI: Treasury's 2027 withholding page
+# (4.25%, exemption $6,100). MS: Computer Payroll Flowchart revised 11/17/2026 and House Bill 1 of 2025, 3.75%.
+# The Mississippi monthly table posted for 2027 still works out to the 2026 rate of 4%, against the law and the
+# flowchart, so it is not followed.
+SUPPORTED_2027 = ("AZ", "CA", "CO", "IA", "IL", "IN", "KY", "MA", "MI", "MN", "MO", "MS", "NC", "NE", "NY", "OR",
+                  "RI", "SC")
 # Figured on the same rules as 2026 because those are the state's rules for 2027: CT says so (TPG-211, Rev.
-# 12/26); DE, KS, PA, UT and WI had no 2027 edition on 2026-12-29 and their publications name no end date.
-SAME_IN_2027 = ("CT", "DC", "DE", "KS", "PA", "UT", "WI")
+# 12/26); DE, KS, PA, UT and WI had no 2027 edition on 2026-12-29 and their publications name no end date. The
+# same held on 2027-01-01 for NJ (tables of October 2020), OH (August 2026) and WV (IT-100.2A of 2026).
+SAME_IN_2027 = ("CT", "DC", "DE", "KS", "NJ", "OH", "PA", "UT", "WI", "WV")
 # DC: USDA National Finance Center bulletin TAXES-22-28 (the formula it uses for federal payroll, effective 2022,
 # no later bulletin found on 2026-12-29). $4,300 comes off annual wages for each D-4 allowance.
 _DC = _rows("0 0 .04, 10000 400 .06, 40000 2200 .065, 60000 3500 .085, 250000 19650 .0925, 500000 42775 .0975, "
@@ -188,6 +194,13 @@ def _bracket(rows, amount):
         if amount > over:
             return base + (amount - over) * rate
     return Decimal("0")
+
+
+def _mississippi(annual, periods, answers, filing_status, rate):
+    """One payment's tax in whole dollars: the rate on what is over $10,000 after deduction and exemptions."""
+    deduction = {"mfj": 2300 if _number(answers, "both_work", "0") else 4600, "hoh": 3400}.get(filing_status, 2300)
+    income = annual - deduction - _number(answers, "exemption_amount", "0")
+    return (max(Decimal("0"), income - 10000) * rate / periods).quantize(Decimal("1"), ROUND_HALF_UP)
 
 
 def _tax_2027(state, wages, periods, answers, filing_status, federal):
@@ -241,6 +254,13 @@ def _tax_2027(state, wages, periods, answers, filing_status, federal):
             year_tax += min(rest, Decimal("1392")) * rate
             rest = max(Decimal("0"), rest - 1392)
         return ((year_tax + rest * _MO_TOP) / periods).quantize(Decimal("1"), ROUND_HALF_UP)
+    if state == "KY":
+        return max(Decimal("0"), annual - 3470) * _KY_RATE / periods
+    if state == "MI":
+        exempt = (_whole(answers, "exemptions") * Decimal("6100") / periods).quantize(cent, ROUND_HALF_UP)
+        return max(Decimal("0"), wages - exempt) * _MI_RATE
+    if state == "MS":
+        return _mississippi(annual, periods, answers, filing_status, Decimal(".0375"))
     if state == "NE":
         def nebraska(count):
             return _bracket(_NE_2027[married], annual - count * 2510) / periods
@@ -427,9 +447,7 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
         annual = tables.maine(wages * periods, _whole(answers, "allowances"), married)
         tax = whole(annual / periods)
     elif state == "MS":
-        deduction = {"mfj": 2300 if _number(answers, "both_work", "0") else 4600, "hoh": 3400}.get(filing_status, 2300)
-        income = wages * periods - deduction - _number(answers, "exemption_amount", "0")
-        tax = whole(max(Decimal("0"), income - 10000) * Decimal(".04") / periods)
+        tax = _mississippi(wages * periods, periods, answers, filing_status, Decimal(".04"))
     elif state == "IA":
         column = 26000 if married and _number(answers, "spouse_no_income", "0") else (
             19500 if filing_status == "hoh" else 13000)
