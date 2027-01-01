@@ -1031,3 +1031,4 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Windows with the pinned GnuCash 5.17, on commit `1964ff0d` (before pre61 was merged in): 2,566 passed, 6 skipped
   (`evidence/windows-native-gate.json`).
 - Looked at on screen with synthetic data: desktop at 1366x800, web at 1366 and 820 pixels wide. No physical device.
+- Pass 65: PR #88 merged, audited; 1.0.0-pre70.

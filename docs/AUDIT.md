@@ -200,6 +200,9 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 - 2027-01-01 accounting, payroll and Taxora pass: see `docs/BASELINE_2027-01-01.md` for findings and fixes, and
   `PROGRESS.md` for the test counts. Windows native suite passed.
 
+- 2027-01-01 pass 65: merged PR #88 and audited it (credits stress-tested against ledger, aging, statements and
+  sales reports; web sweep 79 screens, 47 reports, 0 problems). Sales by rep now subtracts credits on account.
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Report designer: custom columns and formulas are limited.
 - Custom dimensions, and any dimension on a single line of an entry.
