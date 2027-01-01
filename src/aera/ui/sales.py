@@ -215,6 +215,7 @@ def late_charges(workspace, terms):
     state = load_state(store)
     book = state.get("receivables") or ReceivablesBook()
     links = arap_posting.links_from_state(state)
+    book.date_adjustments(links)
     documents = {d["id"]: d for d in book.to_dict()["documents"]}
     through, charge_documents = {}, set()
     for record in state.get(CHARGES, []):
