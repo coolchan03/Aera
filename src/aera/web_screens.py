@@ -1687,24 +1687,19 @@ class ReportCopies(Screen):
 class EntryTags(Screen):
     key, title, view = "entrytags", "Job, department and fund on entries", "view"
     hint = ("Select an entry and give its job, project, class, department, location or fund. These win over [Job: name] style tags in the "
-            "description. Leave one empty to remove it. To tag one line of a split entry, also give that line's "
-            "account.")
+            "description. Leave one empty to remove it.")
 
     def fields(self, ws):
         from aera.ui.report_view import TAG_WORDS
-        return [_field("account", "Account (empty for the whole entry)"),
-                *(_field(word, word.capitalize()) for word in TAG_WORDS)]
+        return [_field(word, word.capitalize()) for word in TAG_WORDS]
 
     def tables(self, ws):
         from aera.ui.report_view import TAG_WORDS, posting_tags
-        rows, names = [], services.company_types(ws)[1]
+        rows = []
         for posting in reversed(services.tagged_postings(ws)[-200:]):
             tags = posting_tags(posting)
-            lines = (posting.get("tags") or {}).get("lines", {})
-            cell = lambda word: "; ".join([v for v in [tags.get(word, "")] if v] + [
-                f"{names.get(a, a)}: {own[word]}" for a, own in lines.items() if own.get(word)])
             rows.append((posting["command_id"], posting["posted_on"], posting.get("description", ""),
-                         *(cell(word) for word in TAG_WORDS)))
+                         *(tags.get(word, "") for word in TAG_WORDS)))
         return [_table("entries", "Latest 200 entries", ("Entry", "Date", "Description",
                                                          *(word.capitalize() for word in TAG_WORDS)), rows)]
 
@@ -1714,8 +1709,7 @@ class EntryTags(Screen):
     def run(self, ws, action, values, tables, user):
         from aera.ui.report_view import TAG_WORDS
         if action == "save":
-            services.set_entry_tags(ws, values.get("row", ""), account=values.get("account", ""),
-                                    **{w: values.get(w, "") for w in TAG_WORDS})
+            services.set_entry_tags(ws, values.get("row", ""), **{w: values.get(w, "") for w in TAG_WORDS})
             return Result(message="Saved.")
         return super().run(ws, action, values, tables, user)
 

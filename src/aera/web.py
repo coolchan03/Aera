@@ -1795,7 +1795,6 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "records")
             from aera.ui.report_view import TAG_WORDS
             tags = services.set_entry_tags(ws, str(body.get("command_id", "")),
-                                           account=str(body.get("account", "")),
                                            **{word: body.get(word) for word in TAG_WORDS if word in body})
             return _json(self, 200, {"tags": tags})
         if route == "/api/loans":

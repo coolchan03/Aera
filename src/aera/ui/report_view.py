@@ -69,15 +69,11 @@ _TAG = re.compile(r"\[(job|project|class|department|location|fund):\s*([^\]]+?)\
 TAG_WORDS = tuple(TAG_REPORTS.values())
 
 
-def posting_tags(posting, account=None):
+def posting_tags(posting):
     """The job, project, class, department, location and fund of one saved entry: tags set on the entry (the "tags" key that
-    services adds from the entry_tags records) win over [Job: x] style tags in its description. With an account,
-    tags set on that account's line of the entry win over the entry's own."""
+    services adds from the entry_tags records) win over [Job: x] style tags in its description."""
     found = {m.group(1).lower(): m.group(2) for m in _TAG.finditer(posting.get("description") or "")}
-    saved = posting.get("tags") or {}
-    found.update({word: value for word, value in saved.items() if value and word != "lines"})
-    if account is not None:
-        found.update({word: value for word, value in saved.get("lines", {}).get(account, {}).items() if value})
+    found.update({word: value for word, value in (posting.get("tags") or {}).items() if value})
     return found
 EXPORT_FORMATS = ("csv", "html", "xlsx", "pdf")
 COLUMN_CHOICES = (("total", "Total only"), ("percent", "Total and percent"), ("year", "Years"), ("quarter", "Quarters"), ("month", "Months"))
@@ -367,12 +363,10 @@ def _by_tag(kind, postings, splits, types, start, end, names, title):
     word = TAG_REPORTS[kind]
     spelled, tags = {}, {}  # "Kitchen" and "kitchen" are one job; the first spelling is shown
     for posting in postings:
-        for account, _value in posting["splits"]:
-            found = posting_tags(posting, account)
-            if word in found:
-                tags[posting["command_id"], account] = spelled.setdefault(found[word].casefold(), found[word])
-    splits = [replace(s, dimensions={word: tags[s.transaction_id, s.account]}
-                      if (s.transaction_id, s.account) in tags else {})
+        found = posting_tags(posting)
+        if word in found:
+            tags[posting["command_id"]] = spelled.setdefault(found[word].casefold(), found[word])
+    splits = [replace(s, dimensions={word: tags[s.transaction_id]} if s.transaction_id in tags else {})
               for s in splits if start <= s.date <= end]
     if not any(s.dimensions for s in splits):
         return ReportResult(kind, title, (), "no data", f"No entry in this period is tagged. Give an entry a "
