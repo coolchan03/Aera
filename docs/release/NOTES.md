@@ -1,4 +1,4 @@
-Aera 1.0.0-pre59 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre60 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,7 @@ Aera 1.0.0-pre59 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre58**
-- Fixed: aging and open invoices or bills on a past date counted credit notes, write-offs and refunds made
-  after that date. Run your year-end aging again.
+**New since 1.0.0-pre59**
+- Fixed in check printing: a long amount in words could run off the page; letters the printer font lacks
+  printed as "?"; amounts with more than two decimals were accepted. Voiding a check now needs posting
+  permission and records who did it.
