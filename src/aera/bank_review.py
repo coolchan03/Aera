@@ -556,7 +556,9 @@ def reconciliation_preview(store, *, statement_date, beginning, ending, audit_en
         raise BankReviewError("Change history is not available in this company file, so changes since the last "
                               "reconciliation cannot be shown. Nothing was saved.")
     try:
-        changes = reconciliation_changes(entries, last_date, statement_date,
+        # A statement is reconciled after its date, so a change made since then counts too: it has already
+        # moved the reconciled balance in the books.
+        changes = reconciliation_changes(entries, last_date, max(statement_date, _utc_today()),
                                          last_reconciled_at=latest.reconciled_at if latest is not None else None)
     except ChangeError as error:
         raise BankReviewError(f"Change history cannot be verified: {error}. Nothing was saved.") from None
@@ -571,6 +573,10 @@ def reconciliation_preview(store, *, statement_date, beginning, ending, audit_en
                                  cleared_ids=tuple(line.provider_id for line in cleared),
                                  difference=result.difference, balanced=result.balanced,
                                  last_reconciled_at=latest.reconciled_at if latest is not None else None)
+
+
+def _utc_today():
+    return datetime.now(timezone.utc).date().isoformat()
 
 
 @dataclass(frozen=True)
@@ -595,7 +601,8 @@ def reconciliation_watch(store, *, as_of, audit_entries=None):
         return ChangeWatch((), (), "Change history is not available in this company file, so changes to posted "
                                    "transactions cannot be checked.", last)
     try:
-        changes = reconciliation_changes(entries, last, as_of, last_reconciled_at=last_at)
+        # Change times are in UTC, which can be a day ahead of the local date that as_of usually carries.
+        changes = reconciliation_changes(entries, last, max(as_of, _utc_today()), last_reconciled_at=last_at)
     except ChangeError as error:
         return ChangeWatch((), (), f"Change history cannot be verified: {error}", last)
     return ChangeWatch(changes, tuple(c for c in changes if c.reconciled_touched), None, last)
