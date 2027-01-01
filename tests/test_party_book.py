@@ -108,7 +108,7 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(rows["INV-0002"]["balance"], "0.00")
         history = party_history(self.store, self.cust)
         self.assertEqual(history["deposits"][0]["posted_on"], "2026-03-01")
-        self.assertEqual(history["open_balance"], D("0"))
+        self.assertEqual(history["open_balance"], D("-300.00"))  # held for the customer, as the ledger shows
 
     def test_state_survives_reopen(self):
         inv = create_document(self.store, "AR", self.cust, "1000.00", "2026-01-05")

@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid5
 
+from aera.ar_ap import APPLIED
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera.ui import entry_service, services
@@ -83,8 +84,20 @@ def owner_entries(workspace):
             continue
         rows.append((d["name"], "assessment", d["posted_on"], d["total"], d["id"]))
         rows += [(d["name"], "payment", when or d["posted_on"], amount, ref) for ref, amount, when in d["payments"]]
-        rows += [(d["name"], "payment", d["posted_on"], amount, ref) for ref, amount in d["credits"]]
+        rows += [(d["name"], "payment", d["posted_on"], amount, ref) for ref, amount in d["credits"]
+                 if not ref.startswith(APPLIED)]
         rows += [(d["name"], "assessment", d["posted_on"], amount, ref) for ref, _paid, amount in d["refunds"]]
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    names = {p["id"]: p["name"] for p in services.list_parties(workspace)}
+    for credit in (book.credit_sources("AR") if book is not None else []):
+        if credit["deposit"]:
+            continue  # its money is listed when it is used on an invoice
+        name = names.get(credit["party"], credit["party"])
+        rows.append((name, "payment", credit["on"], str(credit["amount"]), credit["id"]))
+        if credit["cancelled_on"]:
+            rows.append((name, "assessment", credit["cancelled_on"], str(credit["amount"]), credit["id"]))
+        rows += [(name, "assessment", u["on"], str(u["amount"]), u["id"])
+                 for u in book.credit_uses(credit["id"]) if not u["doc_id"]]
     return rows
 
 

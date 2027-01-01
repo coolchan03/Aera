@@ -43,7 +43,7 @@ class SecondBatchTests(unittest.TestCase):
         self.assertEqual(withholding("KS", D("2000"), 24, answers, "mfj"), D("41"))
 
     def test_virginia_published_example(self):
-        self.assertEqual(withholding("VA", D("2476"), 24, {"exemptions": 5}), D("100"))
+        self.assertEqual(withholding("VA", D("2649"), 24, {"exemptions": 5}), D("109.50"))
 
     def test_nebraska_table_and_minimum(self):
         # single, no allowances: (1000*26 - 21810) * 4.21% + 560.35, over 26

@@ -1021,3 +1021,13 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Pass 60: scheduled backup rotation deleted other companies' backups; 1.0.0-pre67.
 - Pass 62: stock return costing; 1.0.0-pre68.
 - Passes 63-64: sales reports date credits by their own entry; trial balance at year rollover; 1.0.0-pre69.
+
+## 2027-01-01 accounting, payroll and Taxora session (draft PR 88)
+- Changes and findings: `docs/BASELINE_2027-01-01.md`. Sources searched: `docs/SOURCE_SEARCH_2027.md`.
+- Linux suite, controlled ledger engine and synthetic companies, with pre61 merged in: 2,490 passed, 86 skipped (native engine not present).
+  This includes the contract tests against Taxora's own import code.
+- Native GnuCash, Ubuntu's 5.5 with a copy of Aera patched to accept it: 93 passed, then the new statement reconciliation
+  test on its own. They include a credit on account used on a bill, paid out and cancelled.
+- Windows with the pinned GnuCash 5.17, on commit `1964ff0d` (before pre61 was merged in): 2,566 passed, 6 skipped
+  (`evidence/windows-native-gate.json`).
+- Looked at on screen with synthetic data: desktop at 1366x800, web at 1366 and 820 pixels wide. No physical device.

@@ -147,16 +147,25 @@ _MT = {  # periods a year: single or both working, married filing jointly, head 
     260: ((62, 245, 9), (124, 489, 18), (93, 367, 13)),
     1: ((16100, 63600, 2233), (32200, 127200, 4465), (24150, 95400, 3349)),
 }
+_MT_2027 = {  # the same table for 2027, with 5.40% above the second amount
+    12: ((1383, 6800, 255), (2767, 13600, 509), (2077, 10202, 382)),
+    24: ((692, 3400, 128), (1383, 6800, 255), (1039, 5101, 191)),
+    26: ((638, 3138, 118), (1277, 6277, 235), (959, 4709, 177)),
+    52: ((319, 1569, 59), (638, 3138, 118), (479, 2354, 89)),
+    260: ((64, 314, 12), (128, 628, 24), (96, 471, 18)),
+    1: ((16600, 81600, 3055), (33200, 163200, 6110), (24925, 122425, 4583)),
+}
 
 
-def montana(wages, periods, status, both_work):
+def montana(wages, periods, status, both_work, year=2026):
     """Withholding for one pay period, or None if the guide has no table for that frequency."""
-    if periods not in _MT:
+    table, top = (_MT_2027, D(".054")) if year == 2027 else (_MT, D(".0565"))
+    if periods not in table:
         return None
     column = 1 if status == "mfj" and not both_work else 2 if status == "hoh" else 0
-    start, upper, amount = _MT[periods][column]
+    start, upper, amount = table[periods][column]
     if wages >= upper:
-        return _whole(amount + (wages - upper) * D(".0565"))
+        return _whole(amount + (wages - upper) * top)
     return _whole(max(D("0"), wages - start) * D(".047"))
 
 

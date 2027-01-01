@@ -4,6 +4,8 @@ from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from aera.ar_ap import APPLIED
+
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 BUCKETS = (30, 60, 90)
@@ -46,6 +48,12 @@ def open_documents(book, kind, as_of, names):
             age = (date.fromisoformat(as_of) - date.fromisoformat(doc["posted_on"])).days
             found.append((names.get(doc["party"], doc["party"]), doc["posted_on"], doc["id"], age,
                           Decimal(doc["total"]), balance))
+    for credit in book.credit_sources(kind):
+        unused = book.credit_open(credit["id"], as_of)
+        if unused:
+            age = (date.fromisoformat(as_of) - date.fromisoformat(credit["on"] or as_of)).days
+            found.append((names.get(credit["party"], credit["party"]), credit["on"], f"Credit {credit['id']}", age,
+                          -credit["amount"], -unused))
     for name, posted, number, age, total, balance in sorted(found, key=lambda f: (f[0].casefold(), f[1], f[2])):
         rows.append([name, number, posted, str(age), _money(total), _money(balance)])
         total_open += balance
@@ -58,6 +66,15 @@ def statements(book, start, end, names, links):
     payment, credit and refund dated start..end, and the balance due. Credits and refunds take the date of
     their ledger entry, or of their invoice when they were never posted."""
     events = defaultdict(list)
+    used = {u["id"] for u in book.credit_uses() if u["doc_id"]}  # the credit itself is listed, not each use
+    for credit in book.credit_sources("AR"):
+        lines = events[credit["party"]]
+        word = "Deposit not applied" if credit["deposit"] else "Credit"
+        lines.append((credit["on"], 2, f"{word} {credit['id']}", -credit["amount"]))
+        lines += [(u["on"], 3, f"Credit {credit['id']} paid out", u["amount"])
+                  for u in book.credit_uses(credit["id"]) if not u["doc_id"]]
+        if credit["cancelled_on"]:
+            lines.append((credit["cancelled_on"], 3, f"Credit {credit['id']} cancelled", credit["amount"]))
     for doc in book.to_dict()["documents"]:
         if doc["kind"] != "AR":
             continue
@@ -69,9 +86,9 @@ def statements(book, start, end, names, links):
         lines = events[doc["party"]]
         lines.append((doc["posted_on"], 0, f"Invoice {doc['id']}", Decimal(doc["total"])))
         lines += [(on or doc["posted_on"], 1, f"Payment {pid} on {doc['id']}", -Decimal(amount))
-                  for pid, amount, on in doc["payments"]]
+                  for pid, amount, on in doc["payments"] if pid not in used]
         lines += [(dated(cid), 2, f"Credit {cid} on {doc['id']}", -Decimal(amount))
-                  for cid, amount in doc["credits"]]
+                  for cid, amount in doc["credits"] if cid not in used]
         lines += [(dated(rid), 3, f"Refund {rid} on {doc['id']}", Decimal(amount))
                   for rid, _payment, amount in doc["refunds"]]
     rows = [["Customer", "Date", "Item", "Amount", "Balance"]]
@@ -133,46 +150,102 @@ def against_previous_year(current, previous, labels):
     return rows, 4
 
 
-def cash_basis_profit_and_loss(postings, book, links, types, start, end, names):
-    """Profit and loss where invoices and bills count when paid. Entries that are not invoices, bills or
-    credit notes (bank, payroll, journal entries) count on their own date. A part payment counts the same
-    part of every line. Returns (rows, number of paid documents left out because they are not in the books)."""
+def cash_basis_entries(postings, book, links, types):
+    """(entries, number of paid documents left out because they are not in the books).
+
+    The entries turn the ledger into cash basis when added to it: each takes the income and expense of an
+    invoice, bill, credit note or write-off back out on its own date, and puts the paid part of an invoice or
+    bill in on the day it was paid. A part payment counts the same part of every line. Every entry balances:
+    the other side is the receivable or payable, or the stock account for the cost of goods sold."""
     by_id = {p["command_id"]: p for p in postings}
-    documents = book.to_dict()["documents"]
-    accrual, earned, missing = set(), [], 0
-    for doc in documents:
+    entries, missing, taken_out = [], 0, set()
+
+    def control(posting, kind):
+        wanted = "RECEIVABLE" if kind == "AR" else "PAYABLE"
+        other = [(a, Decimal(v)) for a, v in posting["splits"] if types.get(a) not in PROFIT_TYPES]
+        named = [a for a, _v in other if types.get(a) == wanted]
+        sign = 1 if kind == "AR" else -1
+        return named[0] if named else max(other, key=lambda s: sign * s[1])[0] if other else None
+
+    def lines_of(posting, owed):
+        """[(profit account, value, account on the other side)]"""
+        stock = [(a, Decimal(v)) for a, v in posting["splits"] if types.get(a) == "ASSET" and a != owed]
+        out = []
+        for account, text in posting["splits"]:
+            value = Decimal(text)
+            if types.get(account) in PROFIT_TYPES:
+                held = next((a for a, v in stock if types[account] == "EXPENSE" and v * value < 0), owed)
+                out.append((account, value, held))
+        return out
+
+    def add(posting, name, on, parts):
+        splits = [[a, str(v)] for account, value, held in parts if value
+                  for a, v in ((account, value), (held, -value))]
+        if splits:
+            entries.append({"command_id": f"{posting['command_id']}:cash-{name}", "posted_on": on,
+                            "description": "Cash basis", "splits": splits})
+
+    def take_out(command_id, owed, kind):
+        posting = by_id.get(command_id)
+        if posting is None or command_id in taken_out:
+            return
+        taken_out.add(command_id)
+        owed = owed or control(posting, kind)
+        add(posting, "out", posting["posted_on"], [(a, -v, held) for a, v, held in lines_of(posting, owed)])
+
+    for credit in book.credit_sources():
+        posting = by_id.get(getattr(links.get(f"credit:{credit['id']}"), "command_id", None))
+        if credit["deposit"] or posting is None:
+            continue
+        owed = control(posting, credit["kind"])
+        take_out(posting["command_id"], owed, credit["kind"])
+        cancelled = links.get(f"credit:{credit['id']}/cancelled")
+        if cancelled:
+            take_out(cancelled.command_id, owed, credit["kind"])
+        lines, out = lines_of(posting, owed), ZERO
+        done = [ZERO] * len(lines)
+        for index, use in enumerate(u for u in book.credit_uses(credit["id"]) if not u["doc_id"]):
+            out += use["amount"]  # money that changed hands on the credit counts when it did
+            due = [(v * out / credit["amount"]).quantize(CENT, rounding=ROUND_HALF_UP) for _a, v, _held in lines]
+            add(posting, f"credit-{index + 1}", use["on"],
+                [(a, now - before, held) for (a, _v, held), now, before in zip(lines, due, done)])
+            done = due
+    for doc in book.to_dict()["documents"]:
         link = links.get(doc["id"])
+        posting = by_id.get(link.command_id) if link else None
+        owed = control(posting, doc["kind"]) if posting else None
         adjustments = [links.get(f"{doc['id']}/{cid}") for cid, _amount in doc["credits"]]
         for entry in [link, *adjustments]:
             if entry:
-                accrual.add(entry.command_id)
+                take_out(entry.command_id, owed, doc["kind"])
                 if entry.broken_by:
-                    accrual.add(entry.broken_by)
-        posting = by_id.get(link.command_id) if link and not link.broken_by else None
+                    take_out(entry.broken_by, owed, doc["kind"])
         money = [(on, Decimal(amount)) for _pid, amount, on in doc["payments"] if on]
         for rid, _payment, amount in doc["refunds"]:
             refund = links.get(f"{doc['id']}/{rid}")
             money.append((refund.posted_on if refund else doc["posted_on"], -Decimal(amount)))
-        if posting is None:
+        if posting is None or link.broken_by:
             missing += bool(money)
             continue
-        total = Decimal(doc["total"])
-        lines = [(account, Decimal(value)) for account, value in posting["splits"]
-                 if types.get(account) in PROFIT_TYPES]
-        paid = ZERO
-        done = [ZERO] * len(lines)
-        for on, amount in sorted(money):
+        total, lines = Decimal(doc["total"]), lines_of(posting, owed)
+        paid, done = ZERO, [ZERO] * len(lines)
+        for index, (on, amount) in enumerate(sorted(money)):
             paid += amount
-            for index, (account, value) in enumerate(lines):
-                # Rounded on the running total, so the parts always add back to the line.
-                due = (value * paid / total).quantize(CENT, rounding=ROUND_HALF_UP)
-                if start <= on <= end:
-                    earned.append((account, due - done[index]))
-                done[index] = due
-    for posting in postings:
-        if posting["command_id"] not in accrual and start <= posting["posted_on"] <= end:
-            earned += [(account, Decimal(value)) for account, value in posting["splits"]
-                       if types.get(account) in PROFIT_TYPES]
+            # Rounded on the running total, so the parts always add back to the line.
+            due = [(value * paid / total).quantize(CENT, rounding=ROUND_HALF_UP) for _a, value, _held in lines]
+            add(posting, f"paid-{index + 1}", on,
+                [(a, now - before, held) for (a, _v, held), now, before in zip(lines, due, done)])
+            done = due
+    return entries, missing
+
+
+def cash_basis_profit_and_loss(postings, book, links, types, start, end, names):
+    """Profit and loss where invoices and bills count when paid. Entries that are not invoices, bills or
+    credit notes (bank, payroll, journal entries) count on their own date. Returns (rows, number of paid
+    documents left out because they are not in the books)."""
+    entries, missing = cash_basis_entries(postings, book, links, types)
+    earned = [(account, Decimal(value)) for posting in [*postings, *entries] if start <= posting["posted_on"] <= end
+              for account, value in posting["splits"] if types.get(account) in PROFIT_TYPES]
     totals = defaultdict(lambda: ZERO)
     for account, value in earned:
         totals[account] += value
@@ -261,12 +334,28 @@ def printed_order(order, lines, business, contact):
 
 def sales_credits(doc, write_offs=(), dates=None, start="", end="9999-99-99"):
     """Credit notes and returns on a document dated start..end. Bad debt write-offs and early-payment discounts
-    are left out: they are booked to their own account and the sale or purchase still happened.
+    are left out: they are booked to their own account and the sale or purchase still happened. Credits on
+    account used on a document are left out too: they were counted when given.
 
     dates: "document/credit id" -> date on the ledger. A credit with no ledger date counts with its document."""
     dates = dates or {}
-    return sum((Decimal(amount) for credit_id, amount in doc["credits"] if credit_id not in write_offs
+    return sum((Decimal(amount) for credit_id, amount in doc["credits"]
+                if credit_id not in write_offs and not credit_id.startswith(APPLIED)
                 and start <= dates.get(f"{doc['id']}/{credit_id}", doc["posted_on"]) <= end), ZERO)
+
+
+def account_credits(book, kind, start, end):
+    """{party: credits on account given start..end, less those cancelled then}. Unapplied deposits are money
+    received, not a reduction of sales."""
+    out = defaultdict(lambda: ZERO)
+    for credit in book.credit_sources(kind):
+        if credit["deposit"]:
+            continue
+        if start <= credit["on"] <= end:
+            out[credit["party"]] += credit["amount"]
+        if start <= (credit["cancelled_on"] or "") <= end:
+            out[credit["party"]] -= credit["amount"]
+    return out
 
 
 def _before_tax(doc):
@@ -291,7 +380,7 @@ def _credited_before_tax(doc, write_offs, dates, start, end):
 def by_item(book, kind, start, end, write_offs=(), dates=None):
     """What was sold (AR) or bought (AP), by product or description, before discounts and tax. Credit notes
     and returns dated in the period are taken off in one line."""
-    totals, names, credited = {}, {}, ZERO
+    totals, names, credited = {}, {}, sum(account_credits(book, kind, start, end).values(), ZERO)
     for doc in book.to_dict()["documents"]:
         details = doc.get("details") or {}
         if doc["kind"] != kind or details.get("opening") or not details.get("lines"):
@@ -328,6 +417,9 @@ def by_rep(book, reps, start, end, write_offs=(), dates=None):
             continue
         rep = reps.get(doc["party"]) or "(no sales rep)"
         totals[rep] = totals.get(rep, ZERO) + (_before_tax(doc) if invoiced else ZERO) - credited
+    for party, amount in account_credits(book, "AR", start, end).items():  # credits on account, not yet used
+        rep = reps.get(party) or "(no sales rep)"
+        totals[rep] = totals.get(rep, ZERO) - amount
     if not totals:
         return None
     return ([["Sales rep", "Invoiced before tax"]] + [[r, _money(totals[r])] for r in sorted(totals, key=str.casefold)]

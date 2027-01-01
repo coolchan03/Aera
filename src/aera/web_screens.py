@@ -11,6 +11,9 @@ from aera import terms
 from aera.company_records import load_state, update_group
 from aera.security import require_permission
 from aera.storage import CompanyStore
+from aera.ui.party_credits import PartyCreditsSheet
+from aera.ui.statement_reconcile_sheet import StatementReconcileSheet
+from aera.ui.taxora_sheet import TaxoraSheet
 from aera.ui import (book_links, check_service, payroll_actions, rules_service, services, tax_forms_service,
                      worksheet_logic as wl)
 
@@ -26,6 +29,16 @@ def _field(name, label, default="", options=None):
 def _table(name, title, columns, rows, editable=False):
     return {"name": name, "title": title, "columns": list(columns), "editable": editable,
             "rows": [["" if v is None else str(v) for v in row] for row in rows]}
+
+
+def _with_choices(ws, sheet, tables):
+    """Add each column's pick list, as it stands for the rows in these tables."""
+    data = {t["name"]: t["rows"] for t in tables}
+    for table in tables:
+        found = sheet(ws).choices(table["name"], data)
+        if found:
+            table["choices"] = {str(column): list(options) for column, options in found.items()}
+    return tables
 
 
 def _action(name, label, permission="view", engine=False, pick=None, tables=False):
@@ -67,8 +80,8 @@ class SheetScreen(Screen):
 
     def tables(self, ws):
         saved = load_state(CompanyStore(ws.path)).get(self.sheet.group) or {}
-        return [_table(name, spoken, headers, saved.get(name, []), True)
-                for name, spoken, headers in self.sheet.tables]
+        return _with_choices(ws, self.sheet, [_table(name, spoken, headers, saved.get(name, []), True)
+                                              for name, spoken, headers in self.sheet.tables])
 
     def actions(self, ws):
         load = [_action("load", self.sheet.load_label, self.view, tables=True)] if self.sheet.load_label else []
@@ -115,6 +128,11 @@ class SheetScreen(Screen):
             if spec["name"] == action:
                 return run(sheet, data, values)
         raise ValueError("Unknown action.")
+
+
+def _export_taxora(sheet, data, values):
+    name, content, message = sheet.export(data)
+    return Result(message=message, file=_file(name, content))
 
 
 def _convert(sheet, data, values):
@@ -478,7 +496,7 @@ class CheckLayout(Screen):
 
 class TaxForms(Screen):
     key, title, view = "taxforms", "Tax forms", "payroll"
-    hint = ("Tax year 2026, filled from approved pay runs and bill payments on the official IRS forms. Nothing is "
+    hint = ("Tax year 2026; the Texas wage file can also be made for 2027. Filled from approved pay runs and bill payments on the official IRS forms. Nothing is "
             "filed. W-2 Copy A, W-3, W-3c and 1096 cannot be filed from a printout. On 941-X you choose the process, tick the certifications and sign. Check every figure.")
 
     def _subjects(self, ws):
@@ -486,6 +504,7 @@ class TaxForms(Screen):
 
     def fields(self, ws):
         return [_field("form", "Form", options=list(tax_forms_service.FORMS)),
+                _field("year", "Year", "2026", list(tax_forms_service.YEARS)),
                 _field("quarter", "Quarter", "1", ["1", "2", "3", "4"]), _field("deposits", "Deposits made", "0"),
                 _field("subject", "Details for", options=list(self._subjects(ws)))]
 
@@ -515,12 +534,13 @@ class TaxForms(Screen):
         chosen = subjects.get(values.get("subject")) or ["employer", ""]
         form = values.get("form", "941")
         lines, make = tax_forms_service.build(ws, form, quarter=int(values.get("quarter") or 1),
-                                              subject=tuple(chosen), deposits=values.get("deposits", "0"))
+                                              subject=tuple(chosen), deposits=values.get("deposits", "0"),
+                                              year=int(values.get("year") or 2026))
         results = _table("results", "Form lines", ("Line", "Value"), lines)
         if action == "preview":
             return Result(results=results)
         stem = {"txwages": "tx-wages", "dewages": "de-leave-wages"}.get(form)
-        name = f"{stem}-2026-Q{int(values.get('quarter') or 1)}.csv" if stem else f"{form}-2026.pdf"
+        name = f"{stem}-{values.get('year') or 2026}-Q{int(values.get('quarter') or 1)}.csv" if stem else f"{form}-2026.pdf"
         return Result(results=results, file=_file(name, make()),
                       message="The file contains taxpayer numbers; store it safely.")
 
@@ -657,11 +677,11 @@ class PayrollActions(Screen):
 
 class Credits(Screen):
     key, title = "credits", "Credit notes and refunds"
-    hint = "Choose an invoice or bill, then give a credit note or a refund."
+    hint = ("Choose an invoice or bill, then give a credit note against what is open, or refund its latest payment. "
+            "For a credit that is not for one invoice or bill, use Credits on account.")
 
     def fields(self, ws):
-        return [_field("amount", "Amount"), _field("date", "Date", _today()),
-                _field("account", "Offset or bank account", "Operating bank")]
+        return [_field("amount", "Amount"), _field("date", "Date", _today())]
 
     def tables(self, ws):
         names = {p["id"]: p["name"] for p in services.list_parties(ws)}
@@ -675,15 +695,17 @@ class Credits(Screen):
                 _action("refund", "Refund", "post", engine=True, pick="documents")]
 
     def run(self, ws, action, values, tables, user):
-        run = {"credit": services.credit_document, "refund": services.refund_document}.get(action)
-        if run is None:
+        number, amount, day = (str(values.get(k, "")).strip() for k in ("row", "amount", "date"))
+        if action == "credit":
+            identity = services.credit_document(ws, number, amount, day)
+        elif action == "refund":
+            payments = services.document_payments(ws, number)
+            if not payments:
+                raise ValueError(f"{number} has no payment to refund.")
+            identity = services.refund_document(ws, number, payments[-1][0], amount, day)
+        else:
             return super().run(ws, action, values, tables, user)
-        _types, names, _cash = services.company_types(ws)
-        account = next((i for i, n in names.items() if n.lower() == str(values.get("account", "")).lower()), None)
-        if account is None:
-            raise ValueError("There is no account with that name.")
-        run(ws, values.get("row", ""), values.get("amount", ""), values.get("date", ""), account)
-        return Result(message="Recorded.")
+        return Result(message=f"{identity} is recorded and posted.")
 
 
 # --- loans, leases, assets, bank imports, entry tags and group sign-ins ----------------------------------------
@@ -1618,9 +1640,53 @@ class BankImports(Screen):
         return super().run(ws, action, values, tables, user)
 
 
+class ReportCopies(Screen):
+    key, title, view = "reportcopies", "Kept reports", "view"
+    hint = ("Keep a copy of a report as it stands, for example the statements you gave your accountant. Show opens "
+            "one as it was. Compare says whether the books still give the same figures.")
+
+    def fields(self, ws):
+        from aera.report_copies import KINDS
+        from aera.ui.report_view import REPORTS
+        year = _today()[:4]
+        return [_field("kind", "Report", "Profit and Loss", [label for key, label in REPORTS if key in KINDS]),
+                _field("start", "From (YYYY-MM-DD)", f"{year}-01-01"), _field("end", "To (YYYY-MM-DD)", _today()),
+                _field("account", "Account (general ledger and reconciliation only)", "",
+                       ["", *sorted(name for _i, name in services.report_accounts(ws) if ": " not in name)]),
+                _field("note", "Note")]
+
+    def tables(self, ws):
+        from aera import report_copies
+        return [_table("copies", "Kept reports", ("Number", "Report", "Kept", "By", "Note"),
+                       [(c["number"], c["title"], c["saved_at"][:10], c["saved_by"], c["note"])
+                        for c in report_copies.saved(CompanyStore(ws.path))])]
+
+    def actions(self, ws):
+        return [_action("keep", "Keep a copy", "records"), _action("show", "Show", pick="copies"),
+                _action("compare", "Compare with the books", pick="copies")]
+
+    def run(self, ws, action, values, tables, user):
+        if action == "keep":
+            from aera.ui.report_view import REPORTS
+            kind = next((key for key, label in REPORTS if label == values.get("kind")), "")
+            account = next((i for i, name in services.report_accounts(ws) if name == values.get("account")), None)
+            made = services.keep_report(ws, kind, values.get("start", ""), values.get("end", ""), account=account,
+                                        note=values.get("note", ""), actor=user or "web-user")
+            return Result(message=f"Kept as number {made['number']}.")
+        if action == "show":
+            copy = services.kept_report(ws, values.get("row", ""))
+            return Result(results=_table("results", copy["title"], copy["rows"][0], copy["rows"][1:]),
+                          message=f"As kept on {copy['saved_at'][:10]} by {copy['saved_by']}.")
+        if action == "compare":
+            rows, message = services.compare_kept_report(ws, values.get("row", ""))
+            return Result(results=_table("results", "Differences", rows[0], rows[1:]) if rows else None,
+                          message=message)
+        return super().run(ws, action, values, tables, user)
+
+
 class EntryTags(Screen):
-    key, title, view = "entrytags", "Job, project, class and fund on entries", "view"
-    hint = ("Select an entry and give its job, project, class or fund. These win over [Job: name] style tags in the "
+    key, title, view = "entrytags", "Job, department and fund on entries", "view"
+    hint = ("Select an entry and give its job, project, class, department, location or fund. These win over [Job: name] style tags in the "
             "description. Leave one empty to remove it.")
 
     def fields(self, ws):
@@ -1628,14 +1694,14 @@ class EntryTags(Screen):
         return [_field(word, word.capitalize()) for word in TAG_WORDS]
 
     def tables(self, ws):
-        from aera.ui.report_view import posting_tags
+        from aera.ui.report_view import TAG_WORDS, posting_tags
         rows = []
         for posting in reversed(services.tagged_postings(ws)[-200:]):
             tags = posting_tags(posting)
             rows.append((posting["command_id"], posting["posted_on"], posting.get("description", ""),
-                         tags.get("job", ""), tags.get("project", ""), tags.get("class", ""), tags.get("fund", "")))
-        return [_table("entries", "Latest 200 entries", ("Entry", "Date", "Description", "Job", "Project", "Class",
-                                                         "Fund"), rows)]
+                         *(tags.get(word, "") for word in TAG_WORDS)))
+        return [_table("entries", "Latest 200 entries", ("Entry", "Date", "Description",
+                                                         *(word.capitalize() for word in TAG_WORDS)), rows)]
 
     def actions(self, ws):
         return [_action("save", "Save for selected entry", "records", pick="entries")]
@@ -1739,6 +1805,26 @@ def _discount(sheet, data, values):
     return Result(tables={"discount": []}, message=message)
 
 
+def _credit_step(action, clears=None):
+    def run(sheet, data, values):
+        message = getattr(sheet, action)(data)
+        return Result(tables={clears: []} if clears else {}, message=message)
+    return run
+
+
+def _tick_all(sheet, data, values):
+    return Result(tables=sheet.tick_all(data), message="Press Calculate for the difference.")
+
+
+def _finish_statement(sheet, data, values):
+    message = sheet.finish(data)
+    return Result(tables={"statement": [], "items": []}, message=message)
+
+
+def _undo_statement(sheet, data, values):
+    return Result(message=sheet.undo(data))
+
+
 def _extra(name, label, permission, run, fields=(), engine=False):
     return (_action(name, label, permission, engine, tables=True), list(fields), run)
 
@@ -1759,6 +1845,14 @@ SCREENS = {screen.key: screen for screen in (
         "enter", "Enter what is due", "post", _enter_due, [], True)]),
     SheetScreen("paybills", wl.PayBillsSheet, extra=[_extra(
         "pay", "Pay these bills", "post", _pay_bills, [], True)]),
+    SheetScreen("partycredits", PartyCreditsSheet, extra=[
+        _extra("record", "Record the credit", "post", _credit_step("record", "credit"), [], True),
+        _extra("use", "Use these credits", "post", _credit_step("use", "use"), [], True),
+        _extra("undo", "Undo a credit", "post", _credit_step("undo"), [], True)]),
+    SheetScreen("statementreconcile", StatementReconcileSheet, view="reconcile", extra=[
+        _extra("tickall", "Tick all or none", "reconcile", _tick_all),
+        _extra("finish", "Finish", "reconcile", _finish_statement, [], True),
+        _extra("undo", "Undo the last one", "reconcile", _undo_statement, [], True)]),
     SheetScreen("cancelreceipt", wl.CancelReceiptSheet, extra=[_extra(
         "cancel", "Cancel the receipt", "post", _cancel_receipt, [], True)]),
     SheetScreen("paysalestax", wl.PaySalesTaxSheet, extra=[_extra(
@@ -1788,6 +1882,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("accruals", wl.AccrualsSheet, extra=[_extra(
         "post", "Post a month", "post", _post_month, [_field("month", "Month (YYYY-MM)", _today()[:7])], True)]),
     SheetScreen("forecasts", wl.ForecastsSheet), SheetScreen("workpapers", wl.WorkpapersSheet),
+    SheetScreen("taxora", TaxoraSheet, extra=[_extra("export", "Export file", "export", _export_taxora)]),
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
     SheetScreen("employerrates", wl.EmployerRatesSheet, view="payroll", save="payroll"),
@@ -1799,7 +1894,7 @@ SCREENS = {screen.key: screen for screen in (
         _extra("reopen", "Reopen (administrator)", "users", _reopen, [_field("reason", "Why reopen")], True)]),
     SheetScreen("dewithholding", wl.DelawareDepositsSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
-    ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(),
+    ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(), ReportCopies(),
     CheckLayout())}
 
 
@@ -1821,6 +1916,17 @@ def describe(ws, key, role):
     require_permission(role, screen.view)
     return {"key": key, "title": screen.title, "hint": screen.hint, "fields": screen.fields(ws),
             "tables": screen.tables(ws), "actions": screen.actions(ws)}
+
+
+def choices(ws, key, tables, role):
+    """Pick lists for a sheet's tables after its rows changed on screen."""
+    screen = SCREENS.get(key)
+    if not isinstance(screen, SheetScreen):
+        raise KeyError(key)
+    require_permission(role, screen.view)
+    data = screen._data(tables if isinstance(tables, dict) else {})
+    return {name: {str(c): list(options) for c, options in screen.sheet(ws).choices(name, data).items()}
+            for name in data}
 
 
 def act(ws, key, action, values, tables, role, user, engine_guard):

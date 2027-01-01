@@ -59,15 +59,18 @@ REPORTS = (
     ("by_job", "Profit and Loss by Job"),
     ("by_project", "Profit and Loss by Project"),
     ("by_class", "Profit and Loss by Class"),
+    ("by_department", "Profit and Loss by Department"),
+    ("by_location", "Profit and Loss by Location"),
     ("by_fund", "Profit and Loss by Fund"),
 )
-TAG_REPORTS = {"by_job": "job", "by_project": "project", "by_class": "class", "by_fund": "fund"}
-_TAG = re.compile(r"\[(job|project|class|fund):\s*([^\]]+?)\s*\]", re.IGNORECASE)
-TAG_WORDS = ("job", "project", "class", "fund")
+TAG_REPORTS = {"by_job": "job", "by_project": "project", "by_class": "class",
+               "by_department": "department", "by_location": "location", "by_fund": "fund"}
+_TAG = re.compile(r"\[(job|project|class|department|location|fund):\s*([^\]]+?)\s*\]", re.IGNORECASE)
+TAG_WORDS = tuple(TAG_REPORTS.values())
 
 
 def posting_tags(posting):
-    """The job, project, class and fund of one saved entry: tags set on the entry (the "tags" key that
+    """The job, project, class, department, location and fund of one saved entry: tags set on the entry (the "tags" key that
     services adds from the entry_tags records) win over [Job: x] style tags in its description."""
     found = {m.group(1).lower(): m.group(2) for m in _TAG.finditer(posting.get("description") or "")}
     found.update({word: value for word, value in (posting.get("tags") or {}).items() if value})
@@ -334,7 +337,7 @@ def _profit_and_loss(splits, types, start, end, names, title):
 
 
 def _by_tag(kind, postings, splits, types, start, end, names, title):
-    """One column per [Job: x], [Project: x], [Class: x] or [Fund: x] tag in entry descriptions. Entries
+    """One column per [Job: x], [Project: x], [Class: x] or other tag in entry descriptions. Entries
     without the tag stay visible under Unassigned, so Total always equals the plain profit and loss."""
     word = TAG_REPORTS[kind]
     spelled, tags = {}, {}  # "Kitchen" and "kitchen" are one job; the first spelling is shown

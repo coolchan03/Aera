@@ -7,8 +7,11 @@ ids, plus supporting workpapers (assets, vehicles, payroll, ownership) and Aera'
 own profit-and-loss, balance-sheet and depreciation-schedule views.
 
 Aera keeps book accounting separate from tax attributes; this export never invents
-missing records. Sections that have no data are passed through as empty lists (a
-legitimately empty result), never as zero amounts.
+missing records. Sections that have no data are empty lists, and ``section_status`` says whether the
+section was looked up and empty ("available") or was not supplied at all ("unavailable", with a reason).
+
+The trial balance is for one tax year: income and expense rows hold only that year's activity, because Aera
+posts no closing entries. Earlier years' profit not yet closed to equity is one equity row, PRIOR_YEARS.
 """
 from __future__ import annotations
 
@@ -19,12 +22,15 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional
 
-from aera import reports
+from aera import reports, taxora_groups
 from aera.assets import Asset
 from aera.dashboard import postings_to_splits
 
 
 SCHEMA_VERSION = "aera-taxora/1.0"
+PRIOR_YEARS = "prior-years-earnings"  # the trial balance row for earlier years' profit not closed to equity
+SECTIONS = ("assets", "vehicles", "mileage", "actual_vehicle_expenses", "trips", "payroll", "ownership",
+            "supporting_records")
 
 
 def _asset_to_dict(asset: Any) -> Dict[str, Any]:
@@ -66,7 +72,7 @@ def _pnl_to_dict(pnl: reports.ProfitAndLoss) -> Dict[str, Any]:
     }
 
 
-def _bs_to_dict(bs: reports.BalanceSheet) -> Dict[str, Any]:
+def _bs_to_dict(bs: reports.BalanceSheet, this_year: Decimal) -> Dict[str, Any]:
     return {
         "as_of": bs.as_of,
         "source_revision": bs.source_revision,
@@ -82,11 +88,18 @@ def _bs_to_dict(bs: reports.BalanceSheet) -> Dict[str, Any]:
             account: {"amount": str(fig.amount), "split_ids": list(fig.split_ids)}
             for account, fig in bs.equity.items()
         },
-        "current_earnings": str(bs.current_earnings),
+        "current_earnings": str(this_year),
+        "prior_years_earnings": str(bs.current_earnings - this_year),
         "total_assets": str(bs.total_assets),
         "total_liabilities": str(bs.total_liabilities),
         "total_equity": str(bs.total_equity),
     }
+
+
+def _status(rows: Optional[Iterable[Any]], reason: Optional[str]) -> Dict[str, str]:
+    if rows is not None:
+        return {"status": "available"}
+    return {"status": "unavailable", "reason": reason or "Aera was not given these records."}
 
 
 def build_export(
@@ -101,6 +114,7 @@ def build_export(
     account_names: Optional[Dict[str, str]] = None,
     currency: str = "USD",
     assets: Optional[Iterable[Any]] = None,
+    dispositions: Optional[Dict[str, Dict[str, Any]]] = None,
     vehicles: Optional[Iterable[Any]] = None,
     trips: Optional[Iterable[Any]] = None,
     mileage: Optional[Iterable[Any]] = None,
@@ -108,6 +122,9 @@ def build_export(
     payroll: Optional[Iterable[Any]] = None,
     ownership: Optional[Iterable[Any]] = None,
     tax_mapping: Optional[Dict[str, Any]] = None,
+    tax_type: Optional[str] = None,
+    basis_entries: Optional[List[Dict[str, Any]]] = None,
+    section_reasons: Optional[Dict[str, str]] = None,
     aera_version: str = "aera",
     engine_version: str = "native",
     company_generation: int = 0,
@@ -119,9 +136,25 @@ def build_export(
 
     ``postings`` are Aera saved postings (see ``aera.postings.read_postings``).
     ``account_types`` maps account id to its type string (ASSET, INCOME, ...).
+    ``tax_mapping`` maps account id to a group of ``tax_type`` (see ``aera.taxora_groups``). With no
+    ``tax_type``, a mapping is sent as the row's ``tax_category`` text for the preparer to read.
+    ``basis_entries`` turn the ledger into the stated basis (``book_reports.cash_basis_entries``). They are
+    required for cash, so that accrual figures are never labelled cash. The book hash covers ``postings`` only.
+    ``dispositions`` gives, by asset id, what was sold or scrapped and when: an asset gone before the year is left
+    out, and one that went during it says so.
+    ``section_reasons`` says why a section that is not passed is missing.
     """
     account_names = account_names or {}
-    asset_list = [_asset_to_dict(a) for a in (assets or [])]
+    given = {"assets": assets, "vehicles": vehicles, "mileage": mileage, "trips": trips, "payroll": payroll,
+             "actual_vehicle_expenses": actual_vehicle_expenses, "ownership": ownership}
+    asset_list = []
+    for asset in map(_asset_to_dict, assets or []):
+        gone = (dispositions or {}).get(asset.get("asset_id"))
+        if (asset.get("acquisition_date") or "") > period_end or (gone and gone["date"] < period_start):
+            continue  # not owned at any time in the year
+        if gone and gone["date"] <= period_end:
+            asset["disposition"] = dict(gone)
+        asset_list.append(asset)
     vehicle_list = [v if isinstance(v, dict) else dict(v) for v in (vehicles or [])]
     trip_list = [t if isinstance(t, dict) else dict(t) for t in (trips or [])]
     mileage_list = [m if isinstance(m, dict) else dict(m) for m in (mileage or [])]
@@ -134,37 +167,51 @@ def build_export(
         raise ValueError("accounting_basis must be 'cash' or 'accrual'")
     if currency != "USD":
         raise ValueError("Taxora import supports USD only")
+    if accounting_basis == "cash" and basis_entries is None:
+        raise ValueError("A cash basis export needs the cash basis entries; the ledger itself is accrual.")
+    if tax_type is not None and tax_type not in taxora_groups.TAX_TYPES:
+        raise ValueError(f"Taxora has no account groups for {tax_type!r}.")
 
-    splits = postings_to_splits(postings)
+    splits = postings_to_splits([*postings, *(basis_entries or [])])
 
-    tb = reports.trial_balance(splits, period_end, source_revision=source_revision if isinstance(source_revision, int) else 0)
-
+    revision = source_revision if isinstance(source_revision, int) else 0
     try:
-        pnl = reports.profit_and_loss(splits, account_types, period_start, period_end,
-                                      source_revision=source_revision if isinstance(source_revision, int) else 0)
-    except reports.ReportError:
-        pnl = None
-    try:
-        bs = reports.balance_sheet(splits, account_types, period_end,
-                                   source_revision=source_revision if isinstance(source_revision, int) else 0)
-    except reports.ReportError:
-        bs = None
+        tb = reports.trial_balance(splits, period_end, source_revision=revision)
+        pnl = reports.profit_and_loss(splits, account_types, period_start, period_end, source_revision=revision)
+        bs = reports.balance_sheet(splits, account_types, period_end, source_revision=revision)
+    except reports.ReportError as error:
+        raise ValueError(f"The books cannot be exported yet: {error}.") from error
+
+    # One year's income and expense; what earlier years earned is equity.
+    figures = {a: f for a, f in tb.balances.items() if account_types[a] not in ("INCOME", "EXPENSE")}
+    for section, sign in ((pnl.income, -1), (pnl.expenses, 1)):
+        figures.update({a: reports.Figure(sign * f.amount, f.split_ids) for a, f in section.items()})
+    earlier = [s for s in splits if s.date < period_start and account_types[s.account] in ("INCOME", "EXPENSE")]
+    if earlier:
+        figures[PRIOR_YEARS] = reports.Figure(sum((s.amount for s in earlier), Decimal("0")),
+                                              tuple(s.split_id for s in earlier))
+    account_names = {PRIOR_YEARS: "Earnings of earlier years, not closed", **account_names}
+    if tax_type is not None:
+        mapping = {PRIOR_YEARS: "balance_sheet_equity", **mapping}
 
     rows: List[Dict[str, Any]] = []
-    for account_id, figure in sorted(tb.balances.items()):
+    for account_id, figure in sorted(figures.items()):
         balance = figure.amount  # net debit, debit positive
         if balance >= 0:
             debit, credit = balance, Decimal("0")
         else:
             debit, credit = Decimal("0"), -balance
-        rows.append({
+        row = {
             "account_id": str(account_id),
             "account_name": account_names.get(account_id, str(account_id)),
             "debit": str(debit),
             "credit": str(credit),
             "source_split_ids": sorted(figure.split_ids),
-            "tax_mapping": mapping.get(account_id),
-        })
+            "tax_mapping": None,
+        }
+        if mapping.get(account_id):
+            row["account_group" if tax_type is not None else "tax_category"] = mapping[account_id]
+        rows.append(row)
 
     canonical = json.dumps(
         {"postings": postings, "account_types": account_types}, sort_keys=True, default=str
@@ -187,6 +234,7 @@ def build_export(
         "accounting_basis": accounting_basis,
         "period": {"start": period_start, "end": period_end},
         "source_revision": source_revision_str,
+        "created_at": generated_at,
         "trial_balance": rows,
         "assets": asset_list,
         "vehicles": vehicle_list,
@@ -201,12 +249,14 @@ def build_export(
             "book_payload_sha256": book_hash,
             "aera_version": aera_version,
             "engine_version": engine_version,
-            "generated_at": generated_at,
         },
-        "profit_and_loss": _pnl_to_dict(pnl) if pnl is not None else None,
-        "balance_sheet": _bs_to_dict(bs) if bs is not None else None,
+        "section_status": {name: _status(given.get(name), (section_reasons or {}).get(name)) for name in SECTIONS},
+        "profit_and_loss": _pnl_to_dict(pnl),
+        "balance_sheet": _bs_to_dict(bs, pnl.net_income),
         "depreciation_schedule": [a for a in asset_list if a.get("depreciable")],
     }
+    if tax_type is not None:
+        payload["tax_type"] = tax_type
     return payload
 
 

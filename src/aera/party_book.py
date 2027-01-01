@@ -14,7 +14,7 @@ import uuid
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from aera import list_status, security
+from aera import list_history, list_status, security
 from aera.account_merge import HISTORY, swap
 from aera.ar_ap import BookError, ReceivablesBook
 from aera.company_records import load_state, update_group
@@ -153,6 +153,7 @@ def merge_parties(store, source, target):
     for group in data:
         if group not in HISTORY:
             data[group] = swap(data[group], source, target)
+    data["list_history"] = list_history.extended(data.get("list_history"), store.path, "contact", [(parties[source]["name"], f"merged into {parties[target]['name']}")])
     store.save_records(encode_records(decode_records(json.dumps(data))))
 
 

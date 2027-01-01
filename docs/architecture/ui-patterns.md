@@ -14,6 +14,9 @@ Build order (unchanged): postings readable from the file, dashboard, chart of ac
 - Close icons for tabs live in `src/aera/ui/assets` and are packaged as `aera-ui-assets` in `packaging/aera-windows.spec`.
 - Rendered offscreen checks (synthetic demo company): `evidence/ui-theme/*.png`. The desktop window on a real display, 200 percent text scaling and screen readers are not checked yet.
 
+Comparison with QuickBooks Desktop and SlowBooks workflows: [workflow-references.md](workflow-references.md).
+The per-screen sections below are the first design notes; "next step" and "later" in them are history, not status.
+
 ## Shared rules
 - Menus carry every action; Alt-letter mnemonics on menu titles; Enter opens a selected row.
 - No destructive action has default focus. Escape closes a dialog without saving.

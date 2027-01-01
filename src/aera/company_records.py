@@ -4,6 +4,7 @@ Each update loads the full records document, changes one group, and saves the do
 through CompanyStore.save_records. Callers reopen the store as needed; nothing is held in memory
 between calls.
 """
+from aera import list_history
 from aera.ar_ap import ReceivablesBook
 from aera.records_store import decode_records, encode_records
 
@@ -20,8 +21,14 @@ def update_group(store, group, factory, mutate):
     """
     state = load_state(store)
     current = state[group] if group in state else factory()
+    tracked = list_history.TRACKED.get(group)
+    before = list_history.copy_of(current) if tracked else None
     new_group, result = mutate(current)
     state[group] = new_group
+    if tracked:
+        found = list_history.changes(before, new_group)
+        if found:
+            state[list_history.GROUP] = list_history.extended(state.get(list_history.GROUP), store.path, tracked, found)
     store.save_records(encode_records(state))
     return result
 

@@ -91,7 +91,7 @@ with at the end). Work proceeds top to bottom.
 - [ ] H4b Multi-currency books: foreign-currency accounts, invoices and postings (needs the native engine to verify)
 
 ## I. Release and product gates (§10, MILESTONES)
-- [B] I1 Windows native GnuCash gate: needs Windows with the GnuCash engine
+- [x] I1 Windows native GnuCash gate: run by the Windows workflow with GnuCash 5.17, recorded in `docs/AUDIT.md`
 - [B] I2 Desktop keyboard, scaling and screen reader checks: needs a person at a real desktop with a screen reader
 - [x] I3 Browser edition click-through in Chromium: all 50 screens opened and reports run in Chromium; posting not clicked through
 - [B] I4 Android build and device test: no Android device here; CI builds the APK
@@ -99,18 +99,20 @@ with at the end). Work proceeds top to bottom.
 - [x] I6 Licence and SBOM tests pass: pass with packaging/requirements-ocr.txt installed
 - [B] I7 Signed installers: needs a code-signing certificate and release keystore
 - [B] I8 Outside security review: needs an outside reviewer
-- [B] I9 Live SimpleFIN, bank NACHA acceptance, Taxora round trip: needs a SimpleFIN token, a bank test channel and Taxora
+- [x] I9a Taxora reads the export: tests run Taxora's own import code when its source is present (`AERA_TAXORA_PATH`)
+- [B] I9b Live SimpleFIN and bank NACHA acceptance: needs a SimpleFIN token and a bank test channel
 
 ## Due before the first 2027 payroll
 
 - [x] 2027 federal withholding, Social Security base, HSA and retirement limits, federal holidays.
-- [x] 2027 withholding from 2027 documents: AZ, CA, CO, CT, IA, IL, IN, MN, MO, NC, NE, NY, OR, RI, SC, and MA
-  (from a draft). Same rules as 2026 with no 2027 edition and no end date: DE, KS, PA, UT, WI.
-- [ ] No 2027 rules for AL, AR, GA, HI, ID, KY, LA, MD, ME, MI, MS, MT, ND, NJ, NM, OH, OK, VA, VT, WV: refused
-  unless "Use 2026 state rules" is yes on the employee. Replace with 2027 figures as each state publishes.
+- [x] 2027 withholding from 2027 documents: AZ, CA, CO, CT, IA, IL, IN, MN, MO, NC, NE, NY, OR, RI, SC, KY, MI,
+  MS, MT, VA, and MA (from a draft). Same rules as 2026: DE, ID, KS, NJ, OH, OK, PA, UT, WI, WV.
+- [ ] No 2027 rules for AL, AR, GA, HI, LA, MD, ME, ND, NM, VT: refused unless "Use 2026 state rules" is yes on the
+  employee. What was searched: `docs/SOURCE_SEARCH_2027.md`.
 - [ ] MA: compare with the final Circular M when published.
 - [x] DC withholding, on the USDA National Finance Center formula (TAXES-22-28); compare with the District's own tables.
 - [x] 2027 disability and paid leave program rates (sources in aera/state_programs.py).
-- [ ] 2027 unemployment wage base is entered by the user outside AK, CA, FL, NJ, WA and WY.
+- [x] 2027 unemployment wage bases for 23 states with a source each; elsewhere the employer enters the one on the notice.
+- [x] 2027 Texas, Mississippi and Delaware returns, on the 2026 lines and marked so.
 - [B] 2027 tax forms: the IRS 2027 editions are not final; add them when published.
 - [x] Employer tip credit worksheet (Form 8846, food and beverage).

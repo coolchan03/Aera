@@ -43,6 +43,18 @@ class TaxFormsScreenTests(unittest.TestCase):
             self.assertTrue(self.page.save_to(target), f"{form}: {self.page.notice.text()}")
             self.assertTrue(target.read_bytes().startswith(b"%PDF"))
 
+    def test_only_the_texas_wage_file_can_be_made_for_2027(self):
+        from unittest import mock
+        from aera import txus
+        self.page.year.setCurrentText("2027")
+        self.choose("941")
+        self.assertIsNone(self.page.preview())
+        self.assertIn("Only the 2026 version", self.page.notice.text())
+        self.choose("txwages")
+        with mock.patch.object(txus, "wage_file", return_value=b"0\r\n1\r\n2\r\n3\r\n") as made:
+            self.assertIsNotNone(self.page.preview(), self.page.notice.text())
+        self.assertEqual(made.call_args.args[-1], 2027)
+
     def test_details_are_edited_and_saved_in_the_company_file(self):
         self.page.select_subject("employer", "")
         self.page.set_detail("name", "Renamed Test Co")

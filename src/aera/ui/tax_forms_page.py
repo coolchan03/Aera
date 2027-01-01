@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QHBoxL
 from aera.tax_forms import TaxFormError
 from aera.ui import tax_forms_service as svc
 
-BANNER = ("Tax year 2026. Filled from approved pay runs and bill payments on the official IRS forms. Nothing "
+BANNER = ("Tax year 2026; the Texas wage file can also be made for 2027. Filled from approved pay runs and bill payments on the official IRS forms. Nothing "
           "is filed. W-2 Copy A, W-3, W-3c and 1096 cannot be filed from a printout: file those electronically or on "
           "the official red forms. On 941-X you choose the process, tick the certifications and sign. Check every figure before using it.")
 
@@ -36,6 +36,8 @@ class TaxFormsPage(QWidget):
         self.quarter = QComboBox()
         for number in range(1, 5):
             self.quarter.addItem(f"Quarter {number}", number)
+        self.year = QComboBox()
+        self.year.addItems(svc.YEARS)
         self.deposits = QLineEdit("0")
         self.subject = QComboBox()
         self.subject.currentIndexChanged.connect(lambda _i: self._show_details())
@@ -48,7 +50,7 @@ class TaxFormsPage(QWidget):
         self.notice.setWordWrap(True)
 
         top = QHBoxLayout()
-        for label, widget in (("Form", self.form), ("Quarter", self.quarter), ("Deposits made", self.deposits),
+        for label, widget in (("Form", self.form), ("Year", self.year), ("Quarter", self.quarter), ("Deposits made", self.deposits),
                               ("Details for", self.subject)):
             caption = QLabel(label)
             caption.setBuddy(widget)
@@ -155,7 +157,7 @@ class TaxFormsPage(QWidget):
         try:
             lines, make = svc.build(self.window.workspace, self.form.currentData(),
                                     quarter=self.quarter.currentData(), subject=self._subject() or ("employer", ""),
-                                    deposits=self.deposits.text())
+                                    deposits=self.deposits.text(), year=int(self.year.currentText()))
         except (TaxFormError, ValueError) as error:
             self.notice.setText(str(error))
             return None
@@ -187,7 +189,7 @@ class TaxFormsPage(QWidget):
         if form == "dewages":
             name, kind = f"de-leave-wages-2026-Q{self.quarter.currentIndex() + 1}.csv", "CSV (*.csv)"
         if form == "txwages":
-            name, kind = f"tx-wages-2026-Q{self.quarter.currentIndex() + 1}.csv", "CSV (*.csv)"
+            name, kind = f"tx-wages-{self.year.currentText()}-Q{self.quarter.currentIndex() + 1}.csv", "CSV (*.csv)"
         path, _ = QFileDialog.getSaveFileName(self, "Save tax form", name, kind)
         if path:
             self.save_to(path)

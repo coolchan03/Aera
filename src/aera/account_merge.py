@@ -10,7 +10,7 @@ from decimal import Decimal
 # Accounts merge only within one family, so no statement total changes.
 FAMILIES = (("ASSET", "BANK", "CASH"), ("LIABILITY", "CREDIT"), ("RECEIVABLE",), ("PAYABLE",), ("EQUITY",),
             ("INCOME",), ("EXPENSE",))
-HISTORY = ("audit", "snapshots")
+HISTORY = ("audit", "snapshots", "list_history")
 
 
 def check_merge(accounts, source, target):

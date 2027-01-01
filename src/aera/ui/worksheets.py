@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from pathlib import Path
 
-from PySide6.QtWidgets import (QFileDialog, QMessageBox, QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton, QTableWidgetItem,
+from PySide6.QtWidgets import (QFileDialog, QMessageBox, QAbstractItemView, QComboBox, QHBoxLayout, QInputDialog, QLabel, QPushButton, QStyledItemDelegate, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from aera import documents, schedules
@@ -15,7 +15,45 @@ from aera.storage import CompanyStore
 from aera.ui import book_links, services
 from aera.ui import worksheet_logic as wl
 from aera.ui.worksheet_logic import SAMPLE, _money, _whole  # noqa: F401
+from aera.ui.party_credits import PartyCreditsSheet
+from aera.ui.statement_reconcile_sheet import StatementReconcileSheet
+from aera.ui.taxora_sheet import TaxoraSheet
 from aera.ui.inventory_page import add_row, editable_table, table_rows
+
+
+class PickList(QStyledItemDelegate):
+    """Edits a cell with a list to pick from. Typing still works, and finds the entry that starts that way."""
+
+    def __init__(self, page, name):
+        super().__init__(page)
+        self.page, self.name = page, name
+
+    def _options(self, index):
+        return self.page.choices(self.name).get(index.column())
+
+    def createEditor(self, parent, option, index):
+        options = self._options(index)
+        if not options:
+            return super().createEditor(parent, option, index)
+        box = QComboBox(parent)
+        box.setEditable(True)
+        box.setInsertPolicy(QComboBox.NoInsert)
+        box.addItems(["", *options])
+        box.setAccessibleName(self.page.grids[self.name].horizontalHeaderItem(index.column()).text())
+        return box
+
+    def setEditorData(self, editor, index):
+        if isinstance(editor, QComboBox):
+            editor.setCurrentText(index.data() or "")
+            editor.lineEdit().selectAll()
+        else:
+            super().setEditorData(editor, index)
+
+    def setModelData(self, editor, model, index):
+        if isinstance(editor, QComboBox):
+            model.setData(index, editor.currentText().strip())
+        else:
+            super().setModelData(editor, model, index)
 
 
 class WorksheetPage(QWidget):
@@ -37,6 +75,7 @@ class WorksheetPage(QWidget):
         for name, spoken, headers in self.tables:
             table = editable_table(headers, spoken)
             table.setSelectionBehavior(QAbstractItemView.SelectRows)
+            table.setItemDelegate(PickList(self, name))
             self.grids[name] = table
             layout.addWidget(QLabel(spoken))
             layout.addWidget(table)
@@ -72,6 +111,12 @@ class WorksheetPage(QWidget):
         table = self.grids[name]
         fields = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
         return [list(r.values()) for r in table_rows(table, fields)]
+
+    def choices(self, name):
+        """{column: values to pick from} for a table as it stands on screen."""
+        if self.window.workspace is None:
+            return {}
+        return self.logic(self.window.workspace).choices(name, {n: self.rows(n) for n in self.grids})
 
     def refresh(self):
         for table in (*self.grids.values(), self.results):
@@ -558,5 +603,155 @@ class CreditLimitsPage(WorksheetPage):
     tables, result_headers = logic.tables, logic.result_headers
 
 
-PAGES = {"bookdepreciation": BookDepreciationPage, "assetdisposal": AssetDisposalPage, "paysalestax": PaySalesTaxPage, "cancelreceipt": CancelReceiptPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+class PartyCreditsPage(SalesReceiptPage):
+    logic = PartyCreditsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    ACTIONS = (("Record the credit...", "record", "Record this credit and post it?"),
+               ("Use these credits...", "use", "Use these credits? Amounts going to a bank account are posted."),
+               ("Undo a credit...", "undo", "Take this credit off its invoices or bills, or cancel it if it is unused?"))
+
+    def extra_buttons(self, layout):
+        row = QHBoxLayout()  # the three steps, on their own line
+        for button, action, question in self.ACTIONS:
+            self._button(row, button, lambda a=action, q=question: self.ask(a, q))
+        row.addStretch(1)
+        self.layout().addLayout(row)
+
+    def ask(self, action, question):
+        if QMessageBox.question(self, self.title, question) == QMessageBox.Yes:
+            self.act(action)
+
+    def act(self, action):
+        self.action = action
+        self.run_action()
+
+
+class StatementReconcilePage(PartyCreditsPage):
+    def __init__(self, window):
+        super().__init__(window)
+        self.grids["statement"].setMaximumHeight(76)  # one row; the room goes to the entries
+        self.results.setMaximumHeight(130)
+        self.layout().setStretchFactor(self.grids["items"], 1)
+        self.grids["items"].setColumnHidden(0, True)  # an internal number
+        self.grids["items"].itemChanged.connect(self.retotal)
+
+    logic = StatementReconcileSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+    ACTIONS = (("Finish...", "finish", "Mark the ticked entries reconciled and record this statement?"),
+               ("Undo the last one...", "undo", "Undo the newest reconciliation of the account chosen above?"))
+
+    def extra_buttons(self, layout):
+        self._button(layout, "Tick or untick selected", self.tick_selected)
+        self._button(layout, "Tick all or none", self.tick_all)
+        super().extra_buttons(layout)
+
+    def load_from_books(self, answer=""):
+        self.filling = True  # one total at the end, not one for each cell
+        try:
+            super().load_from_books(answer)
+        finally:
+            self.filling = False
+
+    def refresh(self):
+        self.filling = True
+        try:
+            super().refresh()
+        finally:
+            self.filling = False
+
+    def retotal(self, item):
+        if item.column() == 4 and not self.filling:
+            self.calculate()
+
+    def _mark(self, rows):
+        grid = self.grids["items"]
+        self.filling = True
+        try:
+            for row, mark in rows:
+                grid.item(row, 4).setText(mark)
+        finally:
+            self.filling = False
+        self.calculate()
+
+    def tick_selected(self):
+        grid = self.grids["items"]
+        rows = sorted({i.row() for i in grid.selectedIndexes()})
+        if not rows:
+            self.notice.setText("Select one or more entries first.")
+            return
+        mark = "" if all(grid.item(r, 4).text() for r in rows) else "yes"
+        self._mark([(r, mark) for r in rows])
+
+    def tick_all(self):
+        try:
+            rows = self.logic(self.window.workspace).tick_all({n: self.rows(n) for n in self.grids})["items"]
+        except ValueError as error:
+            self.notice.setText(str(error))
+            return
+        self._mark([(r, row[4]) for r, row in enumerate(rows)])
+
+
+class TaxoraPage(WorksheetPage):
+    def __init__(self, window):
+        super().__init__(window)
+        # One short row of settings; the room goes to the accounts and the check.
+        self.grids["settings"].setMaximumHeight(96)
+        self.layout().setStretchFactor(self.grids["accounts"], 3)
+        self.layout().setStretchFactor(self.results, 2)
+
+    logic = TaxoraSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+
+    def extra_buttons(self, layout):
+        self._button(layout, "Export file...", self.export_requested)
+        self._button(layout, "Import adjustments...", self.import_requested)
+
+    def export_requested(self):
+        if self.window.workspace is None:
+            self.notice.setText("No company is open.")
+            return
+        try:
+            name, content, message = self.logic(self.window.workspace).export(
+                {n: self.rows(n) for n in self.grids})
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(f"Not exported: {error}")
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export for Taxora", name, "Taxora files (*.json)")
+        if path:
+            self.write_file(path, content, message)
+
+    def write_file(self, path, content, message):
+        try:
+            Path(path).write_bytes(content)
+        except OSError as error:
+            self.notice.setText(f"Not exported: {error}")
+            return
+        self.notice.setText(message)
+
+    def import_requested(self):
+        if self.window.workspace is None:
+            self.notice.setText("No company is open.")
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Adjustments from Taxora", "", "Taxora files (*.json)")
+        if not path:
+            return
+        try:
+            proposals, text = self.logic(self.window.workspace).read_adjustments(Path(path).read_bytes())
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Nothing was posted: {error}")
+            return
+        if QMessageBox.question(self, "Post these adjustments?", text) == QMessageBox.Yes:
+            self.post_adjustments(proposals)
+
+    def post_adjustments(self, proposals):
+        try:
+            self.notice.setText(self.logic(self.window.workspace).post_adjustments(proposals))
+        except (ValueError, PermissionError, RuntimeError) as error:
+            self.notice.setText(f"Nothing more was posted: {error}")
+
+
+PAGES = {"statementreconcile": StatementReconcilePage, "partycredits": PartyCreditsPage, "taxora": TaxoraPage, "bookdepreciation": BookDepreciationPage, "assetdisposal": AssetDisposalPage, "paysalestax": PaySalesTaxPage, "cancelreceipt": CancelReceiptPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}

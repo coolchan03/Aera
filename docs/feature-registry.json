@@ -2,7 +2,7 @@
   "schema_version": 1,
   "app_version": "1.0.0-pre69",
   "android_version": "0.66.0 (versionCode 66)",
-  "updated": "2026-12-25",
+  "updated": "2027-01-01",
   "status_legend": {
     "implemented_tested": "Built and covered by passing automated tests in the Linux verification environment (test doubles or synthetic fixtures unless stated). Platform limits are listed in gaps.",
     "partial": "Some functions are built and tested, but specific gaps or unverified parts remain; read gaps.",
@@ -14,7 +14,12 @@
       "id": "ledger-and-journal",
       "name": "Single ledger, storage and journal posting",
       "summary": "GnuCash is the ledger engine, isolated in a worker process; company files use the .aera SQLite envelope. The browser edition uses the limited XML engine.",
-      "platforms": ["desktop", "web", "android", "browser"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android",
+        "browser"
+      ],
       "status": "partial",
       "evidence": [
         "src/aera/validation.py",
@@ -27,7 +32,7 @@
         "docs/GNUCASH_BASELINE.md"
       ],
       "gaps": [
-        "Native GnuCash posting round trip tests skip unless AERA_RUN_NATIVE=1 and the pinned 5.17 engine is installed; not run in the Linux verification environment.",
+        "Native GnuCash tests are skipped unless AERA_RUN_NATIVE=1 and the engine is installed. The Windows release workflow runs them with the pinned 5.17; the Linux suite does not.",
         "The browser XML engine intentionally supports a limited subset and fails closed on unsupported features."
       ]
     },
@@ -35,7 +40,12 @@
       "id": "accounts-and-register",
       "name": "Accounts, register and journal editing",
       "summary": "Chart of accounts, account status/merge, register with running balance, and journal edit/delete with reasons.",
-      "platforms": ["desktop", "web", "android", "browser"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android",
+        "browser"
+      ],
       "status": "implemented_tested",
       "evidence": [
         "tests/test_company.py",
@@ -53,7 +63,11 @@
       "id": "banking-import-and-review",
       "name": "Bank file import and Bank review",
       "summary": "CSV, OFX, QIF and PDF statement import, sign advice, per-line correction of an imported date, amount or description, categorise, match, post, reconcile and reverse an import. Desktop Banking page and web Banking panel offer the line edit.",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "implemented_tested",
       "evidence": [
         "src/aera/bank_lines.py",
@@ -74,7 +88,11 @@
       "id": "simplefin",
       "name": "SimpleFIN bank feed",
       "summary": "Setup-token claim, sync with redirects, retries and error redaction, per-company credential file, desktop and web link/status/revoke/sync.",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "partial",
       "evidence": [
         "docs/SIMPLEFIN.md",
@@ -93,7 +111,11 @@
       "id": "itemized-invoices-and-bills",
       "name": "Itemized invoices and bills",
       "summary": "Desktop and web itemized AR invoice and AP bill screens with line grid, item picker, tax, discount, terms, drafts, approval, void and print preview; posted through the single ledger. An item-linked invoice line creates a stock-out movement and COGS/inventory splits; an item-linked bill line creates stock-in at the line cost.",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "partial",
       "evidence": [
         "src/aera/itemized_documents.py",
@@ -114,7 +136,11 @@
       "id": "inventory-posting",
       "name": "Inventory posting and item ledger",
       "summary": "Desktop and web Inventory pages post saved receipts, issues and adjustments through the ledger with item costing, void a posted manual movement with a reversing entry, and link itemized documents to stock and COGS movements.",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "partial",
       "evidence": [
         "src/aera/inventory_posting.py",
@@ -134,7 +160,11 @@
       "id": "loans",
       "name": "Loans, schedules and automatic split review",
       "summary": "Loan setup, schedules, payment posting, statement reconciliation, and desktop and web/Android review and approval of automatic loan payment splits.",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "implemented_tested",
       "evidence": [
         "src/aera/loan_review.py",
@@ -154,7 +184,11 @@
       "id": "leases-assets-tax-property",
       "name": "Leases, assets, tax depreciation and property tools",
       "summary": "Desktop and web/Android lease wizard and accounting views (new, pay, modify, terminate, classify, book vs tax, post journals, tie out), book-vs-tax depreciation, property preview/split, repair review, market values and asset tax years.",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "implemented_tested",
       "evidence": [
         "src/aera/lease_accounting.py",
@@ -174,17 +208,25 @@
       "id": "payroll-core",
       "name": "Payroll runs, taxes and postings",
       "summary": "Pay runs, approval, ledger posting, payroll accounts, tax forms, W-2/941 worksheet data and direct-deposit file generation.",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "partial",
       "evidence": [
         "tests/test_payroll_v1.py",
         "tests/test_payroll_posting.py",
         "tests/test_payroll_flow.py",
         "tests/ui/test_payroll_page.py",
-        "tests/ui/test_new_pay_run.py"
+        "tests/ui/test_new_pay_run.py",
+        "src/aera/state_withholding.py",
+        "src/aera/state_unemployment.py",
+        "tests/test_payroll_2027.py",
+        "docs/SOURCE_SEARCH_2027.md"
       ],
       "gaps": [
-        "Not all states have 2026 withholding support; unsupported states are refused by design.",
+        "2027 withholding is missing for AL, AR, GA, HI, LA, MD, ME, ND, NM and VT; those are refused unless the employer chooses the 2026 rules.",
         "No e-filing and no bank acceptance of direct-deposit files.",
         "Native GnuCash payroll posting round trip is not verified here."
       ]
@@ -193,7 +235,11 @@
       "id": "state-returns-tx-ms",
       "name": "Texas and Mississippi quarterly payroll worksheets",
       "summary": "Texas Form C-3 and Mississippi UI quarterly worksheet calculations on the desktop Taxes page and the web/Android State returns screen (preview and PDF).",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "partial",
       "evidence": [
         "src/aera/state_returns.py",
@@ -203,14 +249,18 @@
       ],
       "gaps": [
         "Worksheets only: no e-file, no SSN storage, nothing filed.",
-        "Mississippi line labels partly rely on indexed instruction text because the MDES PDF was offline; see the source docstring and tests."
+        "Mississippi line labels partly rely on indexed instruction text because the MDES PDF was offline; see the source docstring and tests.",
+        "2027 returns follow the 2026 form lines and say so."
       ]
     },
     {
       "id": "ocr-and-statement-viewer",
       "name": "OCR and statement page viewer",
       "summary": "Receipt OCR, PDF statement text layer or Tesseract fallback, kept statement pages, and a review-only desktop statement viewer opened from Bank review.",
-      "platforms": ["desktop", "web"],
+      "platforms": [
+        "desktop",
+        "web"
+      ],
       "status": "partial",
       "evidence": [
         "docs/OCR.md",
@@ -227,17 +277,90 @@
       ]
     },
     {
+      "id": "credits-on-account",
+      "name": "Credits on account",
+      "summary": "Vendor and customer credits that post once, are used on any open bill or invoice, and can be paid out, taken back or cancelled.",
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
+      "status": "partial",
+      "evidence": [
+        "src/aera/ui/party_credits.py",
+        "src/aera/ar_ap.py",
+        "tests/test_party_credits.py",
+        "tests/test_native_arap.py"
+      ],
+      "gaps": [
+        "Not tried on a physical device."
+      ]
+    },
+    {
+      "id": "taxora-export",
+      "name": "Taxora export and returned adjustments",
+      "summary": "One tax year of trial balance, tax groups, assets with disposals, mileage and payroll totals for Taxora, and posting of returned adjustments once each.",
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
+      "status": "partial",
+      "evidence": [
+        "src/aera/taxora_export.py",
+        "src/aera/taxora_import.py",
+        "src/aera/ui/taxora_sheet.py",
+        "tests/test_taxora_contract.py",
+        "tests/test_asset_postings.py"
+      ],
+      "gaps": [
+        "Not checked with a real return. Contract tests against Taxora's code need its source (AERA_TAXORA_PATH).",
+        "Ownership, expenses by vehicle and supporting records are sent as unavailable.",
+        "Customer deposits not used on an invoice are left out of cash-basis income and named to the user.",
+        "Taxora does not use asset disposals yet."
+      ]
+    },
+    {
+      "id": "statement-reconciliation",
+      "name": "Reconcile a statement",
+      "summary": "Reconcile any bank, card, asset or liability account against a paper statement by ticking ledger entries, with undo. Shares its history with the bank feed's reconciliation.",
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
+      "status": "partial",
+      "evidence": [
+        "src/aera/statement_reconcile.py",
+        "src/aera/ui/statement_reconcile_sheet.py",
+        "tests/test_statement_reconcile.py",
+        "tests/ui/test_statement_reconcile_page.py",
+        "tests/test_native_statement_reconcile.py"
+      ],
+      "gaps": [
+        "The pinned GnuCash 5.17 run is recorded in PROGRESS.md.",
+        "One unfinished statement can be saved at a time."
+      ]
+    },
+    {
       "id": "reports-and-exports",
       "name": "Reports, drill-down and exports",
       "summary": "Financial reports, cash/accrual/tax bases, budgets and variance, document reports, drill-down and CSV/HTML/XLSX/PDF export.",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "implemented_tested",
       "evidence": [
         "tests/test_balance_sheet.py",
         "tests/test_report_columns.py",
         "tests/test_report_export.py",
         "tests/ui/test_reports_page.py",
-        "tests/ui/test_report_drill_screen.py"
+        "tests/ui/test_report_drill_screen.py",
+        "tests/test_list_history.py",
+        "src/aera/report_copies.py",
+        "tests/test_report_copies.py"
       ],
       "gaps": [
         "Full cash-basis/tax-basis fixture coverage and report-to-split acceptance from the 2026-12-24 audit remain open."
@@ -247,7 +370,13 @@
       "id": "roles-and-permissions",
       "name": "Users, roles and permission checks",
       "summary": "Admin/manager/user roles with PBKDF2 password hashes; checks in web routes, services, MCP tools, desktop sessions, pure domain write helpers and browser-edition requests. Web API dispatch runs inside a request scope so both the session and the scope must allow an action.",
-      "platforms": ["desktop", "web", "android", "browser", "server"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android",
+        "browser",
+        "server"
+      ],
       "status": "implemented_tested",
       "evidence": [
         "src/aera/security.py",
@@ -268,7 +397,9 @@
       "id": "browser-edition",
       "name": "Browser edition (GitHub Pages)",
       "summary": "Runs the web handler with Pyodide and the XML engine in the page: open/new/upload, Download/Discard/Cancel guard, IndexedDB recovery copy, File System Access save where supported, and sign-in with company lists for files that have users.",
-      "platforms": ["browser"],
+      "platforms": [
+        "browser"
+      ],
       "status": "partial",
       "evidence": [
         "src/aera/browser.py",
@@ -289,7 +420,11 @@
       "id": "web-edition",
       "name": "Web server and web screens",
       "summary": "HTTP server with session login, role checks, screen API and REST routes. Screens cover accounts, journal, banking (including per-line edit and SimpleFIN link/sync/revoke), inventory posting/void/reconcile, itemized AR/AP documents, loans, leases, assets and property tools, tax depreciation, TX/MS state returns, payroll, reports and backup. Android opens the same web interface.",
-      "platforms": ["web", "android", "server"],
+      "platforms": [
+        "web",
+        "android",
+        "server"
+      ],
       "status": "partial",
       "evidence": [
         "src/aera/web.py",
@@ -312,7 +447,9 @@
       "id": "android-app",
       "name": "Android app",
       "summary": "Standalone app: the browser edition and its Python runtime are bundled in the APK and run on the phone, with the company kept in app storage; connecting to an Aera web server is optional. Gradle debug APK workflow and emulator smoke script. The APK is debug-signed.",
-      "platforms": ["android"],
+      "platforms": [
+        "android"
+      ],
       "status": "partial",
       "evidence": [
         "evidence/android-0.4.0-2026-12-25.md",
@@ -332,7 +469,12 @@
       "id": "backup-and-encryption",
       "name": "Backup, recovery and optional file encryption",
       "summary": "Backup copies and schedule, recovery checks, optional encrypted company files and visible encryption state indicators.",
-      "platforms": ["desktop", "web", "android", "browser"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android",
+        "browser"
+      ],
       "status": "partial",
       "evidence": [
         "tests/test_backup.py",
@@ -350,7 +492,11 @@
       "id": "ai-optional",
       "name": "Optional local AI help",
       "summary": "Optional local-first Ollama advice and categorisation proposals; model server settings are admin-only; outputs need human approval.",
-      "platforms": ["desktop", "web", "android"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android"
+      ],
       "status": "partial",
       "evidence": [
         "tests/ui/test_ai_actions.py",
@@ -366,7 +512,11 @@
       "id": "windows-packaging",
       "name": "Windows desktop bundle and installer",
       "summary": "PyInstaller onedir spec, bundled Tesseract/PDFium OCR staging, Inno Setup installer, bundled GnuCash engine copy and Windows CI workflows.",
-      "platforms": ["desktop", "release", "ci"],
+      "platforms": [
+        "desktop",
+        "release",
+        "ci"
+      ],
       "status": "not_verified",
       "evidence": [
         "packaging/aera-windows.spec",
@@ -386,7 +536,10 @@
       "id": "sbom-and-release-manifest",
       "name": "SBOM and release manifest tooling",
       "summary": "Deterministic CycloneDX 1.6 SBOM generator, release manifest generator, release verifier, and release workflow wiring.",
-      "platforms": ["release", "ci"],
+      "platforms": [
+        "release",
+        "ci"
+      ],
       "status": "implemented_tested",
       "evidence": [
         "scripts/make_sbom.py",
@@ -405,7 +558,12 @@
       "id": "signed-release-artifacts",
       "name": "Signed Windows and Android release artifacts",
       "summary": "Release workflow steps for optional Windows Authenticode signing and Android release signing plus hash manifest.",
-      "platforms": ["desktop", "android", "release", "ci"],
+      "platforms": [
+        "desktop",
+        "android",
+        "release",
+        "ci"
+      ],
       "status": "blocked",
       "evidence": [
         "docs/release/SIGNING.md",
@@ -424,7 +582,13 @@
       "id": "security-review",
       "name": "Independent security review",
       "summary": "Internal independent AI review completed with fixes, and an external-review engagement package prepared for a human or firm.",
-      "platforms": ["desktop", "web", "android", "browser", "release"],
+      "platforms": [
+        "desktop",
+        "web",
+        "android",
+        "browser",
+        "release"
+      ],
       "status": "partial",
       "evidence": [
         "docs/security/2026-12-25-independent-review.md",

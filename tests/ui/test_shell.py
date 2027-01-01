@@ -25,9 +25,35 @@ class ShellTests(unittest.TestCase):
 
     def test_required_menus_exist(self):
         titles = [self.win.menus[name].title() for name in MENUS]
-        self.assertEqual(len(titles), 9)
+        self.assertEqual(len(titles), 12)
         for name in MENUS:
-            self.assertIn(name, self.win.menus)
+            self.assertTrue(self.win.menus[name].actions(), f"{name} is empty")
+
+    def test_every_screen_is_in_a_menu_and_opens_from_it(self):
+        labels = {label for label, _key, _m in NAV}
+        listed = {a.text() for m in self.win.menus.values() for a in m.actions()} | {"Find"}
+        self.assertEqual(labels - listed, set())
+        next(a for a in self.win.menus["Vendors"].actions() if a.text() == "Pay bills").trigger()
+        self.assertEqual(self.win.tabs.currentWidget().objectName(), "paybills")
+
+    def test_shortcuts_are_used_once_each(self):
+        keys = [a.shortcut().toString() for m in self.win.menus.values() for a in m.actions()
+                if a.shortcut().toString()]
+        self.assertEqual(len(keys), len(set(keys)), keys)
+        self.assertTrue({"Ctrl+I", "Ctrl+W", "Ctrl+R", "Ctrl+J", "Ctrl+F"} <= set(keys))
+
+    def test_window_menu_lists_open_screens(self):
+        self.win.open_page("reports")
+        self.win.open_page("parties")
+        menu = self.win.menus["Window"]
+        for _again in range(2):
+            menu.aboutToShow.emit()
+        names = [a.text() for a in menu.actions()][[a.text() for a in menu.actions()].index("Open screens") + 1:]
+        self.assertEqual(names, ["Company", "Reports", "Customers and vendors"])
+        menu.actions()[-2].trigger()
+        self.assertEqual(self.win.tabs.currentWidget().objectName(), "reports")
+        self.win.close_current()
+        self.assertEqual(self.win.tabs.count(), 2)
 
     def test_navigation_lists_every_area(self):
         items = [self.win.nav.item(i) for i in range(self.win.nav.count())]

@@ -41,6 +41,9 @@ hidden.
 
 The DOL report in aera.state_unemployment is effective July 2026. Its bases agree with the 2026 TWC rate
 table ($9,000) and the MDES FAQ ($14,000) checked 2026-12-25, so all four 2026 quarters use those bases.
+For 2027 the bases are the ones set by law in aera.state_unemployment.BASES_2027 (TX $9,000, MS $14,000, DE $16,500,
+read 2027-01-01). The line layout is the 2026 one: no 2027 revision of these forms had been found on that date, so a
+2027 worksheet says to check the current form.
 """
 from calendar import monthrange
 from dataclasses import dataclass
@@ -52,7 +55,7 @@ from xml.sax.saxutils import escape
 from aera import state_unemployment, payroll_v1
 
 RETRIEVED = "2026-12-25"
-SUPPORTED_YEAR = state_unemployment.YEAR
+SUPPORTED_YEARS = (state_unemployment.YEAR, 2027)
 CENT = Decimal("0.01")
 MAX_RATE = Decimal("20")
 MONTHS = {1: "January-March", 2: "April-June", 3: "July-September", 4: "October-December"}
@@ -274,9 +277,9 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
     code, form = _configuration(state)
     if isinstance(year, bool) or not isinstance(year, int):
         raise StateReturnError("Tax year must be a whole number such as 2026.")
-    if year != SUPPORTED_YEAR:
-        raise StateReturnError(f"Only {SUPPORTED_YEAR} returns are supported. The state wage-base table is the "
-                               f"{SUPPORTED_YEAR} table and is not confirmed for other years.")
+    if year not in SUPPORTED_YEARS:
+        raise StateReturnError(f"Only {' and '.join(map(str, SUPPORTED_YEARS))} returns are supported. The state "
+                               "wage bases are not confirmed for other years.")
     if isinstance(quarter, bool) or not isinstance(quarter, int) or not 1 <= quarter <= 4:
         raise StateReturnError("Quarter must be 1, 2, 3 or 4.")
     rate = _rate(rate_percent, "employer UI contribution rate")
@@ -295,7 +298,7 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
         raise StateReturnError("Credit, interest and penalty are entered for Delaware only.")
 
     start, end = _period(year, quarter)
-    base = state_unemployment.info(code)[0]
+    base = state_unemployment.BASES_2027[code] if year == 2027 else state_unemployment.info(code)[0]
     current, names, seen, taxed, before_quarter = {}, {}, {}, {}, {}
     payroll_suta = payroll_training = Decimal("0.00")
     unpriced = 0
@@ -321,7 +324,8 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
             if paid_on >= start:
                 selected += 1
                 taxable, _ = state_unemployment.contribution(code, wages, earlier, rate,
-                                                             wage_base=result.suta_wage_base)
+                                                             wage_base=base if result.suta_wage_base is None
+                                                             else result.suta_wage_base)
                 before_quarter.setdefault(result.employee_id, earlier)
                 current[result.employee_id] = current.get(result.employee_id, Decimal("0")) + wages
                 taxed[result.employee_id] = taxed.get(result.employee_id, Decimal("0")) + taxable
@@ -368,6 +372,8 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
     if all(r.period for r, paid_on in covered if start <= paid_on <= end):
         counts = tuple(payroll_v1.workers_on_12th([r for r, _ in covered], year, start.month + n) for n in range(3))
     warnings = []
+    if year == 2027:
+        warnings.append("The lines follow the 2026 form. Compare them with the agency's current 2027 form before filing.")
     excluded = sum(1 for run in runs if run.status == "approved" and run.pay_date.year == year
                    and (run.pay_date.month - 1) // 3 + 1 == quarter
                    for r in run.results if r.state == code and r.suta_status)
