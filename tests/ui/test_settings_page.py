@@ -93,7 +93,7 @@ class SettingsPageTests(unittest.TestCase):
         self.assertEqual(self.page.files_box.title(), "Files and folders (this computer)")
         self.assertEqual(self.page.security_box.title(), "Company, security and access (company file)")
         self.assertIn("No company is open", self.page.security_state.text())
-        self.assertIn("1.0.0-pre58", self.page.about.text())
+        self.assertIn("1.0.0-pre59", self.page.about.text())
         self.page.filter.setText("encryption")
         self.assertTrue(self.page.appearance_box.isHidden())
         self.assertFalse(self.page.security_box.isHidden())

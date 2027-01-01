@@ -1031,6 +1031,7 @@ def book_report(workspace, kind, start, end):
     state = load_state(CompanyStore(workspace.path))
     book = state.get("receivables") or ReceivablesBook()
     links = arap_posting.links_from_state(state)
+    book.date_adjustments(links)
     types, account_names, _cash = company_types(workspace)
     names = {p["id"]: p["name"] for p in list_parties(workspace)}
     if kind in ("ar_aging", "ap_aging"):

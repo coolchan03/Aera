@@ -151,15 +151,23 @@ class ReceivablesBook:
         return [f["deposit_id"] for f in self._fees
                 if "gross" in f and f.get("basis") != GROSS_BASIS and f["fee"] > 0]
 
-    def balance_as_of(self, doc_id, as_of):
-        """Balance leaving out payments dated after as_of, and refunds of those payments.
+    def date_adjustments(self, links):
+        """Credit notes and refunds carry their date on their ledger entry. links: "document/entry id" -> Link.
+        Give them here so balance_as_of can leave out the later ones."""
+        self._adjusted_on = {key: link.posted_on for key, link in links.items()}
 
-        Credit notes and undated payments carry no date, so they are always counted."""
+    def balance_as_of(self, doc_id, as_of):
+        """Balance leaving out payments, credit notes and refunds dated after as_of.
+
+        Anything without a known date (undated payments; adjustments not in the books) is counted."""
         inv = self._doc(doc_id).invoice
         later = {p.payment_id for p in inv.payments
                  if self._pay_dates.get((doc_id, p.payment_id), "") > as_of}
+        dates = getattr(self, "_adjusted_on", {})
+        after = lambda entry: dates.get(f"{doc_id}/{entry}", "") > as_of
         return (inv.balance + sum((p.amount for p in inv.payments if p.payment_id in later), Decimal("0"))
-                - sum((r.amount for r in inv.refunds if r.payment_id in later), Decimal("0")))
+                + sum((c.amount for c in inv.credits if after(c.credit_id)), Decimal("0"))
+                - sum((r.amount for r in inv.refunds if r.payment_id in later or after(r.refund_id)), Decimal("0")))
 
     def summary(self, kind, as_of, buckets=(30, 60, 90)):
         items = [{"id": d_id, "party": d.party, "balance": self.balance_as_of(d_id, as_of), "date": d.posted_on}
