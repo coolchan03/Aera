@@ -494,6 +494,86 @@ class CheckLayout(Screen):
         return super().run(ws, action, values, tables, user)
 
 
+class ReportDesigner(Screen):
+    key, title, view = "reportdesign", "Design a report", "view"
+    hint = ("A transaction detail report with the columns, filters, sorting and subtotals you choose. Saved reports "
+            "appear in the Reports list and export like the others. Give columns and accounts by name, separated by "
+            "commas, in the order you want them.")
+
+    def fields(self, ws):
+        from aera.ui import report_designer as rd
+        names = dict(rd.columns(ws))
+        tags = [n for k, n in names.items() if k.startswith("tag:")]
+        return [_field("name", "Report name"),
+                _field("existing", "Saved report to open or delete", "", ["", *sorted(rd.saved(ws), key=str.casefold)]),
+                _field("columns", "Columns: " + ", ".join(names.values()), "Date, Description, Account, Amount"),
+                _field("accounts", "Only these accounts, by name (empty for all)"),
+                _field("contains", "Description contains"), _field("minimum", "Smallest amount"),
+                _field("maximum", "Largest amount"), _field("tag", "Only lines tagged with", "", ["", *tags]),
+                _field("tag_value", "Tag value"), _field("sort", "Sort by", "date", list(rd.SORTS)),
+                _field("descending", "Largest or latest first", "No", ["No", "Yes"]),
+                _field("subtotal", "Subtotal by", "", ["", "Account", *tags]),
+                _field("start", "From (YYYY-MM-DD)", f"{_today()[:4]}-01-01"), _field("end", "To (YYYY-MM-DD)", _today())]
+
+    def actions(self, ws):
+        return [_action("run", "Run"), _action("save", "Save", "records"), _action("load", "Open saved report"),
+                _action("delete", "Delete saved report", "records")]
+
+    def _design(self, ws, values):
+        from aera.ui import report_designer as rd
+        by_heading = {heading.casefold(): key for key, heading in rd.columns(ws)}
+        picked = []
+        for heading in str(values.get("columns", "")).split(","):
+            if heading.strip():
+                if heading.strip().casefold() not in by_heading:
+                    raise rd.DesignError(f"There is no column called {heading.strip()}.")
+                picked.append(by_heading[heading.strip().casefold()])
+        types, names, _cash = services.company_types(ws)
+        by_name = {(names.get(i) or i).casefold(): i for i in types}
+        accounts = []
+        for name in str(values.get("accounts", "")).split(","):
+            if name.strip():
+                if name.strip().casefold() not in by_name:
+                    raise rd.DesignError(f"There is no account called {name.strip()}.")
+                accounts.append(by_name[name.strip().casefold()])
+        tag_by_name = {heading.casefold(): key[4:] for key, heading in rd.columns(ws) if key.startswith("tag:")}
+        subtotal = str(values.get("subtotal", "")).strip()
+        return {"name": values.get("name", ""), "columns": picked, "accounts": accounts,
+                "contains": values.get("contains", ""), "minimum": values.get("minimum", ""),
+                "maximum": values.get("maximum", ""), "tag": tag_by_name.get(str(values.get("tag", "")).casefold(), ""),
+                "tag_value": values.get("tag_value", ""), "sort": values.get("sort") or "date",
+                "descending": values.get("descending") == "Yes",
+                "subtotal": "account" if subtotal == "Account" else
+                ("tag:" + tag_by_name[subtotal.casefold()] if subtotal else "")}
+
+    def run(self, ws, action, values, tables, user):
+        from aera.ui import report_designer as rd
+        if action in ("load", "delete"):
+            name = values.get("existing", "")
+            if name not in rd.saved(ws):
+                raise rd.DesignError("Choose a saved report first.")
+            if action == "delete":
+                rd.delete(ws, name)
+                return Result(message=f"{name} was deleted.")
+            design, headings = rd.saved(ws)[name], dict(rd.columns(ws))
+            _types, names, _cash = services.company_types(ws)
+            return Result(message=f"{name}: columns {', '.join(headings.get(c, c) for c in design['columns'])}; accounts "
+                                  f"{', '.join(names.get(a) or a for a in design['accounts']) or 'all'}; sort by "
+                                  f"{design['sort']}" + (f"; subtotal by {design['subtotal']}" if design["subtotal"] else "")
+                                  + ".")
+        design = self._design(ws, values)
+        if action == "save":
+            saved = rd.save(ws, design)
+            return Result(message=f"Saved. {saved['name']} is now in the Reports list.")
+        if action == "run":
+            result = rd.run(ws, design, values.get("start", ""), values.get("end", ""))
+            if not result.rows:
+                return Result(message=result.reason)
+            return Result(results=_table("results", result.title, tuple(result.rows[0]),
+                                         [tuple(r) for r in result.rows[1:]]))
+        return super().run(ws, action, values, tables, user)
+
+
 class TaxForms(Screen):
     key, title, view = "taxforms", "Tax forms", "payroll"
     hint = ("Tax year 2026; the Texas wage file can also be made for 2027. Filled from approved pay runs and bill payments on the official IRS forms. Nothing is "
@@ -541,6 +621,10 @@ class TaxForms(Screen):
             return Result(results=results)
         stem = {"txwages": "tx-wages", "dewages": "de-leave-wages"}.get(form)
         name = f"{stem}-{values.get('year') or 2026}-Q{int(values.get('quarter') or 1)}.csv" if stem else f"{form}-2026.pdf"
+        if form == "mswages":
+            name = "UIWAGE.TXT"
+        if form == "deuiwages":
+            name = f"de-ui-wages-{values.get('year') or 2026}-Q{int(values.get('quarter') or 1)}.txt"
         return Result(results=results, file=_file(name, make()),
                       message="The file contains taxpayer numbers; store it safely.")
 
@@ -1647,9 +1731,9 @@ class ReportCopies(Screen):
 
     def fields(self, ws):
         from aera.report_copies import KINDS
-        from aera.ui.report_view import REPORTS
         year = _today()[:4]
-        return [_field("kind", "Report", "Profit and Loss", [label for key, label in REPORTS if key in KINDS]),
+        return [_field("kind", "Report", "Profit and Loss", [label for key, label in services.report_choices(ws)
+                                                             if key in KINDS or key.startswith("by_tag")]),
                 _field("start", "From (YYYY-MM-DD)", f"{year}-01-01"), _field("end", "To (YYYY-MM-DD)", _today()),
                 _field("account", "Account (general ledger and reconciliation only)", "",
                        ["", *sorted(name for _i, name in services.report_accounts(ws) if ": " not in name)]),
@@ -1667,8 +1751,7 @@ class ReportCopies(Screen):
 
     def run(self, ws, action, values, tables, user):
         if action == "keep":
-            from aera.ui.report_view import REPORTS
-            kind = next((key for key, label in REPORTS if label == values.get("kind")), "")
+            kind = next((key for key, label in services.report_choices(ws) if label == values.get("kind")), "")
             account = next((i for i, name in services.report_accounts(ws) if name == values.get("account")), None)
             made = services.keep_report(ws, kind, values.get("start", ""), values.get("end", ""), account=account,
                                         note=values.get("note", ""), actor=user or "web-user")
@@ -1688,14 +1771,16 @@ class EntryTags(Screen):
     key, title, view = "entrytags", "Job, department and fund on entries", "view"
     hint = ("Select an entry and give its job, project, class, department, location or fund. These win over [Job: name] "
             "style tags in the description. To split one entry between two jobs, select its single lines instead; a "
-            "line's own value wins over the entry's. Leave one empty to remove it.")
+            "line's own value wins over the entry's. Leave one empty to remove it. Add a kind of tag of your own, such "
+            "as Truck, with the last box.")
 
     def fields(self, ws):
-        from aera.ui.report_view import TAG_WORDS
-        return [_field(word, word.capitalize()) for word in TAG_WORDS]
+        return [*(_field(word, name) for word, name in services.tag_kinds(ws)), _field("kind", "Name for a kind of tag")]
 
     def tables(self, ws):
-        from aera.ui.report_view import TAG_WORDS, posting_tags
+        from aera.ui.report_view import posting_tags
+        kinds = services.tag_kinds(ws)
+        words, titles = [w for w, _n in kinds], [n for _w, n in kinds]
         types, names, _cash = services.company_types(ws)
         rows, lines = [], []
         for posting in reversed(services.tagged_postings(ws)[-200:]):
@@ -1705,28 +1790,43 @@ class EntryTags(Screen):
             if len(found) > 1:  # with one line, the entry's own tags say it all
                 lines += [(f"{posting['command_id']}:{line}", posting["posted_on"], posting.get("description", ""),
                            names.get(account) or account, value,
-                           *((posting.get("line_tags") or {}).get(line, {}).get(word, "") for word in TAG_WORDS))
+                           *((posting.get("line_tags") or {}).get(line, {}).get(word, "") for word in words))
                           for line, account, value in found]
             rows.append((posting["command_id"], posting["posted_on"], posting.get("description", ""),
-                         *(tags.get(word, "") for word in TAG_WORDS)))
+                         *(tags.get(word, "") for word in words)))
         return [_table("entries", "Latest 200 entries", ("Entry", "Date", "Description",
-                                                         *(word.capitalize() for word in TAG_WORDS)), rows),
+                                                         *titles), rows),
                 _table("lines", "Single lines of those entries", ("Line", "Date", "Description", "Account", "Amount",
-                                                                  *(word.capitalize() for word in TAG_WORDS)), lines)]
+                                                                  *titles), lines),
+                _table("kinds", "Kinds of tag you added", ("Id", "Name", "Status"),
+                       [(i, name, "In use" if active else "Not in use") for i, name, active in services.own_tag_kinds(ws)])]
 
     def actions(self, ws):
         return [_action("save", "Save for selected entry", "records", pick="entries"),
-                _action("saveline", "Save for selected line", "records", pick="lines")]
+                _action("saveline", "Save for selected line", "records", pick="lines"),
+                _action("addkind", "Add a kind of tag", "records"),
+                _action("renamekind", "Rename selected kind", "records", pick="kinds"),
+                _action("stopkind", "Stop using selected kind", "records", pick="kinds"),
+                _action("usekind", "Use selected kind again", "records", pick="kinds")]
 
     def run(self, ws, action, values, tables, user):
-        from aera.ui.report_view import TAG_WORDS
+        given = {word: values.get(word, "") for word, _name in services.tag_kinds(ws)}
         if action == "save":
-            services.set_entry_tags(ws, values.get("row", ""), **{w: values.get(w, "") for w in TAG_WORDS})
+            services.set_entry_tags(ws, values.get("row", ""), **given)
             return Result(message="Saved.")
         if action == "saveline":
             entry, _, line = str(values.get("row", "")).rpartition(":")
-            services.set_entry_tags(ws, entry, line=line, **{w: values.get(w, "") for w in TAG_WORDS})
+            services.set_entry_tags(ws, entry, line=line, **given)
             return Result(message="Saved for that line.")
+        if action == "addkind":
+            services.add_tag_kind(ws, values.get("kind", ""))
+            return Result(message="Added. It has its own profit and loss report.")
+        if action == "renamekind":
+            services.change_tag_kind(ws, values.get("row", ""), name=values.get("kind", ""))
+            return Result(message="Renamed.")
+        if action in ("stopkind", "usekind"):
+            services.change_tag_kind(ws, values.get("row", ""), active=action == "usekind")
+            return Result(message="Saved. Entries already tagged keep their tags.")
         return super().run(ws, action, values, tables, user)
 
 
@@ -1911,7 +2011,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("dewithholding", wl.DelawareDepositsSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
     ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(), ReportCopies(),
-    CheckLayout())}
+    CheckLayout(), ReportDesigner())}
 
 
 def listing(role):

@@ -8,8 +8,8 @@ its hourly timer is switched off and its pending check is cancelled.
   passed, run 53232524741). Nothing is being built or released now. Nothing merged is waiting for a release.
 - Open pull request: #108, "Let a company add its own kinds of tag", from another session. It overlaps the single
   "Custom" field released in pre73. Reconcile the two before merging it.
-- Next: decide #108; the gaps in docs/AUDIT.md (background backups while the app is closed, renaming or more custom
-  fields, the MASTER_PLAN.md items listed there). The last pass checked spreadsheet formula text and PDF markup
+- Next: the MASTER_PLAN.md items in docs/AUDIT.md. (#108 was merged with the Custom field on the Claude Duet branch,
+  and backups while Aera is closed were added there, 2027-01-02.) The last pass checked spreadsheet formula text and PDF markup
   in exports and found nothing further after pre74.
 - Release steps: bump the version as in the pre74 commit, run the full tests, merge, then dispatch release.yml with
   publish=true and windows-native-gate.yml. Check the gate result; release.yml does not run all of it.
@@ -24,16 +24,16 @@ Current list. The dated sections below are history and parts of them are out of 
 | Live bank feed (SimpleFIN) | Create a SimpleFIN Bridge token and give it to Aera |
 | Direct deposit and positive pay | Send your bank's positive pay layout; run a test NACHA file through its test channel |
 | E-filing (IRS, SSA, states) | Get transmitter or filer codes; attach SSA's 26efw2.pdf |
-| Mississippi and Delaware wage upload files | Download the states' upload layouts and attach them (mdes.ms.gov refuses automated fetches) |
-| 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM, VT | Attach each state's 2027 guide (see SOURCE_SEARCH_2027.md) |
+| 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM | Attach each state's 2027 guide (see SOURCE_SEARCH_2027.md) |
 | Device, screen reader and keyboard testing | Try the released apps and report what goes wrong |
 | Security review | Choose an outside reviewer |
 | Taxora round trip | Open an Aera export in the real Taxora |
 | `UNFINISHED_WORK.md`, `BACKEND_CHECKLIST.md` | Not in the repository; attach them if they exist |
 
-Not blocked, not built: renaming the one "Custom" field or adding more of them; multi-currency
-books (owner said what works now is enough); a background backup scheduler while the app is closed; Plaid; further
-design changes beyond the QuickBooks-style menus, icon bar and Home page already on the desktop.
+Not blocked, not built: multi-currency
+books (owner said what works now is enough); Plaid; further
+design changes beyond the QuickBooks-style menus, icon bar and Home page on the desktop and, on the web, the
+Recent menu, Alt+D for the theme and register columns that move and resize (2027-01-02).
 
 Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS.md`; the order of the next work is in
 `docs/BASELINE_2027-01-01.md`. Only milestone M01 is formally accepted
@@ -53,18 +53,17 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] Company files made with pre1 to pre3, if upgrades from them matter (the owner said on 2026-12-24 there are none).
 
 ## Waits on a publication
-- [ ] 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM and VT, and five unemployment wage bases
+- [ ] 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND and NM (Vermont added 2027-01-02), and five unemployment wage bases
       ([SOURCE_SEARCH_2027.md](SOURCE_SEARCH_2027.md)).
 - [ ] The final Massachusetts Circular M for 2027.
 - [ ] 2027 IRS and state forms. The Texas, Mississippi and Delaware returns for 2027 follow the 2026 lines and say so.
 
 ## Not built
-- [ ] Dimensions of your own beyond job, project, class, department, location and fund.
-- [ ] Custom report columns and formulas are limited. Register columns can be chosen, moved and resized on the
-      desktop, not on the web.
-- [ ] Backups on a schedule while Aera is closed.
 - [ ] Multi-currency books. There is an exchange gain or loss worksheet only.
-- [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas.
+- [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas,
+      Mississippi and Delaware (Delaware has both the paid leave CSV and the unemployment .txt file).
+      Delaware's unemployment file layout gives no line endings or money format; Aera writes cents and CR LF as
+      SSA TIB(4), which it refers to, says. Check the first upload with the Division of Unemployment Insurance.
 - [ ] One paycheck split between states.
 - [ ] Using Aera offline beyond journal entries on the web and Android.
 - [ ] Owner, partner and shareholder records, and expenses by vehicle, for the Taxora export. The export says they are

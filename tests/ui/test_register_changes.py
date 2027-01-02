@@ -243,6 +243,32 @@ class RegisterChangeTests(unittest.TestCase):
         self.assertIn("Saved.", self.page.notice.text())
         self.assertEqual(book_links.fund_amounts(ws), [("GEN", D("4.00"))])
 
+    def test_a_kind_of_tag_is_added_used_and_reported(self):
+        from aera.ui import services
+        from aera.ui.register import TagKindsDialog
+        ws = self.win.workspace
+        dialog = TagKindsDialog(ws)
+        self.addCleanup(dialog.deleteLater)
+        dialog._try(dialog.rename)
+        self.assertIn("Select a kind", dialog.message.text())
+        dialog.name.setText("Truck")
+        dialog._try(dialog.add)
+        self.assertEqual(dialog.list.item(0).text(), "Truck")
+        dialog.name.setText("Vehicle")
+        dialog._try(dialog.rename)
+        self._select_first_row()
+        self.page._on_tags({"tag1": "Ford"})
+        self.assertIn("Saved.", self.page.notice.text())
+        self.win.open_page("reports")
+        reports = self.win.tabs.currentWidget()
+        reports.kind.setCurrentIndex(reports.kind.findData("by_tag1"))
+        self.assertFalse(reports.columns.isEnabled())
+        reports.run()
+        self.assertTrue(reports._result.title.startswith("Profit and Loss by Vehicle"))
+        dialog._try(dialog.toggle)
+        self.assertEqual(dialog.list.item(0).text(), "Vehicle (not in use)")
+        self.assertNotIn("tag1", dict(services.tag_kinds(ws)))
+
 
 if __name__ == "__main__":
     unittest.main()

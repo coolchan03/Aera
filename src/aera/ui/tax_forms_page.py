@@ -190,6 +190,10 @@ class TaxFormsPage(QWidget):
             name, kind = f"de-leave-wages-2026-Q{self.quarter.currentIndex() + 1}.csv", "CSV (*.csv)"
         if form == "txwages":
             name, kind = f"tx-wages-{self.year.currentText()}-Q{self.quarter.currentIndex() + 1}.csv", "CSV (*.csv)"
+        if form == "mswages":
+            name, kind = "UIWAGE.TXT", "Text (*.txt)"
+        if form == "deuiwages":
+            name, kind = f"de-ui-wages-{self.year.currentText()}-Q{self.quarter.currentIndex() + 1}.txt", "Text (*.txt)"
         path, _ = QFileDialog.getSaveFileName(self, "Save tax form", name, kind)
         if path:
             self.save_to(path)

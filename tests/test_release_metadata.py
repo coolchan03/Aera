@@ -317,7 +317,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertFalse(inputs["require_signed"]["default"])
         self.assertEqual(inputs["engine_run_id"]["type"], "string")
         jobs = data["jobs"]
-        self.assertEqual(set(jobs), {"verify-and-sbom", "android-apk", "windows-bundle", "release-manifest"})
+        self.assertEqual(set(jobs), {"verify-and-sbom", "android-apk", "windows-bundle", "release-manifest", "publish"})
+        self.assertEqual(jobs["publish"]["needs"], ["release-manifest"])  # publishing waits for the checked manifest
         self.assertEqual(set(jobs["release-manifest"]["needs"]), {"verify-and-sbom", "android-apk", "windows-bundle"})
         steps_text = "\n".join(json.dumps(job) for job in jobs.values())
         self.assertIn("require_signed=true but secret", steps_text)
@@ -329,18 +330,22 @@ class ReleaseWorkflowTests(unittest.TestCase):
         android_steps = [step.get("name", "") for step in jobs["android-apk"]["steps"]]
         windows_steps = [step.get("name", "") for step in jobs["windows-bundle"]["steps"]]
         self.assertIn("Collect the debug APK (debug-signed only)", android_steps)
-        self.assertIn("Build and sign the release APK when require_signed is true", android_steps)
+        self.assertIn("Build and sign the release APK when a signing key is configured", android_steps)
         self.assertIn("Sign Aera.exe when signatures are required", windows_steps)
         self.assertIn("Collect release files and sign the installer when signatures are required", windows_steps)
         # The debug APK is always built; the release-signed APK is conditional.
         android = jobs["android-apk"]["steps"]
-        sign_step = next(step for step in android if step.get("name") == "Build and sign the release APK when require_signed is true")
-        self.assertEqual(sign_step.get("if"), "${{ inputs.require_signed }}")
+        sign_step = next(step for step in android
+                         if step.get("name") == "Build and sign the release APK when a signing key is configured")
+        self.assertEqual(sign_step.get("if"), "${{ inputs.require_signed || env.HAS_ANDROID_KEY == 'true' }}")
         debug_step = next(step for step in android if step.get("name") == "Collect the debug APK (debug-signed only)")
         self.assertNotIn("if", debug_step)
         # Only the manual trigger exists: pushing a branch never signs or publishes.
         self.assertEqual(set(on), {"workflow_dispatch"})
         self.assertEqual(data.get("permissions"), {"contents": "read"})
+        # Only the publish job may write, and only when publish is ticked.
+        self.assertEqual(jobs["publish"].get("permissions"), {"contents": "write"})
+        self.assertEqual(jobs["publish"].get("if"), "${{ inputs.publish }}")
 
     def test_workflow_secrets_are_referenced_only_through_secrets_context(self):
         names = ("WINDOWS_CERT_PFX_BASE64", "WINDOWS_CERT_PASSWORD", "ANDROID_KEYSTORE_BASE64",
