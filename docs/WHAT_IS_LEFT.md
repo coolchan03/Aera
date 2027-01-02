@@ -69,7 +69,9 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] One paycheck split between states: each state's share is withheld by that state's own rules and shown on the
       stub and W-2. Not yet: credits a home state gives for tax paid to another state, reciprocity agreements,
       and state returns or upload files counting only the main state's share.
-- [ ] Using Aera offline beyond journal entries on the web and Android.
+- [ ] Using Aera offline on the web and Android: journal entries and any form opened once before (bills, invoices,
+      checks and the rest) can now be filled in without a connection and sent later, and a form sent twice is done
+      once. Not yet: reading the registers and reports offline, and forms never opened on that device.
 - [ ] Owner, partner and shareholder records, and expenses by vehicle, for the Taxora export. The export says they are
       unavailable.
 

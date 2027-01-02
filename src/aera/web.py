@@ -332,9 +332,16 @@ async function refreshChoices(){
 }
 function addRow(ti){keepInputs();const t=screenData.tables[ti];t.rows.push(t.columns.map(()=>''));drawScreen();}
 function removeRow(ti,ri){keepInputs();screenData.tables[ti].rows.splice(ri,1);drawScreen();}
+function screenCache(){try{return JSON.parse(localStorage.getItem('aera-screen-cache')||'{}');}catch(e){return {};}}
+function cacheScreen(key,data){try{const c=screenCache();c[state.path+'|'+key]={at:Date.now(),data:data};
+ const keys=Object.keys(c).sort((a,b)=>c[b].at-c[a].at);for(const k of keys.slice(40)){delete c[k];}
+ localStorage.setItem('aera-screen-cache',JSON.stringify(c));}catch(e){}}
 async function openScreen(key){
- screenData=await api('GET','/api/screen?path='+encodeURIComponent(state.path)+'&key='+encodeURIComponent(key));
+ let offline=false;
+ try{screenData=await api('GET','/api/screen?path='+encodeURIComponent(state.path)+'&key='+encodeURIComponent(key));cacheScreen(key,screenData);}
+ catch(e){const kept=screenCache()[state.path+'|'+key];if(!(e instanceof TypeError)||!kept){throw e;}screenData=kept.data;offline=true;}
  if(state.screenKey!==key){state.values={};state.message='';state.results=null;state.screenKey=key;}
+ if(offline){state.message='No connection to your computer. This form is the copy kept on this device; what you save waits here until you send it.';}
  drawScreen();
 }
 async function screenAction(name){
@@ -349,7 +356,16 @@ async function screenAction(name){
  if(spec.engine||spec.permission==='post'||spec.permission==='delete'){if(!await ask(spec.label+'?',state.company+': this changes the books.',[],spec.label,/void|reverse/i.test(spec.label))){return;}}
  const tables={};for(const t of screenData.tables){if(t.editable){tables[t.name]=t.rows;}}
  try{
-  const out=await api('POST','/api/screen',{path:state.path,key:state.screenKey,action:name,values,tables});
+  const request={path:state.path,key:state.screenKey,action:name,values,tables,request_id:newId()};
+  let out;
+  try{out=await api('POST','/api/screen',request);}
+  catch(e){
+   if(!(e instanceof TypeError)){throw e;}
+   if(name==='calculate'||name==='preview'||/pdf|print|export|save file/i.test(spec.label)){throw new Error('This needs a connection to your computer.');}
+   saveQueue(queued().concat([Object.assign({kind:'screen',title:screenData.title,label:spec.label,saved_at:new Date().toISOString()},request)]));
+   $('s-msg').textContent='No connection. '+spec.label+' is saved on this device; use Send waiting entries when you are back.';
+   return;
+  }
   state.message=out.message||'';state.results=out.results||null;
   if(out.values){Object.assign(state.values,out.values);}
   if(out.file){saveFile(out.file.filename,out.file.content_b64);}
@@ -667,11 +683,11 @@ async function postJournal(){
  }
 }
 async function sendQueued(){
- const left=[];let problem='';
- for(const entry of queued()){
+ const left=[];let problem='';const all=queued();
+ for(let i=0;i<all.length;i++){const entry=all[i];
   if(entry.path!==state.path){left.push(entry);continue;}
-  try{await api('POST','/api/postings',entry);}
-  catch(e){left.push(entry);problem=entry.posted_on+' '+entry.description+': '+e.message;}
+  try{if(entry.kind==='screen'){const {kind,title,label,saved_at,...request}=entry;await api('POST','/api/screen',request);}else{await api('POST','/api/postings',entry);}}
+  catch(e){left.push(entry);problem=(entry.kind==='screen'?entry.title+', '+entry.label:entry.posted_on+' '+entry.description)+': '+e.message;if(e instanceof TypeError){problem='There is still no connection.';left.push(...all.slice(i+1));break;}}
  }
  saveQueue(left);
  if(problem){toast('Not sent. '+problem);}
@@ -1250,6 +1266,22 @@ INDEX_HTML = INDEX_HTML.replace("/*TOOLBAR*/[]", json.dumps(
 
 
 
+def _screen_request_done(ws, request_id):
+    """True when a screen action with this id was already done: a form sent from a phone that lost its
+    connection may be sent again, and must not post twice."""
+    from aera.company_records import load_state
+    return request_id in (load_state(CompanyStore(ws.path)).get("screen_requests") or [])
+
+
+def _remember_screen_request(ws, request_id):
+    from aera.company_records import update_group
+
+    def keep(done):
+        done = [x for x in (done or []) if x != request_id][-499:] + [request_id]
+        return done, None
+    update_group(CompanyStore(ws.path), "screen_requests", list, keep)
+
+
 class AeraWebHandler(BaseHTTPRequestHandler):
     server: AeraWebServer
     timeout = 60
@@ -1718,10 +1750,17 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             raise ApiError(403, str(error)) from None
 
     def _screen_action(self, session, ws, body):
+        request_id = str(body.get("request_id") or "").strip()[:64]
+        if request_id and _screen_request_done(ws, request_id):
+            return _json(self, 200, {"message": "This was already sent earlier, so nothing was done again.",
+                                     "duplicate": True})
         try:
-            return _json(self, 200, web_screens.act(
+            out = web_screens.act(
                 ws, body.get("key", ""), body.get("action", ""), body.get("values"), body.get("tables"),
-                session["role"], session["username"], self._write_guard))
+                session["role"], session["username"], self._write_guard)
+            if request_id and body.get("action") not in ("preview", "calculate"):
+                _remember_screen_request(ws, request_id)
+            return _json(self, 200, out)
         except KeyError:
             raise ApiError(404, "there is no such screen") from None
         except security.AccessDenied as error:
