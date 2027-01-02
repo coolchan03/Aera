@@ -9,8 +9,8 @@ android {
         applicationId = "com.aera.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 70
-        versionName = "0.70.0"
+        versionCode = 71
+        versionName = "0.71.0"
     }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }

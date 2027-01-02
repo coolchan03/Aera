@@ -1051,3 +1051,6 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 
 ## 2027-01-02 pass 69: 1.0.0-pre73
 - pre72 published; Windows native gate passed. pre73 adds the free "Custom" field and its Profit and Loss report.
+
+## 2027-01-02 pass 70: 1.0.0-pre74
+- Financial package CSV and XLSX no longer let a name such as =HYPERLINK(...) run as a formula.

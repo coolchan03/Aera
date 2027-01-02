@@ -209,6 +209,8 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
 
 - Pass 69: 1.0.0-pre73 released the "Custom" field and its report.
 
+- Pass 70: formula text in the financial package CSV/XLSX is escaped (report CSV/XLSX and checks already were).
+
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Custom dimensions: one free "Custom" field; it cannot be renamed and there is only one.
 - Scheduled backups run only when the desktop app opens the company (no background scheduler).

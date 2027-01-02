@@ -134,3 +134,19 @@ class OcrPackagingTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue(path.is_file(), name)
                 self.assertGreater(path.stat().st_size, 1000, name)
+
+
+class FormulaTextTests(unittest.TestCase):
+    def test_a_name_that_looks_like_a_formula_is_never_calculated(self):
+        import io
+        import openpyxl
+        from aera.package import Cover
+        from aera.package_bundle import PackageBundle, Table, bundle_to_csv, bundle_to_xlsx
+        bad = '=HYPERLINK("http://example.invalid","x")'
+        bundle = PackageBundle(Cover("T", "E", "P", "me", "1"),
+                               (Table("Balances", (("Account", "Amount"), (bad, "-5.00"))),))
+        self.assertIn('"\'=HYPERLINK', bundle_to_csv(bundle))
+        self.assertIn(",-5.00", bundle_to_csv(bundle))  # a negative amount stays a number
+        book = openpyxl.load_workbook(io.BytesIO(bundle_to_xlsx(bundle)))
+        cell = book["Balances"]["A2"]
+        self.assertEqual((cell.value, cell.data_type), (bad, "s"))
