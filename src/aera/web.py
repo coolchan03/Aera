@@ -333,7 +333,12 @@ async function refreshChoices(){
 function addRow(ti){keepInputs();const t=screenData.tables[ti];t.rows.push(t.columns.map(()=>''));drawScreen();}
 function removeRow(ti,ri){keepInputs();screenData.tables[ti].rows.splice(ri,1);drawScreen();}
 function screenCache(){try{return JSON.parse(localStorage.getItem('aera-screen-cache')||'{}');}catch(e){return {};}}
-function cacheScreen(key,data){try{const c=screenCache();c[state.path+'|'+key]={at:Date.now(),data:data};
+function cacheScreen(key,data){try{const c=screenCache();
+ // Only the form itself is kept on the device: no table rows and no filled-in values, which can hold pay,
+ // tax and bank details. Pick lists stay so the form can be filled in.
+ const bare=Object.assign({},data,{tables:(data.tables||[]).map(t=>Object.assign({},t,{rows:[]})),
+  fields:(data.fields||[]).map(f=>Object.assign({},f,{value:''}))});
+ c[state.path+'|'+key]={at:Date.now(),data:bare};
  const keys=Object.keys(c).sort((a,b)=>c[b].at-c[a].at);for(const k of keys.slice(40)){delete c[k];}
  localStorage.setItem('aera-screen-cache',JSON.stringify(c));}catch(e){}}
 async function openScreen(key){

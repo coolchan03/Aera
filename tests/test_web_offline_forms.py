@@ -39,7 +39,7 @@ const els={};global.$=id=>els[id]||(els[id]={textContent:'',innerHTML:''});
 global.crypto=require('crypto').webcrypto;
 let online=true;const sent=[];let toasted='';
 async function api(method,url,body){if(!online){throw new TypeError('offline');}
- if(method==='GET'){return {title:'Enter bills',actions:[{name:'save',label:'Save bill',permission:'bills'}],tables:[],fields:[]};}
+ if(method==='GET'){return {title:'Enter bills',actions:[{name:'save',label:'Save bill',permission:'bills'}],tables:[{name:'t',rows:[['secret-row']]}],fields:[{name:'f',value:'123-45-6789'}]};}
  sent.push(body);return {message:'ok'};}
 const state={path:'A.aera',values:{},screenKey:null};let screenData=null;
 function drawScreen(){} function keepInputs(){} async function ask(){return true;} function toast(t){toasted=t;}
@@ -48,6 +48,7 @@ async function show(){} async function refreshChoices(){}
                                           "screenAction", "sendQueued")) + """
 (async()=>{
  await openScreen('enterbills');
+ console.log(/secret-row|123-45-6789/.test(localStorage.getItem('aera-screen-cache')));
  online=false; state.screenKey=null;
  await openScreen('enterbills');
  console.log(state.message.startsWith('No connection'));
@@ -63,7 +64,7 @@ async function show(){} async function refreshChoices(){}
             path.write_text(harness, encoding="utf-8")
             out = subprocess.run([NODE, str(path)], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual(out.stdout.splitlines(), ["true", "1 screen true", "1 Not sent. There is still no connection.",
+        self.assertEqual(out.stdout.splitlines(), ["false", "true", "1 screen true", "1 Not sent. There is still no connection.",
                                                    "0 1 enterbills false true"])
 
 

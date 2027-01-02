@@ -19,12 +19,21 @@ def main(arguments=None):
         if len(arguments) != 3 or arguments[1] != "--list":
             print("usage: Aera run-backups --list backup-task.json", file=sys.stderr)
             return 2
+        from pathlib import Path
+        # The windowed Aera.exe has no console, so the outcome is also written beside the list for the Backups page.
+        log = Path(arguments[2]).with_name("backup-task-last.json")
         try:
-            print(json.dumps(run_listed(arguments[2]), indent=2))
+            text = json.dumps(run_listed(arguments[2]), indent=2)
+            code = 0
         except TaskError as error:
-            print(str(error), file=sys.stderr)
-            return 1
-        return 0
+            text, code = json.dumps({"error": str(error)}), 1
+        try:
+            log.write_text(text, encoding="utf-8")
+        except OSError:
+            pass
+        if sys.stdout is not None:
+            print(text)
+        return code
     from PySide6.QtWidgets import QApplication
     from aera.ui.services import engine_from_environment
     from aera.ui.settings import config_dir

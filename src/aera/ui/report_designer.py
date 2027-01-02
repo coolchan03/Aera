@@ -173,4 +173,4 @@ def run(workspace, design, start, end):
         if column not in MONEY:
             break
         trailing += 1
-    return ReportResult(PREFIX + design["name"], title, tuple(rows), amount_columns=trailing or 1)
+    return ReportResult(PREFIX + design["name"], title, tuple(rows), amount_columns=trailing)

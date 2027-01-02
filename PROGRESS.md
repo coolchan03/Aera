@@ -1059,3 +1059,17 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - A company can add its own kinds of tag, such as Truck, on the desktop register and the web, beside job, project, class,
   department, location, fund and the single Custom field. Each has a profit and loss report. Renaming one or stopping
   its use leaves recorded tags as they were. Report formula columns still work with these reports.
+
+## 2027-01-02 Claude Duet pass (branch duet/finish-aera, draft PR #115)
+- Report designer (transaction detail with chosen columns, filters, sort, subtotals; saved as design:<name>).
+- Mississippi UIWAGE.TXT (MDES ICESA, 02/2012) and Delaware unemployment .txt (DUI Magnetic Reporting
+  Requirements: E and S records) upload files.
+- Vermont 2027 withholding. Every other state gets a plain quarterly unemployment worksheet from the DOL wage base.
+- One paycheck split between states: each state withholds on its own share; stub and W-2 show each state.
+  Home-state credits and reciprocity are not figured.
+- Backups while Aera is closed: a daily system job (Task Scheduler or crontab) runs each company's due backup.
+- Web: register columns move and resize; Recent menu; Alt+D theme; forms opened once can be filled in offline and
+  sent later (form copies keep no rows or values; a save sent twice is done once).
+- Owners, partners and shareholders screen; the Taxora export sends owners and expenses tagged by vehicle.
+- Release workflow test brought up to date. Audit of the new code: designer export column count, offline form
+  copies holding data, and the windowed exe's backup output fixed.
