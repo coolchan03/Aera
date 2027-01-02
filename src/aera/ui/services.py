@@ -2420,6 +2420,54 @@ def _taxora_mileage(state, start, end):
     return vehicles, trips, years
 
 
+def _taxora_owners(workspace, state, start, end):
+    """Owners from the Owners screen with the year's contributions and draws, or (None, why)."""
+    from aera.ui import worksheet_logic as wl
+    rows = (state.get("owners") or {}).get("owners") or []
+    if not rows:
+        return None, "No owners, partners or shareholders are entered on the Owners screen."
+    out = []
+    for owner in wl.OwnersSheet(workspace).rows({"owners": rows}, start, end):
+        if (owner["to"] and owner["to"] < start) or (owner["from"] and owner["from"] > end):
+            continue  # held no share in the year
+        out.append({"name": owner["name"], "kind": owner["kind"],
+                    **{key.split()[0].lower() + "_percent": str(v) for key, v in owner["shares"].items()},
+                    "held_from": owner["from"] or None, "held_to": owner["to"] or None,
+                    "contributions": None if owner["contributions"] is None else str(owner["contributions"]),
+                    "distributions": None if owner["draws"] is None else str(owner["draws"])})
+    return out, None
+
+
+def _taxora_vehicle_expenses(workspace, vehicles, start, end):
+    """Expense lines tagged with a vehicle (a kind of tag named Vehicle), by vehicle and account, or (None, why)."""
+    from aera.ui.report_view import posting_tags
+    kinds = [k for k, name in tag_kinds(workspace) if str(name).strip().casefold() == "vehicle"]
+    if not kinds:
+        return None, ("Add a kind of tag named Vehicle and tag the expense lines with the vehicle ID to send "
+                      "expenses by vehicle; until then see the expense accounts in the trial balance.")
+    known = {}
+    for v in vehicles:
+        known[str(v["vehicle_id"]).casefold()] = v["vehicle_id"]
+        known[str(v["description"]).casefold()] = v["vehicle_id"]
+    types, names, _cash = company_types(workspace)
+    totals = {}
+    for posting in tagged_postings(workspace):
+        if not start <= (posting.get("posted_on") or "") <= end:
+            continue
+        for line, (account, value) in enumerate(posting["splits"]):
+            if types.get(account) != "EXPENSE":
+                continue
+            tags = posting_tags(posting, line)
+            tag = next((tags[k] for k in kinds if tags.get(k)), None)
+            if tag:
+                vehicle = known.get(str(tag).strip().casefold(), str(tag).strip())
+                key = (vehicle, account)
+                totals[key] = totals.get(key, Decimal("0")) + Decimal(value)
+    return [{"vehicle_id": vehicle, "account_id": account, "account_name": names.get(account, account),
+             "amount": str(total), "known_vehicle": vehicle in known.values()}
+            for (vehicle, account), total in sorted(totals.items())], None
+
+
 def _taxora_dispositions(state, postings):
     """{asset id: date sold or scrapped, proceeds and book figures} for disposals still standing in the ledger."""
     from uuid import UUID, uuid5
@@ -2468,10 +2516,7 @@ def build_taxora_export(workspace, tax_year, accounting_basis, *, assets=None, p
     first, last = taxora_year(workspace, tax_year)
     period_start, period_end = period_start or first, period_end or last
     snapshot, state = store.read(), load_state(store)
-    reasons, entries = {"ownership": "Aera does not keep owner, partner or shareholder records.",
-                        "actual_vehicle_expenses": "Aera does not separate vehicle expenses by vehicle; see the "
-                                                   "expense accounts in the trial balance.",
-                        "supporting_records": "Attachments stay in the Aera company file."}, None
+    reasons, entries = {"supporting_records": "Attachments stay in the Aera company file."}, None
     if accounting_basis == "cash":
         entries, missing = book_reports.cash_basis_entries(
             postings, state.get("receivables") or ReceivablesBook(), arap_posting.links_from_state(state), types)
@@ -2479,6 +2524,12 @@ def build_taxora_export(workspace, tax_year, accounting_basis, *, assets=None, p
             raise ValueError(f"{missing} paid invoice(s) or bill(s) are not posted to the ledger, so the cash basis "
                              "figures would be short. Post them, then export again.")
     vehicles, trips, mileage = _taxora_mileage(state, period_start, period_end)
+    ownership, why = _taxora_owners(workspace, state, period_start, period_end)
+    if why:
+        reasons["ownership"] = why
+    vehicle_costs, why = _taxora_vehicle_expenses(workspace, vehicles, period_start, period_end)
+    if why:
+        reasons["actual_vehicle_expenses"] = why
     payroll, reasons["payroll"] = _taxora_payroll(workspace, tax_year)
     return build_export(
         company_id=snapshot.metadata.get("company_id", ""),
@@ -2492,7 +2543,8 @@ def build_taxora_export(workspace, tax_year, accounting_basis, *, assets=None, p
         currency=currency,
         assets=list_assets(workspace) if assets is None else assets,
         dispositions=_taxora_dispositions(state, postings),
-        vehicles=vehicles, trips=trips, mileage=mileage, payroll=payroll,
+        vehicles=vehicles, trips=trips, mileage=mileage, payroll=payroll, ownership=ownership,
+        actual_vehicle_expenses=vehicle_costs,
         section_reasons=reasons,
         basis_entries=entries,
         tax_mapping=read_tax_mapping(workspace) if groups is None else groups,

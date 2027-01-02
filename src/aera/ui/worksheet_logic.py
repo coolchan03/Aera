@@ -566,6 +566,60 @@ class WorkpapersSheet(Sheet):
         return [(paper, len(log.notes(paper)), sum(not n.resolved for n in log.notes(paper)))
                 for paper in dict.fromkeys(row[0] for row in data["notes"])]
 
+OWNER_KINDS = ("owner", "partner", "shareholder", "member")
+
+
+class OwnersSheet(Sheet):
+    group, title = "owners", "Owners, partners and shareholders"
+    hint = ("One row per owner. Kind is " + ", ".join(OWNER_KINDS) + ". Percentages are of profit, loss, capital "
+            "and stock, 0 to 100; leave one empty if it does not apply. From and To are the days the person held the "
+            "share (To empty while they still do). Name the equity accounts that hold their contributions and their "
+            "draws or distributions; the Taxora export totals them for the year. No tax ID is kept here.")
+    tables = (("owners", "Owner", ("Name", "Kind", "Profit %", "Loss %", "Capital %", "Stock %", "From", "To",
+                                   "Contributions account", "Draws account")),)
+    result_headers = ("Name", "Kind", "Profit %", "Contributions", "Draws")
+
+    def rows(self, data, start=None, end=None):
+        """Each owner as a dict, with the year's contributions and draws from the named accounts."""
+        out, totals = [], {}
+        for kind in ("Profit %", "Loss %", "Capital %", "Stock %"):
+            totals[kind] = Decimal("0")
+        for row in data["owners"]:
+            name, kind, profit, loss, capital, stock, first, last, paid_in, drawn = (list(row) + [""] * 10)[:10]
+            if not str(name).strip():
+                raise ValueError("Each owner needs a name.")
+            if kind not in OWNER_KINDS:
+                raise ValueError(f"{name}: kind must be one of {', '.join(OWNER_KINDS)}")
+            shares = {}
+            for label, value in (("Profit %", profit), ("Loss %", loss), ("Capital %", capital), ("Stock %", stock)):
+                if str(value).strip():
+                    amount = _money(value, f"{name} {label}")
+                    if not 0 <= amount <= 100:
+                        raise ValueError(f"{name}: {label} must be from 0 to 100")
+                    shares[label] = amount
+                    if not str(last).strip():
+                        totals[label] += amount
+            if str(first).strip():
+                _day(first)
+            if str(last).strip():
+                _day(last)
+            out.append({"name": str(name).strip(), "kind": kind, "shares": shares, "from": str(first).strip(),
+                        "to": str(last).strip(),
+                        "contributions": book_links.period_change(self.workspace, paid_in, start, end, credit=True)
+                        if str(paid_in).strip() else None,
+                        "draws": book_links.period_change(self.workspace, drawn, start, end, credit=False)
+                        if str(drawn).strip() else None})
+        for label, total in totals.items():
+            if total > 100:
+                raise ValueError(f"Current owners' {label} adds up to {total}, more than 100.")
+        return out
+
+    def compute(self, data):
+        return [(o["name"], o["kind"], o["shares"].get("Profit %", ""),
+                 "" if o["contributions"] is None else o["contributions"], "" if o["draws"] is None else o["draws"])
+                for o in self.rows(data)]
+
+
 class LoanRatesSheet(Sheet):
     group, title = "loan_rates", "Variable-rate loans"
     hint = ("Payments a year can be 12, 4, 26, 52 and so on; rates are annual, as fractions (0.06 is 6%). The payment is worked out again "

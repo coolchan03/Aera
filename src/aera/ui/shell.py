@@ -80,6 +80,7 @@ NAV = (
     ("Accruals", "accruals", "prepaid and accrual schedules"),
     ("Forecasts", "forecasts", "customer and vendor forecasts"),
     ("Workpapers", "workpapers", "review notes"),
+    ("Owners", "owners", "owners, partners and shareholders"),
     ("Taxora export", "taxora", "send the books to Taxora for the tax return"),
     ("Estimates and orders", "orders", "nonposting estimates and purchase orders"),
     ("Mileage", "mileage", "vehicles and trips"),
@@ -125,7 +126,7 @@ NAV_GROUPS = (
     ("Reports", ("reports", "budgets", "forecasts")),
     ("Accountant tools", ("assets", "bookdepreciation", "assetdisposal", "loanrates", "inventory", "accruals", "jobs", "funds", "group", "close",
                           "payoffquote", "periodlock", "exchange", "loanapproval",
-                          "workpapers", "taxora")),
+                          "workpapers", "owners", "taxora")),
     ("Settings", ("company", "backup", "ai")),
 )
 MENUS = ("File", "Edit", "Lists", "Company", "Customers", "Vendors", "Payroll", "Banking", "Reports", "Accountant",
@@ -143,7 +144,7 @@ MENU_SCREENS = {
     "Banking": ("banking", "transactions", "checks", "deposits", "statementreconcile", "rules"),
     "Reports": ("reports", "dashboard", "budgets", "forecasts"),
     "Accountant": ("assets", "bookdepreciation", "assetdisposal", "loanrates", "payoffquote", "loanapproval",
-                   "accruals", "jobs", "exchange", "close", "periodlock", "workpapers", "taxora"),
+                   "accruals", "jobs", "exchange", "close", "periodlock", "workpapers", "owners", "taxora"),
 }
 SHORTCUTS = {"documents": "Ctrl+I", "checks": "Ctrl+W", "transactions": "Ctrl+R", "parties": "Ctrl+J"}
 

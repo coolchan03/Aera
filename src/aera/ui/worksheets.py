@@ -411,6 +411,12 @@ class WorkpapersPage(WorksheetPage):
     tables, result_headers = logic.tables, logic.result_headers
 
 
+class OwnersPage(WorksheetPage):
+    logic = wl.OwnersSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+
+
 class LoanRatesPage(WorksheetPage):
     logic = wl.LoanRatesSheet
     group, title, hint = logic.group, logic.title, logic.hint
@@ -753,5 +759,5 @@ class TaxoraPage(WorksheetPage):
             self.notice.setText(f"Nothing more was posted: {error}")
 
 
-PAGES = {"statementreconcile": StatementReconcilePage, "partycredits": PartyCreditsPage, "taxora": TaxoraPage, "bookdepreciation": BookDepreciationPage, "assetdisposal": AssetDisposalPage, "paysalestax": PaySalesTaxPage, "cancelreceipt": CancelReceiptPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+PAGES = {"statementreconcile": StatementReconcilePage, "partycredits": PartyCreditsPage, "taxora": TaxoraPage, "bookdepreciation": BookDepreciationPage, "assetdisposal": AssetDisposalPage, "paysalestax": PaySalesTaxPage, "cancelreceipt": CancelReceiptPage, "deposits": DepositsPage, "pricelevels": PriceLevelsPage, "products": ProductsPage, "creditlimits": CreditLimitsPage, "discount": DiscountPage, "receivepayments": ReceivePaymentsPage, "search": SearchPage, "businessinfo": BusinessInfoPage, "openingbalances": OpeningBalancesPage, "copydoc": CopyDocumentPage, "memorized": MemorizedPage, "paybills": PayBillsPage, "writeoff": WriteOffPage, "salesreceipt": SalesReceiptPage, "financecharge": FinanceChargePage, "loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "owners": OwnersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}

@@ -72,8 +72,6 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] Using Aera offline on the web and Android: journal entries and any form opened once before (bills, invoices,
       checks and the rest) can now be filled in without a connection and sent later, and a form sent twice is done
       once. Not yet: reading the registers and reports offline, and forms never opened on that device.
-- [ ] Owner, partner and shareholder records, and expenses by vehicle, for the Taxora export. The export says they are
-      unavailable.
 
 ## Hardening
 - [ ] Power-loss and restore tests on real hardware.

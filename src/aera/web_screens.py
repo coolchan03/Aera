@@ -2005,7 +2005,7 @@ SCREENS = {screen.key: screen for screen in (
     GroupScreen("group", wl.GroupCompaniesSheet), SheetScreen("close", wl.CloseChecklistSheet),
     SheetScreen("accruals", wl.AccrualsSheet, extra=[_extra(
         "post", "Post a month", "post", _post_month, [_field("month", "Month (YYYY-MM)", _today()[:7])], True)]),
-    SheetScreen("forecasts", wl.ForecastsSheet), SheetScreen("workpapers", wl.WorkpapersSheet),
+    SheetScreen("forecasts", wl.ForecastsSheet), SheetScreen("workpapers", wl.WorkpapersSheet), SheetScreen("owners", wl.OwnersSheet),
     SheetScreen("taxora", TaxoraSheet, extra=[_extra("export", "Export file", "export", _export_taxora)]),
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),

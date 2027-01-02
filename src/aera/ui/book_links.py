@@ -35,6 +35,22 @@ def balance(workspace, name):
     return -total if types[identity] in ("LIABILITY", "EQUITY", "INCOME") else total
 
 
+def period_change(workspace, name, start=None, end=None, *, credit):
+    """Credits (credit=True) or debits to an account dated start..end (all dates when not given), as a positive
+    total. Closing entries count too, so name an account that only takes the owner's own money."""
+    identity = account_id(workspace, name)
+    total = Decimal("0")
+    for posting in entry_service.saved_postings(workspace):
+        day = posting.get("posted_on") or ""
+        if (start and day < start) or (end and day > end):
+            continue
+        for account, value in posting["splits"]:
+            value = Decimal(value)
+            if account == identity and ((value < 0) if credit else (value > 0)):
+                total += abs(value)
+    return total
+
+
 def job_costs(workspace):
     """(job, expense account, amount) from entries with a job set on them or [Job: name] in the description."""
     from aera.ui.report_view import posting_tags
