@@ -1,5 +1,19 @@
 # What is left to do
 
+## Handoff, 2027-01-02 02:45 UTC: work moves to Claude Duet
+The owner asked for further Aera work to run in Claude Duet. The Claude Code session that worked on it has stopped,
+its hourly timer is switched off and its pending check is cancelled.
+
+- Releases: 1.0.0-pre71 was published, as were pre72, pre73 and pre74 (latest; six files; Windows native gate
+  passed, run 53232524741). Nothing is being built or released now. Nothing merged is waiting for a release.
+- Open pull request: #108, "Let a company add its own kinds of tag", from another session. It overlaps the single
+  "Custom" field released in pre73. Reconcile the two before merging it.
+- Next: decide #108; the gaps in docs/AUDIT.md (background backups while the app is closed, renaming or more custom
+  fields, the MASTER_PLAN.md items listed there). The last pass checked spreadsheet formula text and PDF markup
+  in exports and found nothing further after pre74.
+- Release steps: bump the version as in the pre74 commit, run the full tests, merge, then dispatch release.yml with
+  publish=true and windows-native-gate.yml. Check the gate result; release.yml does not run all of it.
+
 ## 2027-01-01: waiting on the owner
 Current list. The dated sections below are history and parts of them are out of date.
 
