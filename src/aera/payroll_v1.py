@@ -27,7 +27,7 @@ amounts (NJ-WT, September 2025). An employer match is an employer cost and chang
   coverage and contributions made outside payroll are not checked. A state
 with an income tax refuses the run; a no-income-tax state needs a confirmed primary source.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -108,6 +108,9 @@ class EmployeeInput:
     prior_deferrals: Decimal = Decimal("0")  # 401(k)/403(b)/SIMPLE and Roth deferrals already made this year
     deferral_catch_up: str = ""  # "50" for age 50 or older, "60" for ages 60 to 63
     suta_status: str = ""  # "exempt: reason" or "reimbursing: reason"; empty means contributory
+    # Wages earned in other states this pay: ((state, percent of this pay's wages, state certificate answers), ...).
+    # The rest stays in `state`, which also keeps unemployment (one state covers a worker's wages).
+    other_states: tuple = ()
     bonus: Decimal = Decimal("0")  # supplemental pay on top of regular pay, federal tax at the flat rate
     period_start: str = ""  # first and last day of the pay period, YYYY-MM-DD; used for worker counts
     period_end: str = ""
@@ -176,6 +179,9 @@ class EmployeeResult:
     tip_code: str | None = None
     opening: bool = False  # totals from before this company file; forms only, never posted or saved as a run
     hours: Decimal | None = None  # hours worked, kept for tipped hourly employees (Form 8846)
+    # A pay split between states: ((state, state wages, state tax withheld), ...), the main state first. Empty when the
+    # whole pay is in `state`. state_income_tax is then the total of all of them.
+    state_splits: tuple = ()
 
     @property
     def programs_employee(self):
@@ -192,8 +198,16 @@ class EmployeeResult:
 
     @property
     def state_wages(self):
+        """Wages of the main state (its share alone when the pay is split)."""
+        if self.state_splits:
+            return self.state_splits[0][1]
         return state_wages(self.state, self.gross, self.pretax, self.retirement, self.hsa, self.retirement_plan,
                            self.employer_hsa)
+
+    @property
+    def state_lines(self):
+        """((state, wages, tax), ...) for every state in this pay, for W-2 boxes 15 to 17."""
+        return self.state_splits or ((self.state, self.state_wages, self.state_income_tax),)
 
 
 RETIREMENT_PLANS = {"401k": ("401(k)", "D"), "403b": ("403(b)", "E"), "simple": ("SIMPLE IRA", "S")}
@@ -304,6 +318,41 @@ def _income_tax(e, wages, year):
     credit = e.w4.step3 / periods
     per_period = max(Decimal("0"), tentative_per_period - credit)
     return _q(per_period + e.w4.step4c)
+
+
+def _state_splits(e, rules, gross, pretax, year, pay_date, federal, fica):
+    """Each state's share of this pay's state wages and the tax withheld on it, worked as that state's own
+    withholding on its share. Residence-state credits for tax paid to another state are not figured."""
+    if not e.other_states:
+        return ()
+    shares, seen = [], {e.state}
+    for entry in e.other_states:
+        try:
+            code, percent, answers = entry
+            percent = Decimal(str(percent))
+        except (TypeError, ValueError, ArithmeticError):
+            raise PayrollV1Error(f"{e.employee_id}: each other state needs a state code, a percent and its "
+                                 "certificate answers; run refused") from None
+        code = str(code).strip().upper()
+        if code in seen:
+            raise PayrollV1Error(f"{e.employee_id}: {code} is listed twice in the state split; run refused")
+        if not 0 < percent < 100:
+            raise PayrollV1Error(f"{e.employee_id}: a state's share must be more than 0 and less than 100 percent")
+        seen.add(code)
+        shares.append((code, percent, answers))
+    main = Decimal("100") - sum((p for _c, p, _a in shares), Decimal("0"))
+    if main <= 0:
+        raise PayrollV1Error(f"{e.employee_id}: the other states' shares leave nothing for {e.state}; run refused")
+    base = lambda code: state_wages(code, gross, pretax, e.retirement, e.hsa, e.retirement_plan, e.employer_hsa)
+    rows = [(code, answers, _q(base(code) * percent / Decimal("100")))
+            for code, percent, answers in [(e.state, main, e.state_allowances)] + shares]
+    if len({base(code) for code, *_ in rows}) == 1:  # one base: the rounding cents go to the main state
+        rows[0] = (rows[0][0], rows[0][1], base(e.state) - sum((w for *_x, w in rows[1:]), Decimal("0")))
+    result = []
+    for code, answers, wages in rows:
+        part = replace(e, state=code, state_allowances=answers)
+        result.append((code, wages, _state_tax(part, rules, wages, year, pay_date, federal, fica)))
+    return tuple(result)
 
 
 def _state_tax(e, rules, wages, year, pay_date, federal, fica):
@@ -423,9 +472,13 @@ def employee_result(e, year, rules, pay_date=None):
                                  Decimal("0"))
     except PayrollError as error:
         raise PayrollV1Error(str(error)) from error
-    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan,
-                                             e.employer_hsa), year,
-                       pay_date, income, view["ss_employee"] + view["medicare_employee"])
+    fica_now = view["ss_employee"] + view["medicare_employee"]
+    splits = _state_splits(e, rules, gross, pretax, year, pay_date, income, fica_now)
+    if splits:
+        state = sum((tax for _s, _w, tax in splits), Decimal("0.00"))
+    else:
+        state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan,
+                                                 e.employer_hsa), year, pay_date, income, fica_now)
     employee_taxes = income + view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
     ca_hsa = e.hsa + e.employer_hsa if e.state == "CA" else Decimal("0")  # California taxes both
     programs = ()
@@ -485,7 +538,7 @@ def employee_result(e, year, rules, pay_date=None):
                           _period_text(e), _overtime_premium(e) or None,
                           local_name, local_wages, local_tax, tips or None, _q(e.tips_kept) or None, tip_code or None,
                           hours=(Decimal(e.regular_hours) + Decimal(e.overtime_hours))
-                          if tips and e.salary is None else None)
+                          if tips and e.salary is None else None, state_splits=splits)
 
 
 @dataclass(frozen=True)
@@ -608,6 +661,8 @@ def result_to_dict(result):
     for key in _RECORDED:
         if getattr(result, key) is not None:
             out[key] = str(getattr(result, key))
+    if result.state_splits:
+        out["state_splits"] = [[code, str(wages), str(tax)] for code, wages, tax in result.state_splits]
     return out
 
 
@@ -624,7 +679,9 @@ def result_from_dict(data):
                           **{key: Decimal(data[key]) for key in _RECORDED if key in data},
                           suta_status=data.get("suta_status"), period=data.get("period"), local_name=data.get("local_name"), tip_code=data.get("tip_code"),
                           programs=tuple((code, Decimal(ee), None if er is None else Decimal(er))
-                                         for code, ee, er in data.get("programs", ())))
+                                         for code, ee, er in data.get("programs", ())),
+                          state_splits=tuple((code, Decimal(w), Decimal(t))
+                                             for code, w, t in data.get("state_splits", ())))
 
 
 def pay_run_to_dict(run):

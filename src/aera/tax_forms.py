@@ -229,8 +229,10 @@ def _w2(rows):
     states = {}
     for row in rows:
         result = row["r"]
-        state_wages, tax = states.get(result.state, (ZERO, ZERO))
-        states[result.state] = (state_wages + result.state_wages, tax + result.state_income_tax)
+        lines = getattr(result, "state_lines", None) or ((result.state, result.state_wages, result.state_income_tax),)
+        for code, amount, withheld in lines:
+            state_wages, tax = states.get(code, (ZERO, ZERO))
+            states[code] = (state_wages + amount, tax + withheld)
     codes, other, localities = {}, {}, {}
     for row in rows:
         local = getattr(row["r"], "local_name", None)

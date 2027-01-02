@@ -615,7 +615,8 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("local_name", "Local tax: city or district"), ("local_rate", "Local tax rate %"),
           ("local_exemption", "Local exempt amount each pay"),
           ("tips_paid", "Tips paid with this check"), ("tips_kept", "Cash tips the employee kept"),
-          ("tip_code", "Tipped occupation code"))
+          ("tip_code", "Tipped occupation code"),
+          ("state_split", "Split pay: GA 30; NY 20 exemptions=1"))
 
 
 def employer_rates(rows):
@@ -825,7 +826,7 @@ def saved_pay_rows(workspace, pay_date):
 STATE_KEYS = ("il_line1", "il_line2", "state_exemptions", "la_block", "az_percent", "al_exemption", "co_allowance",
               "mo_status", "ks_personal", "state_allow", "ca_estimated", "id_child", "state_code", "state_amount",
               "second_income", "one_earner", "county_rate", "va_age_blind", "state_extra", "suta_rate",
-              "suta_wage_base", "in_dependents", "in_adopted")
+              "suta_wage_base", "in_dependents", "in_adopted", "state_split")
 
 
 def for_state(saved, state, paid_on=""):

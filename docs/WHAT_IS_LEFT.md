@@ -66,7 +66,9 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
       Mississippi and Delaware (Delaware has both the paid leave CSV and the unemployment .txt file).
       Delaware's unemployment file layout gives no line endings or money format; Aera writes cents and CR LF as
       SSA TIB(4), which it refers to, says. Check the first upload with the Division of Unemployment Insurance.
-- [ ] One paycheck split between states.
+- [ ] One paycheck split between states: each state's share is withheld by that state's own rules and shown on the
+      stub and W-2. Not yet: credits a home state gives for tax paid to another state, reciprocity agreements,
+      and state returns or upload files counting only the main state's share.
 - [ ] Using Aera offline beyond journal entries on the web and Android.
 - [ ] Owner, partner and shareholder records, and expenses by vehicle, for the Taxora export. The export says they are
       unavailable.

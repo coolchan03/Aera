@@ -136,6 +136,31 @@ def payroll_accounts(workspace):
     return partial_accounts(CompanyStore(workspace.path))
 
 
+def parse_other_states(text):
+    """"GA 30; NY 20 exemptions=1" -> (("GA", "30", None), ("NY", "20", {"exemptions": 1})). The answers use the
+    names aera.state_withholding takes for that state."""
+    entries = []
+    for part in str(text or "").replace("\n", ";").split(";"):
+        words = part.replace(",", " ").split()
+        if not words:
+            continue
+        if len(words) < 2 or len(words[0]) != 2 or not words[0].isalpha():
+            raise p_error(f"Write each other state as its code and percent, such as GA 30; got {part.strip()!r}")
+        answers = {}
+        for word in words[2:]:
+            key, sign, value = word.partition("=")
+            if not sign or not key or not value:
+                raise p_error(f"State answers are written as name=value, such as exemptions=1; got {word!r}")
+            answers[key] = int(value) if value.isdigit() else value
+        entries.append((words[0].upper(), words[1].rstrip("%"), answers or None))
+    return tuple(entries)
+
+
+def p_error(message):
+    from aera import payroll_v1
+    return payroll_v1.PayrollV1Error(message)
+
+
 def _hsa_months(row):
     """Months with HSA coverage from a worksheet row: empty means 12; anything but a whole number is refused."""
     from aera.payroll_v1 import PayrollV1Error
@@ -310,7 +335,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             period_end=row.get("period_end", "").strip(), local_name=row.get("local_name", "").strip(),
             local_rate=number(row, "local_rate") if row.get("local_rate", "").strip() else None,
             local_exemption=number(row, "local_exemption"), tips_paid=number(row, "tips_paid"),
-            tips_kept=number(row, "tips_kept"), tip_code=row.get("tip_code", "").strip()))
+            tips_kept=number(row, "tips_kept"), tip_code=row.get("tip_code", "").strip(),
+            other_states=parse_other_states(row.get("state_split", ""))))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, paid_on.year, p.StateRules())

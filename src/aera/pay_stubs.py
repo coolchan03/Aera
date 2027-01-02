@@ -62,7 +62,9 @@ def stub_lines(result, run, period, check_number):
         f"Social Security {_money(result.ss_employee)}",
         f"Medicare {_money(result.medicare_employee)}",
         f"Additional Medicare {_money(result.additional_medicare)}",
-        f"State income tax {_money(result.state_income_tax)}",
+        *((f"State income tax {_money(result.state_income_tax)}",) if not getattr(result, "state_splits", ())
+          else tuple(f"State income tax, {code} on {_money(wages)} {_money(tax)}"
+                     for code, wages, tax in result.state_splits)),
         *((f"Local tax, {result.local_name} {_money(result.local_tax)}",) if result.local_tax else ()),
         *(f"{LABELS[code]} {_money(ee)}" for code, ee, _er in result.programs if ee),
         *(f"Employer {LABELS[code]} {_money(er)}" for code, _ee, er in result.programs if er),

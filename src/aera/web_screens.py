@@ -642,7 +642,8 @@ class NewPayRun(Screen):
     COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), ("salary", "Salary this pay"),
                ("hourly_rate", "Hourly rate"), ("regular_hours", "Hours"), ("overtime_hours", "Extra overtime hours"),
                ("pretax", "Pre-tax health"), ("retirement", "Retirement"), ("retirement_plan", "Plan"), ("hsa", "HSA"), ("employer_match", "Employer match"),
-               ("posttax", "After-tax deductions"), ("roth", "Roth deferral"), ("employer_hsa", "Employer HSA"))
+               ("posttax", "After-tax deductions"), ("roth", "Roth deferral"), ("employer_hsa", "Employer HSA"),
+               ("state_split", "Split this pay with other states (GA 30; NY 20)"))
 
     def fields(self, ws):
         return [_field("run_id", "Run ID", f"PAY-{_today()}"), _field("date", "Pay date (YYYY-MM-DD)", _today())]

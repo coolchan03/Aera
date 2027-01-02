@@ -32,7 +32,8 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
           ("local_name", "Local tax: city or district"), ("local_rate", "Local tax rate %"),
           ("local_exemption", "Local exempt amount each pay"),
           ("tips_paid", "Tips paid with this check"), ("tips_kept", "Cash tips the employee kept"),
-          ("tip_code", "Tipped occupation code"))
+          ("tip_code", "Tipped occupation code"),
+          ("state_split", "Split this pay with other states: GA 30; NY 20 exemptions=1"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
         "and hours. Put hours over 40 in any week in the extra overtime column. DC income tax cannot be figured and is refused; states without a "
         "wage income tax need nothing. Local income taxes are not figured, except the Indiana and Maryland county rate you enter. Wages already paid this year matter for the wage bases. "
