@@ -1,4 +1,4 @@
-Aera 1.0.0-pre73 (pre-release). Test builds: Windows is not code-signed.
+Aera 1.0.0-pre74 (pre-release). Test builds: Windows is not code-signed.
 
 **Downloads**
 - `aera-android-release-signed.apk` if present (keeps your data when you update), otherwise
@@ -13,6 +13,6 @@ Aera 1.0.0-pre73 (pre-release). Test builds: Windows is not code-signed.
 - The Android and web editions support USD books with ordinary accounts and transactions. Scanned-PDF reading,
   the AI assistant and the saved-statement-page viewer are desktop only.
 
-**New since 1.0.0-pre72**
-- A free "Custom" field beside job, project, class, department, location and fund, on entries and on single lines,
-  with its own Profit and Loss report.
+**New since 1.0.0-pre73**
+- Security: in the Financial Package's CSV and Excel files, a name that looks like a spreadsheet formula is now
+  kept as text and can no longer run when the file is opened.

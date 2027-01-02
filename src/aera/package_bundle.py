@@ -8,6 +8,7 @@ import html
 import io
 from dataclasses import dataclass, field
 
+from aera.export import _runs_as_formula
 from aera.package import Cover
 
 
@@ -83,16 +84,19 @@ def bundle_to_html(bundle):
 def bundle_to_csv(bundle):
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
+    write = lambda row: writer.writerow(["'" + v if _runs_as_formula(v) else v for v in row])
     for line in bundle.cover_lines():
-        writer.writerow([line])
+        write([line])
     for table in bundle.tables:
-        writer.writerow([])
-        writer.writerow([table.title])
-        writer.writerows(table.rows)
+        write([])
+        write([table.title])
+        for row in table.rows:
+            write(row)
     if bundle.footnotes:
-        writer.writerow([])
-        writer.writerow(["Notes"])
-        writer.writerows(bundle.note_lines())
+        write([])
+        write(["Notes"])
+        for note in bundle.note_lines():
+            write(note)
     return buffer.getvalue()
 
 
@@ -121,6 +125,11 @@ def bundle_to_xlsx(bundle):
         sheet = wb.create_sheet(name)
         for row in table.rows:
             sheet.append(list(row))
+    for sheet in wb.worksheets:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    cell.data_type = "s"  # shown as typed, never calculated
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
