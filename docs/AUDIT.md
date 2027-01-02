@@ -207,7 +207,7 @@ Working list for the improvement passes. Accounting, reporting and bookkeeping c
   Released in pre71 with PR #103's tags on single lines, which replaced pass 66's by-account version (never
   released; no company file holds it). The random test_taxora_page failure is fixed.
 
-- NOT YET RELEASED (after pre72): the "Custom" field and its report. Add it to the next release notes.
+- Pass 69: 1.0.0-pre73 released the "Custom" field and its report.
 
 ## MASTER_PLAN.md requirements not met (checked by code search on 2026-12-30; not a full acceptance run)
 - Custom dimensions: one free "Custom" field; it cannot be renamed and there is only one.

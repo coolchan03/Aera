@@ -1048,3 +1048,6 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 
 ## 2027-01-01 pass 68: 1.0.0-pre72
 - pre71 published. Web and Android reports got calculated rows and columns and saved templates.
+
+## 2027-01-02 pass 69: 1.0.0-pre73
+- pre72 published; Windows native gate passed. pre73 adds the free "Custom" field and its Profit and Loss report.
