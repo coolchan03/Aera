@@ -623,6 +623,8 @@ class TaxForms(Screen):
         name = f"{stem}-{values.get('year') or 2026}-Q{int(values.get('quarter') or 1)}.csv" if stem else f"{form}-2026.pdf"
         if form == "mswages":
             name = "UIWAGE.TXT"
+        if form == "deuiwages":
+            name = f"de-ui-wages-{values.get('year') or 2026}-Q{int(values.get('quarter') or 1)}.txt"
         return Result(results=results, file=_file(name, make()),
                       message="The file contains taxpayer numbers; store it safely.")
 
