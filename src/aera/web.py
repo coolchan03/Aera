@@ -472,12 +472,22 @@ function drawMenus(){
   const menu=document.createElement('details');menu.name='menubar';const head=document.createElement('summary');head.textContent=title;menu.appendChild(head);const list=document.createElement('div');
   for(const key of usable){const b=document.createElement('button');b.textContent=panelName(key);b.onclick=()=>{menu.open=false;show(key);};list.appendChild(b);}
   menu.appendChild(list);menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;head.focus();}});bar.appendChild(menu);}
+ const recent=recentPanels().filter(k=>k!==state.panel&&(k.startsWith('s:')?$('nav-'+k):PANELS.some(x=>x[0]===k)));
+ if(recent.length){const menu=document.createElement('details');menu.name='menubar';menu.id='recent-menu';const head=document.createElement('summary');head.textContent='Recent';menu.appendChild(head);const list=document.createElement('div');
+  for(const key of recent){const b=document.createElement('button');b.textContent=panelName(key);b.onclick=()=>{menu.open=false;show(key);};list.appendChild(b);}
+  menu.appendChild(list);menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;head.focus();}});bar.appendChild(menu);}
 }
+/* The last screens opened, newest first, kept on this device (like a Recent list). */
+function recentPanels(){try{const v=JSON.parse(localStorage.getItem('aera-recent')||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string').slice(0,8):[];}catch(e){return [];}}
+function rememberPanel(key){try{localStorage.setItem('aera-recent',JSON.stringify([key,...recentPanels().filter(k=>k!==key)].slice(0,8)));}catch(e){}}
+/* Alt+D switches between the light and dark themes. */
+document.addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.key==='d'||e.key==='D')){e.preventDefault();const dark=document.documentElement.getAttribute('data-theme')==='dark'||(!document.documentElement.getAttribute('data-theme')&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);setTheme(dark?'light':'dark');toast(dark?'Light theme':'Dark theme');}});
 document.addEventListener('click',e=>{for(const m of document.querySelectorAll('#menubar details[open]')){if(!m.contains(e.target))m.open=false;}});
 /* Thousands separators for a plain number held as text; anything else is shown unchanged. */
 const num=v=>/^-?\\d+(\\.\\d+)?$/.test(String(v??''))?String(v).replace(/^(-?)(\\d+)/,(m,s,d)=>s+d.replace(/\\B(?=(\\d{3})+$)/g,',')):String(v??'');
 async function show(panel){
  const switching=state.panel!==panel;if(switching&&OPEN.includes(state.panel))keepTyped(state.panel);
+ if(switching&&state.token){rememberPanel(panel);if(!$('menubar').classList.contains('hidden'))drawMenus();}
  state.panel=panel;if(!OPEN.includes(panel)){OPEN.push(panel);if(OPEN.length>8)delete DRAFTS[OPEN.shift()];}drawWindows();
  for(const [key] of PANELS){const b=$('nav-'+key);if(!b)continue;if(key===panel){b.setAttribute('aria-current','page');b.parentElement.open=true;}else{b.removeAttribute('aria-current');}}
  if(decodeURIComponent(location.hash.slice(1))!==panel){location.hash=encodeURIComponent(panel);}
@@ -517,7 +527,7 @@ async function show(panel){
    const accts=await api('GET','/api/accounts?path='+p);
    let opts='';for(const [id,name] of Object.entries(accts.names||{})){opts+='<option value="'+esc(id)+'">'+esc(name)+'</option>';}
    if(!opts){opts='<option value="">(no accounts)</option>';}
-   main.innerHTML='<div class="panel"><h2>Register</h2><div class="row"><div><label>Account</label><select id="rg-acct">'+opts+'</select></div><div><label>From</label><input id="rg-start" type="date"></div><div><label>To</label><input id="rg-end" type="date"></div><div><label>Search</label><input id="rg-text"></div></div><p>'+registerColumnChoices()+'</p><p><button class="primary" onclick="loadRegister()">Show register</button></p><div id="rg-out"></div></div>';
+   main.innerHTML='<div class="panel"><h2>Register</h2><div class="row"><div><label>Account</label><select id="rg-acct">'+opts+'</select></div><div><label>From</label><input id="rg-start" type="date"></div><div><label>To</label><input id="rg-end" type="date"></div><div><label>Search</label><input id="rg-text"></div></div><p id="rg-cols">'+registerColumnChoices()+'</p><p><button class="primary" onclick="loadRegister()">Show register</button></p><div id="rg-out"></div></div>';
   }else if(panel==='journal'){
    const shown=state.journalRows||200;let accts,postings,offline='';
    try{accts=await api('GET','/api/accounts?path='+p);keepOffline(accts.choices);postings=await api('GET','/api/postings?path='+p+'&limit='+shown);}
@@ -1057,16 +1067,24 @@ async function voidCheck(){
 }
 const REGISTER_HIDEABLE=['Transfer','Balance'];
 function hiddenColumns(){try{const v=JSON.parse(localStorage.getItem('aera.registerHidden')||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
-function registerColumnChoices(){const off=hiddenColumns();return 'Columns: '+REGISTER_HIDEABLE.map(c=>'<label style="display:inline-block;margin-right:14px"><input type="checkbox" '+(off.includes(c)?'':'checked')+' onchange="showColumn('+hq(c)+',this.checked)"> '+c+'</label>').join('');}
+const REGISTER_COLUMNS=['Date','Description','Transfer','Deposit','Withdrawal','Balance'];
+function registerOrder(){try{const v=JSON.parse(localStorage.getItem('aera.registerOrder')||'[]');if(Array.isArray(v)&&v.length===REGISTER_COLUMNS.length&&REGISTER_COLUMNS.every(c=>v.includes(c)))return v;}catch(e){}return REGISTER_COLUMNS.slice();}
+function registerWidths(){try{const v=JSON.parse(localStorage.getItem('aera.registerWidths')||'{}');return v&&typeof v==='object'?v:{};}catch(e){return {};}}
+function registerColumnChoices(){const off=hiddenColumns(),order=registerOrder();return 'Columns: '+order.map((c,i)=>'<span style="display:inline-block;margin-right:14px">'+(REGISTER_HIDEABLE.includes(c)?'<label><input type="checkbox" '+(off.includes(c)?'':'checked')+' onchange="showColumn('+hq(c)+',this.checked)"> '+esc(c)+'</label>':esc(c))+' <button class="link" aria-label="Move '+esc(c)+' left"'+(i?'':' disabled')+' onclick="moveColumn('+hq(c)+',-1)">&lt;</button><button class="link" aria-label="Move '+esc(c)+' right"'+(i<order.length-1?'':' disabled')+' onclick="moveColumn('+hq(c)+',1)">&gt;</button></span>').join('')+' <button class="link" onclick="resetColumns()">Standard columns</button>';}
+function moveColumn(name,step){const order=registerOrder(),i=order.indexOf(name),j=i+step;if(i<0||j<0||j>=order.length)return;[order[i],order[j]]=[order[j],order[i]];try{localStorage.setItem('aera.registerOrder',JSON.stringify(order));}catch(e){}refreshRegisterChoices();}
+function resetColumns(){try{['aera.registerOrder','aera.registerWidths','aera.registerHidden'].forEach(k=>localStorage.removeItem(k));}catch(e){}refreshRegisterChoices();}
+function refreshRegisterChoices(){const box=$('rg-cols');if(box)box.innerHTML=registerColumnChoices();if($('rg-out')&&$('rg-out').innerHTML)loadRegister();}
 function showColumn(name,visible){const off=hiddenColumns().filter(c=>c!==name);if(!visible)off.push(name);try{localStorage.setItem('aera.registerHidden',JSON.stringify(off));}catch(e){}if($('rg-out').innerHTML)loadRegister();}
 async function loadRegister(){
  try{
   const q='path='+encodeURIComponent(state.path)+'&account_id='+encodeURIComponent($('rg-acct').value)+'&start='+encodeURIComponent($('rg-start').value)+'&end='+encodeURIComponent($('rg-end').value)+'&text='+encodeURIComponent($('rg-text').value);
   const d=await api('GET','/api/register?'+q);
-  const off=hiddenColumns(),on=c=>!off.includes(c),cell=(c,v)=>on(c)?'<td>'+v+'</td>':'';
-  let html='<p class="note">Brought forward: '+esc(d.brought_forward)+'</p><table><tr><th>Date</th><th>Description</th>'+(on('Transfer')?'<th>Transfer</th>':'')+'<th>Deposit</th><th>Withdrawal</th>'+(on('Balance')?'<th>Balance</th>':'')+'<th></th></tr>';
-  for(const r of d.rows){html+='<tr><td>'+esc(r.posted_on)+'</td><td>'+esc(r.description)+'</td>'+cell('Transfer',esc(r.transfer))+'<td>'+esc(num(r.deposit||''))+'</td><td>'+esc(num(r.withdrawal||''))+'</td>'+cell('Balance',esc(num(r.balance)))+'<td><button onclick="voidEntry('+hq(r.command_id)+','+hq(r.description)+',loadRegister)">Void</button></td></tr>';}
+  const off=hiddenColumns(),cols=registerOrder().filter(c=>!off.includes(c)),widths=registerWidths();
+  const value=(c,r)=>c==='Date'?esc(r.posted_on):c==='Description'?esc(r.description):c==='Transfer'?esc(r.transfer):c==='Deposit'?esc(num(r.deposit||'')):c==='Withdrawal'?esc(num(r.withdrawal||'')):esc(num(r.balance));
+  let html='<p class="note">Brought forward: '+esc(d.brought_forward)+'</p><p class="note">Drag the edge of a heading to change its width.</p><table class="register"><tr>'+cols.map(c=>'<th data-col="'+esc(c)+'" style="resize:horizontal;overflow:hidden'+(widths[c]?';width:'+Number(widths[c])+'px':'')+'">'+esc(c)+'</th>').join('')+'<th></th></tr>';
+  for(const r of d.rows){html+='<tr>'+cols.map(c=>'<td>'+value(c,r)+'</td>').join('')+'<td><button onclick="voidEntry('+hq(r.command_id)+','+hq(r.description)+',loadRegister)">Void</button></td></tr>';}
   $('rg-out').innerHTML=html+'</table>';
+  if(window.ResizeObserver){const saving=new ResizeObserver(list=>{const w=registerWidths();for(const e of list){const c=e.target.dataset.col;if(c&&e.target.offsetWidth)w[c]=e.target.offsetWidth;}try{localStorage.setItem('aera.registerWidths',JSON.stringify(w));}catch(err){}});$('rg-out').querySelectorAll('th[data-col]').forEach(th=>saving.observe(th));}
  }catch(e){$('rg-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
 async function editPosting(commandId,description,postedOn){

@@ -33,7 +33,8 @@ Current list. The dated sections below are history and parts of them are out of 
 
 Not blocked, not built: multi-currency
 books (owner said what works now is enough); a background backup scheduler while the app is closed; Plaid; further
-design changes beyond the QuickBooks-style menus, icon bar and Home page already on the desktop.
+design changes beyond the QuickBooks-style menus, icon bar and Home page on the desktop and, on the web, the
+Recent menu, Alt+D for the theme and register columns that move and resize (2027-01-02).
 
 Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS.md`; the order of the next work is in
 `docs/BASELINE_2027-01-01.md`. Only milestone M01 is formally accepted
@@ -59,9 +60,6 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] 2027 IRS and state forms. The Texas, Mississippi and Delaware returns for 2027 follow the 2026 lines and say so.
 
 ## Not built
-- [ ] Register columns can be chosen, moved and resized on the desktop, not on the web. (Reports: a report designer
-      for transaction detail, with the columns, filters, sorting and subtotals you choose, saved by name, on the
-      desktop and the web, 2027-01-02; formula rows and columns and templates were already there.)
 - [ ] Backups on a schedule while Aera is closed.
 - [ ] Multi-currency books. There is an exchange gain or loss worksheet only.
 - [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas and
