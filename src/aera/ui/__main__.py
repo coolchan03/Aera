@@ -1,6 +1,7 @@
 """Run the desktop shell: python -m aera.ui
 
-Also the frozen exe entry point. `--native-selfcheck <result.json> [work_folder]` runs the
+Also the frozen exe entry point. `run-backups --list <file>` runs the background backup job without a window.
+`--native-selfcheck <result.json> [work_folder]` runs the
 packaged self-check without loading Qt, so a headless Windows runner can verify that the
 exe creates, posts to, saves and reopens a real synthetic company with its bundled engine.
 """
@@ -12,6 +13,18 @@ def main(arguments=None):
     if arguments and arguments[0] == "--native-selfcheck":
         from aera.ui.selfcheck import main as selfcheck_main
         return selfcheck_main(arguments[1:])
+    if arguments and arguments[0] == "run-backups":  # the background backup job (aera.backup_task), no window
+        import json
+        from aera.backup_task import TaskError, run_listed
+        if len(arguments) != 3 or arguments[1] != "--list":
+            print("usage: Aera run-backups --list backup-task.json", file=sys.stderr)
+            return 2
+        try:
+            print(json.dumps(run_listed(arguments[2]), indent=2))
+        except TaskError as error:
+            print(str(error), file=sys.stderr)
+            return 1
+        return 0
     from PySide6.QtWidgets import QApplication
     from aera.ui.services import engine_from_environment
     from aera.ui.settings import config_dir

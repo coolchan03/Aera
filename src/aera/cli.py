@@ -74,6 +74,9 @@ def parser():
     backup = actions.add_parser("backup", help="Copy a company file into a timestamped, hash-verified backup folder.")
     backup.add_argument("path")
     backup.add_argument("backup_root")
+    run_backups = actions.add_parser("run-backups", help="Take each listed company's backup when it is due "
+                                                         "(what the background job runs).")
+    run_backups.add_argument("--list", required=True, help="backup-task.json from the Aera config folder")
     restore = actions.add_parser("restore", help="Restore a verified backup into a new .aera file.")
     restore.add_argument("backup_folder")
     restore.add_argument("destination")
@@ -136,6 +139,9 @@ def main(argv=None):
                 raise ValueError("Draft was not found.")
         elif args.action == "backup":
             result = backup_company(args.path, args.backup_root)
+        elif args.action == "run-backups":
+            from aera.backup_task import run_listed
+            result = run_listed(args.list)
         elif args.action == "restore":
             result = restore_backup(args.backup_folder, args.destination,
                                     confirm_overwrite=args.confirm_overwrite)

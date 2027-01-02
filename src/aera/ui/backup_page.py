@@ -39,9 +39,12 @@ class BackupPage(QWidget):
         self.notice = QLabel()
         self.notice.setWordWrap(True)
 
+        self.closed_button = QPushButton("Back up while Aera is closed...")
+        self.closed_button.clicked.connect(lambda _c=False: self.closed_requested())
         actions = QHBoxLayout()
         actions.addWidget(self.backup_button)
         actions.addWidget(self.restore_button)
+        actions.addWidget(self.closed_button)
         actions.addStretch(1)
 
         layout = QVBoxLayout(self)
@@ -53,6 +56,49 @@ class BackupPage(QWidget):
         layout.addWidget(self.notice)
         layout.addStretch(1)
         self.refresh()
+
+    def closed_requested(self, turn_on=None, hour=2, run=None):
+        """Add or take off this company from the daily job that backs up while Aera is closed. turn_on, hour and
+        run are given by tests instead of the question and the system scheduler."""
+        import subprocess
+        from aera import backup_task, encryption
+        from aera.backup_schedule import read_schedule
+        from aera.storage import CompanyStore
+        workspace = self.window.workspace
+        if workspace is None:
+            self.notice.setText("No company is open.")
+            return None
+        path = str(workspace.path)
+        on = path in [str(p) for p in backup_task.listed(self.window.config_folder)]
+        if turn_on is None:
+            from PySide6.QtWidgets import QInputDialog, QMessageBox
+            if on:
+                turn_on = QMessageBox.question(self, "Backups while Aera is closed",
+                                               "This company is backed up while Aera is closed. Stop that?") \
+                    != QMessageBox.Yes
+            else:
+                hour, ok = QInputDialog.getInt(self, "Backups while Aera is closed",
+                                               "Check each day at this hour (0 to 23) whether a backup is due:", 2, 0, 23)
+                if not ok:
+                    return None
+                turn_on = True
+        try:
+            if turn_on:
+                if not (read_schedule(CompanyStore(workspace.path)) or {}).get("external_folder"):
+                    raise backup_task.TaskError("Save a backup schedule with an outside folder first.")
+                if encryption.is_encrypted(workspace.path):
+                    raise backup_task.TaskError("This company has a password, so it can only be backed up while "
+                                                "Aera is open.")
+                backup_task.install(self.window.config_folder, path, hour, run=run or subprocess.run)
+                self.notice.setText(f"Each day at {hour:02d}:00 the computer checks whether this company's backup "
+                                    "is due and takes it, even when Aera is closed.")
+            else:
+                backup_task.remove(self.window.config_folder, path, run=run or subprocess.run)
+                self.notice.setText("This company is no longer backed up while Aera is closed.")
+        except (backup_task.TaskError, OSError) as error:
+            self.notice.setText(str(error))
+            return None
+        return turn_on
 
     def _root(self):
         return services.backup_root(self.window.config_folder)

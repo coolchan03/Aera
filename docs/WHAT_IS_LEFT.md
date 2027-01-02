@@ -8,8 +8,8 @@ its hourly timer is switched off and its pending check is cancelled.
   passed, run 53232524741). Nothing is being built or released now. Nothing merged is waiting for a release.
 - Open pull request: #108, "Let a company add its own kinds of tag", from another session. It overlaps the single
   "Custom" field released in pre73. Reconcile the two before merging it.
-- Next: decide #108; the gaps in docs/AUDIT.md (background backups while the app is closed, renaming or more custom
-  fields, the MASTER_PLAN.md items listed there). The last pass checked spreadsheet formula text and PDF markup
+- Next: the MASTER_PLAN.md items in docs/AUDIT.md. (#108 was merged with the Custom field on the Claude Duet branch,
+  and backups while Aera is closed were added there, 2027-01-02.) The last pass checked spreadsheet formula text and PDF markup
   in exports and found nothing further after pre74.
 - Release steps: bump the version as in the pre74 commit, run the full tests, merge, then dispatch release.yml with
   publish=true and windows-native-gate.yml. Check the gate result; release.yml does not run all of it.
@@ -32,7 +32,7 @@ Current list. The dated sections below are history and parts of them are out of 
 | `UNFINISHED_WORK.md`, `BACKEND_CHECKLIST.md` | Not in the repository; attach them if they exist |
 
 Not blocked, not built: multi-currency
-books (owner said what works now is enough); a background backup scheduler while the app is closed; Plaid; further
+books (owner said what works now is enough); Plaid; further
 design changes beyond the QuickBooks-style menus, icon bar and Home page on the desktop and, on the web, the
 Recent menu, Alt+D for the theme and register columns that move and resize (2027-01-02).
 
@@ -60,7 +60,6 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] 2027 IRS and state forms. The Texas, Mississippi and Delaware returns for 2027 follow the 2026 lines and say so.
 
 ## Not built
-- [ ] Backups on a schedule while Aera is closed.
 - [ ] Multi-currency books. There is an exchange gain or loss worksheet only.
 - [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas and
       Mississippi (and Delaware's paid leave file).

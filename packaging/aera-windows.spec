@@ -66,7 +66,7 @@ a = Analysis(
     binaries=OCR_BINARIES,
     datas=WORKER_DATAS + [(os.path.join(AERA, "ui", "assets"), "aera-ui-assets"), (NOTICES, "licenses"),
                           (os.path.join(AERA, "tax_form_pdfs"), os.path.join("aera", "tax_form_pdfs"))] + OCR_DATAS,
-    hiddenimports=["aera.ui.selfcheck", "aera.ui.statement_viewer"] + OCR_HIDDEN,
+    hiddenimports=["aera.ui.selfcheck", "aera.ui.statement_viewer", "aera.backup_task"] + OCR_HIDDEN,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
