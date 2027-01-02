@@ -1005,9 +1005,9 @@ def tag_entries_text(workspace, start, end, kind, value, account_label):
     """For a Profit and Loss by job, project, class or fund cell: the entries dated start..end with that tag
     (or none, for the unassigned column) that touch the row's account, one line each, or ""."""
     from aera.reports import UNASSIGNED
-    from aera.ui.report_view import TAG_REPORTS, posting_tags
-    word = TAG_REPORTS.get(kind)
-    if word is None:
+    from aera.ui.report_view import TAG_WORDS, posting_tags
+    word = kind[3:] if kind.startswith("by_") else ""
+    if word not in TAG_WORDS and word not in _tag_names(workspace):
         return ""
     _types, names, _cash = company_types(workspace)
     wanted = str(value).strip().casefold()
@@ -1024,6 +1024,75 @@ def tag_entries_text(workspace, start, end, kind, value, account_label):
     return "\n".join(sorted(lines))
 
 
+def _saved_tag_kinds(workspace):
+    from aera.company_records import load_state
+    return (load_state(CompanyStore(workspace.path)).get("tag_kinds") or []) if workspace is not None else []
+
+
+def _tag_names(workspace):
+    """The company's own kinds of tag, id to name, with those no longer in use."""
+    return {k["id"]: k["name"] for k in _saved_tag_kinds(workspace)}
+
+
+def tag_kinds(workspace):
+    """(id, name) of every kind of tag that can be set on an entry: the six built in, then the company's own."""
+    from aera.ui.report_view import TAG_WORDS
+    return [(w, w.capitalize()) for w in TAG_WORDS] + [(k["id"], k["name"]) for k in _saved_tag_kinds(workspace)
+                                                       if k["active"]]
+
+
+def own_tag_kinds(workspace):
+    """(id, name, in use) of the kinds of tag the company added."""
+    return [(k["id"], k["name"], k["active"]) for k in _saved_tag_kinds(workspace)]
+
+
+def _tag_kind_name(name, others):
+    from aera.ui.report_view import TAG_WORDS
+    name = " ".join(str(name or "").split())
+    if not name or len(name) > 30 or any(ch in name for ch in "[]:"):
+        raise ValueError("Give the kind of tag a name of at most 30 characters, without brackets or colons.")
+    if name.casefold() in {*TAG_WORDS, *(k["name"].casefold() for k in others)}:
+        raise ValueError(f"There is already a kind of tag called {name}. Nothing was changed.")
+    return name
+
+
+def add_tag_kind(workspace, name):
+    """Add a kind of tag, such as Truck. Returns its id, which is never used again, so old tags keep their meaning."""
+    _permit(workspace, "records")
+    from aera.company_records import update_group
+
+    def mutate(kinds):
+        made = {"id": f"tag{len(kinds) + 1}", "active": True,
+                "name": _tag_kind_name(name, [k for k in kinds if k["active"]])}
+        return [*kinds, made], made["id"]
+
+    return update_group(CompanyStore(workspace.path), "tag_kinds", list, mutate)
+
+
+def change_tag_kind(workspace, kind, *, name=None, active=None):
+    """Rename a kind of tag the company added, stop using it or use it again. What was recorded with it stays."""
+    _permit(workspace, "records")
+    from aera.company_records import update_group
+
+    def mutate(kinds):
+        old = next((k for k in kinds if k["id"] == kind), None)
+        if old is None:
+            raise ValueError("There is no such kind of tag that can be changed. Nothing was changed.")
+        new = dict(old, active=old["active"] if active is None else bool(active))
+        if name is not None or (new["active"] and not old["active"]):
+            new["name"] = _tag_kind_name(old["name"] if name is None else name,
+                                         [k for k in kinds if k["active"] and k["id"] != kind])
+        return [new if k["id"] == kind else k for k in kinds], None
+
+    return update_group(CompanyStore(workspace.path), "tag_kinds", list, mutate)
+
+
+def report_choices(workspace):
+    """(kind, name) of every report, with one for each kind of tag the company added."""
+    from aera.ui.report_view import REPORTS, tag_report_label
+    return [*REPORTS, *((f"by_{i}", tag_report_label(name)) for i, name in _tag_names(workspace).items())]
+
+
 def set_entry_tags(workspace, command_id, *, line=None, **tags):
     """Set the job, project, class, department, location or fund of an entry, or of one of its income or expense
     lines (line: its position in the splits), without touching the entry itself. An empty value removes that tag.
@@ -1031,17 +1100,19 @@ def set_entry_tags(workspace, command_id, *, line=None, **tags):
     _permit(workspace, "records")
     from aera.company_records import update_group
     from aera.postings import read_postings
-    from aera.ui.report_view import TAG_WORDS
     if workspace is None:
         raise ValueError("No company is open. Nothing was changed.")
-    unknown = sorted(set(tags) - set(TAG_WORDS))
+    words, own = dict(tag_kinds(workspace)), _tag_names(workspace)
+    unknown = sorted(set(tags) - set(words))
+    if unknown and unknown[0] in own:
+        raise ValueError(f"{own[unknown[0]]} is no longer in use as a kind of tag. Nothing was changed.")
     if unknown:
         raise ValueError(f"An entry can be tagged with a job, project, class, department, location or fund, not {', '.join(unknown)}.")
     clean = {}
     for word, value in tags.items():
         value = "" if value is None else str(value).strip()
         if len(value) > 64 or any(ch in value for ch in "[]\n"):
-            raise ValueError(f"A {word} name is at most 64 characters, on one line, without square brackets.")
+            raise ValueError(f"A {words[word].lower()} name is at most 64 characters, on one line, without square brackets.")
         clean[word] = value
     store = CompanyStore(workspace.path)
     splits = next((p["splits"] for p in read_postings(store) if p["command_id"] == command_id), None)
@@ -1268,7 +1339,7 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     types, names, cash = company_types(workspace)
     return report_view.build_report(kind, postings, start=start, end=end, types=types, names=names,
                                     demo=workspace.demo, account=account, cash_accounts=cash,
-                                    columns=columns, fiscal_start_month=fiscal)
+                                    columns=columns, fiscal_start_month=fiscal, tag_names=_tag_names(workspace))
 
 
 def create_company(path, name, engine, password=None):

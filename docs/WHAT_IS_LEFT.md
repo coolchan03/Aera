@@ -31,7 +31,7 @@ Current list. The dated sections below are history and parts of them are out of 
 | Taxora round trip | Open an Aera export in the real Taxora |
 | `UNFINISHED_WORK.md`, `BACKEND_CHECKLIST.md` | Not in the repository; attach them if they exist |
 
-Not blocked, not built: renaming the one "Custom" field or adding more of them; multi-currency
+Not blocked, not built: multi-currency
 books (owner said what works now is enough); a background backup scheduler while the app is closed; Plaid; further
 design changes beyond the QuickBooks-style menus, icon bar and Home page already on the desktop.
 
@@ -59,7 +59,6 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] 2027 IRS and state forms. The Texas, Mississippi and Delaware returns for 2027 follow the 2026 lines and say so.
 
 ## Not built
-- [ ] Dimensions of your own beyond job, project, class, department, location and fund.
 - [ ] Custom report columns and formulas are limited. Register columns can be chosen, moved and resized on the
       desktop, not on the web.
 - [ ] Backups on a schedule while Aera is closed.

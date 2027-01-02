@@ -1054,3 +1054,8 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 
 ## 2027-01-02 pass 70: 1.0.0-pre74
 - Financial package CSV and XLSX no longer let a name such as =HYPERLINK(...) run as a formula.
+
+## 2027-01-01 kinds of tag of your own (PR #108, merged with the released Custom field on 2027-01-02)
+- A company can add its own kinds of tag, such as Truck, on the desktop register and the web, beside job, project, class,
+  department, location, fund and the single Custom field. Each has a profit and loss report. Renaming one or stopping
+  its use leaves recorded tags as they were. Report formula columns still work with these reports.

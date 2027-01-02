@@ -70,6 +70,10 @@ _TAG = re.compile(r"\[(job|project|class|department|location|fund|custom):\s*([^
 TAG_WORDS = tuple(TAG_REPORTS.values())
 
 
+def tag_report_label(name):
+    return f"Profit and Loss by {name}"
+
+
 def posting_tags(posting, line=None):
     """The job, project, class, department, location and fund of one saved entry: tags set on the entry (the "tags" key that
     services adds from the entry_tags records) win over [Job: x] style tags in its description. With line, a position
@@ -105,8 +109,8 @@ class ReportResult:
         return self.state == "ok" and bool(self.rows)
 
 
-def _title(kind, start, end, demo):
-    label = dict(REPORTS)[kind]
+def _title(kind, start, end, demo, label=""):
+    label = label or dict(REPORTS)[kind]
     flag = " [DEMO]" if demo else ""
     period = f"as of {end}" if kind in ("balance_sheet", "trial_balance") else f"{start} to {end}"
     return f"{label} {period}{flag}"
@@ -139,12 +143,17 @@ def _unavailable(kind, title, reason):
 
 
 def build_report(kind, postings, *, start, end, types, names, demo, account=None, cash_accounts=(),
-                 columns="total", fiscal_start_month=1, signed=False):
+                 columns="total", fiscal_start_month=1, signed=False, tag_names=None):
     """Run one report. postings are saved posting records; types maps account id to ASSET, LIABILITY,
     EQUITY, INCOME or EXPENSE (empty when the company does not provide them). columns other than "total"
-    gives one column per fiscal year, fiscal quarter or month between start and end."""
+    gives one column per fiscal year, fiscal quarter or month between start and end. tag_names holds the company's
+    own kinds of tag (id to name); each has a report called by_ and its id."""
+    own_tag = (tag_names or {}).get(kind[3:]) if kind.startswith("by_") else None
     if columns not in dict(COLUMN_CHOICES):
         raise ValueError(f"unknown column choice {columns!r}")
+    if own_tag and columns != "total":
+        return _unavailable(kind, _title(kind, start, end, demo, tag_report_label(own_tag)),
+                            "This report shows a total only.")
     if columns == "percent":
         return _with_percent(build_report(kind, postings, start=start, end=end, types=types, names=names, demo=demo,
                                           account=account, cash_accounts=cash_accounts,
@@ -152,9 +161,9 @@ def build_report(kind, postings, *, start, end, types, names, demo, account=None
     if columns != "total":
         return _compare(kind, postings, columns, fiscal_start_month, start=start, end=end, types=types,
                         names=names, demo=demo, cash_accounts=cash_accounts)
-    if kind not in dict(REPORTS):
+    if not own_tag and kind not in dict(REPORTS):
         raise ValueError(f"unknown report {kind!r}")
-    title = _title(kind, start, end, demo)
+    title = _title(kind, start, end, demo, tag_report_label(own_tag) if own_tag else "")
     if start > end:
         return _unavailable(kind, title, "The start date is after the end date.")
     if not postings:
@@ -173,8 +182,8 @@ def build_report(kind, postings, *, start, end, types, names, demo, account=None
             return _profit_and_loss(splits, types, start, end, names, title)
         if kind == "balance_sheet":
             return _balance_sheet(splits, types, end, names, title, fiscal_start_month)
-        if kind in TAG_REPORTS:
-            return _by_tag(kind, postings, splits, types, start, end, names, title)
+        if own_tag or kind in TAG_REPORTS:
+            return _by_tag(kind, postings, splits, types, start, end, names, title, own_tag)
         return _cash_flow(splits, types, cash_accounts, start, end, names, title)
     except reports.ReportError as error:
         return _unavailable(kind, title, str(error))
@@ -361,10 +370,10 @@ def _profit_and_loss(splits, types, start, end, names, title):
     return ReportResult("profit_and_loss", title, tuple(rows))
 
 
-def _by_tag(kind, postings, splits, types, start, end, names, title):
+def _by_tag(kind, postings, splits, types, start, end, names, title, own_tag=None):
     """One column per [Job: x], [Project: x], [Class: x] or other tag in entry descriptions. Entries
     without the tag stay visible under Unassigned, so Total always equals the plain profit and loss."""
-    word = TAG_REPORTS[kind]
+    word = kind[3:]
     spelled, tags = {}, {}  # "Kitchen" and "kitchen" are one job; the first spelling is shown
     for posting in postings:
         for line in range(len(posting["splits"])):
@@ -375,7 +384,8 @@ def _by_tag(kind, postings, splits, types, start, end, names, title):
               for s in splits if start <= s.date <= end]
     if not any(s.dimensions for s in splits):
         return ReportResult(kind, title, (), "no data", f"No entry in this period is tagged. Give an entry a "
-                            f"{word}, or put [{word.capitalize()}: name] in its description.")
+                            + (f"{own_tag}." if own_tag else
+                               f"{word}, or put [{word.capitalize()}: name] in its description."))
     whole = reports.profit_and_loss(splits, types, start, end, source_revision=0)
     groups = reports.profit_and_loss_by_dimension(splits, types, word, start, end, source_revision=0).groups
     values = sorted((v for v in groups if v != reports.UNASSIGNED), key=str.casefold)
