@@ -123,6 +123,8 @@ class ReportsPage(QWidget):
         layout.addWidget(self.notice)
         package = QPushButton("Financial package...")
         package.clicked.connect(lambda _c=False: self.package_requested())
+        design = QPushButton("Design report...")
+        design.clicked.connect(lambda _c=False: self.design_requested())
         keep, self.copies = QPushButton("Keep a copy..."), QComboBox()
         self.copies.setAccessibleName("Kept reports")
         _shrinkable(self.copies, 16)
@@ -130,7 +132,7 @@ class ReportsPage(QWidget):
         for button, action in ((keep, self.keep_requested), (show, self.show_kept), (compare, self.compare_kept)):
             button.clicked.connect(lambda _c=False, a=action: a())
         kept = QHBoxLayout()
-        for widget, stretch in ((package, 0), (keep, 0), (self.copies, 1), (show, 0), (compare, 0)):
+        for widget, stretch in ((package, 0), (design, 0), (keep, 0), (self.copies, 1), (show, 0), (compare, 0)):
             kept.addWidget(widget, stretch)
         layout.addLayout(kept)
         layout.addWidget(self.table)
@@ -152,7 +154,7 @@ class ReportsPage(QWidget):
         self.columns.setEnabled(not ledger and self.kind.currentData() not in ("general_ledger_all", "audit_trail", "account_list", "customer_contacts", "vendor_contacts", "by_customer", "by_vendor", "unemployment",
                                                                        "federal_deposits", "tip_credit", "form_figures", *services.BOOK_REPORTS, "state_programs",
                                                                        "state_wage_detail", "sales_tax_figures", "backup_withholding", "bank_duplicates")
-                                and not self._by_tag())
+                                and not self._by_tag() and not str(self.kind.currentData() or "").startswith("design:"))
 
     def _by_tag(self):
         kind = self.kind.currentData() or ""
@@ -162,8 +164,25 @@ class ReportsPage(QWidget):
         self._fill_kinds()
         super().showEvent(event)
 
+    def design_requested(self):
+        """Design a report, or change the saved one that is chosen; it then shows in the report list and runs."""
+        from aera.ui import report_designer
+        from aera.ui.report_design_dialog import ReportDesignDialog
+        workspace = self.window.workspace
+        if workspace is None:
+            return None
+        kind = self.kind.currentData() or ""
+        current = report_designer.saved(workspace).get(kind[len("design:"):]) if kind.startswith("design:") else None
+        dialog = ReportDesignDialog(workspace, self, current)
+        if dialog.exec() != dialog.Accepted:
+            return None
+        self._fill_kinds()
+        self.kind.setCurrentIndex(max(self.kind.findData("design:" + dialog.saved["name"]), 0))
+        self.run()
+        return dialog.saved
+
     def _fill_kinds(self):
-        """One report for each kind of tag the company added, after the built-in ones."""
+        """One report for each kind of tag the company added and each designed report, after the built-in ones."""
         own = services.report_choices(self.window.workspace)[len(REPORTS):]
         if own == [(self.kind.itemData(i), self.kind.itemText(i)) for i in range(len(REPORTS), self.kind.count())]:
             return

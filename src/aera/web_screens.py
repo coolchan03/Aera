@@ -494,6 +494,86 @@ class CheckLayout(Screen):
         return super().run(ws, action, values, tables, user)
 
 
+class ReportDesigner(Screen):
+    key, title, view = "reportdesign", "Design a report", "view"
+    hint = ("A transaction detail report with the columns, filters, sorting and subtotals you choose. Saved reports "
+            "appear in the Reports list and export like the others. Give columns and accounts by name, separated by "
+            "commas, in the order you want them.")
+
+    def fields(self, ws):
+        from aera.ui import report_designer as rd
+        names = dict(rd.columns(ws))
+        tags = [n for k, n in names.items() if k.startswith("tag:")]
+        return [_field("name", "Report name"),
+                _field("existing", "Saved report to open or delete", "", ["", *sorted(rd.saved(ws), key=str.casefold)]),
+                _field("columns", "Columns: " + ", ".join(names.values()), "Date, Description, Account, Amount"),
+                _field("accounts", "Only these accounts, by name (empty for all)"),
+                _field("contains", "Description contains"), _field("minimum", "Smallest amount"),
+                _field("maximum", "Largest amount"), _field("tag", "Only lines tagged with", "", ["", *tags]),
+                _field("tag_value", "Tag value"), _field("sort", "Sort by", "date", list(rd.SORTS)),
+                _field("descending", "Largest or latest first", "No", ["No", "Yes"]),
+                _field("subtotal", "Subtotal by", "", ["", "Account", *tags]),
+                _field("start", "From (YYYY-MM-DD)", f"{_today()[:4]}-01-01"), _field("end", "To (YYYY-MM-DD)", _today())]
+
+    def actions(self, ws):
+        return [_action("run", "Run"), _action("save", "Save", "records"), _action("load", "Open saved report"),
+                _action("delete", "Delete saved report", "records")]
+
+    def _design(self, ws, values):
+        from aera.ui import report_designer as rd
+        by_heading = {heading.casefold(): key for key, heading in rd.columns(ws)}
+        picked = []
+        for heading in str(values.get("columns", "")).split(","):
+            if heading.strip():
+                if heading.strip().casefold() not in by_heading:
+                    raise rd.DesignError(f"There is no column called {heading.strip()}.")
+                picked.append(by_heading[heading.strip().casefold()])
+        types, names, _cash = services.company_types(ws)
+        by_name = {(names.get(i) or i).casefold(): i for i in types}
+        accounts = []
+        for name in str(values.get("accounts", "")).split(","):
+            if name.strip():
+                if name.strip().casefold() not in by_name:
+                    raise rd.DesignError(f"There is no account called {name.strip()}.")
+                accounts.append(by_name[name.strip().casefold()])
+        tag_by_name = {heading.casefold(): key[4:] for key, heading in rd.columns(ws) if key.startswith("tag:")}
+        subtotal = str(values.get("subtotal", "")).strip()
+        return {"name": values.get("name", ""), "columns": picked, "accounts": accounts,
+                "contains": values.get("contains", ""), "minimum": values.get("minimum", ""),
+                "maximum": values.get("maximum", ""), "tag": tag_by_name.get(str(values.get("tag", "")).casefold(), ""),
+                "tag_value": values.get("tag_value", ""), "sort": values.get("sort") or "date",
+                "descending": values.get("descending") == "Yes",
+                "subtotal": "account" if subtotal == "Account" else
+                ("tag:" + tag_by_name[subtotal.casefold()] if subtotal else "")}
+
+    def run(self, ws, action, values, tables, user):
+        from aera.ui import report_designer as rd
+        if action in ("load", "delete"):
+            name = values.get("existing", "")
+            if name not in rd.saved(ws):
+                raise rd.DesignError("Choose a saved report first.")
+            if action == "delete":
+                rd.delete(ws, name)
+                return Result(message=f"{name} was deleted.")
+            design, headings = rd.saved(ws)[name], dict(rd.columns(ws))
+            _types, names, _cash = services.company_types(ws)
+            return Result(message=f"{name}: columns {', '.join(headings.get(c, c) for c in design['columns'])}; accounts "
+                                  f"{', '.join(names.get(a) or a for a in design['accounts']) or 'all'}; sort by "
+                                  f"{design['sort']}" + (f"; subtotal by {design['subtotal']}" if design["subtotal"] else "")
+                                  + ".")
+        design = self._design(ws, values)
+        if action == "save":
+            saved = rd.save(ws, design)
+            return Result(message=f"Saved. {saved['name']} is now in the Reports list.")
+        if action == "run":
+            result = rd.run(ws, design, values.get("start", ""), values.get("end", ""))
+            if not result.rows:
+                return Result(message=result.reason)
+            return Result(results=_table("results", result.title, tuple(result.rows[0]),
+                                         [tuple(r) for r in result.rows[1:]]))
+        return super().run(ws, action, values, tables, user)
+
+
 class TaxForms(Screen):
     key, title, view = "taxforms", "Tax forms", "payroll"
     hint = ("Tax year 2026; the Texas wage file can also be made for 2027. Filled from approved pay runs and bill payments on the official IRS forms. Nothing is "
@@ -1927,7 +2007,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("dewithholding", wl.DelawareDepositsSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
     ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(), ReportCopies(),
-    CheckLayout())}
+    CheckLayout(), ReportDesigner())}
 
 
 def listing(role):

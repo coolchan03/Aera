@@ -59,8 +59,9 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] 2027 IRS and state forms. The Texas, Mississippi and Delaware returns for 2027 follow the 2026 lines and say so.
 
 ## Not built
-- [ ] Custom report columns and formulas are limited. Register columns can be chosen, moved and resized on the
-      desktop, not on the web.
+- [ ] Register columns can be chosen, moved and resized on the desktop, not on the web. (Reports: a report designer
+      for transaction detail, with the columns, filters, sorting and subtotals you choose, saved by name, on the
+      desktop and the web, 2027-01-02; formula rows and columns and templates were already there.)
 - [ ] Backups on a schedule while Aera is closed.
 - [ ] Multi-currency books. There is an exchange gain or loss worksheet only.
 - [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas.

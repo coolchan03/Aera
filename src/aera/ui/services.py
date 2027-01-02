@@ -1090,7 +1090,9 @@ def change_tag_kind(workspace, kind, *, name=None, active=None):
 def report_choices(workspace):
     """(kind, name) of every report, with one for each kind of tag the company added."""
     from aera.ui.report_view import REPORTS, tag_report_label
-    return [*REPORTS, *((f"by_{i}", tag_report_label(name)) for i, name in _tag_names(workspace).items())]
+    from aera.ui import report_designer
+    return [*REPORTS, *((f"by_{i}", tag_report_label(name)) for i, name in _tag_names(workspace).items()),
+            *((f"design:{name}", name) for name in sorted(report_designer.saved(workspace), key=str.casefold))]
 
 
 def set_entry_tags(workspace, command_id, *, line=None, **tags):
@@ -1284,6 +1286,12 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
+    if str(kind).startswith("design:"):
+        from aera.ui import report_designer
+        design = report_designer.saved(workspace).get(kind[len("design:"):])
+        if design is None:
+            return report_view.ReportResult(kind, kind, (), "unavailable", "There is no saved report by that name.")
+        return report_designer.run(workspace, design, start, end)
     if kind in ("customer_contacts", "vendor_contacts"):
         return contact_list(workspace, kind)
     if kind == "audit_trail":
