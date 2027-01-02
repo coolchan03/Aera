@@ -60,7 +60,9 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 
 ## Not built
 - [ ] Multi-currency books. There is an exchange gain or loss worksheet only.
-- [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas,
+- [ ] State unemployment returns on the state's own lines for states other than Texas, Mississippi and Delaware
+      (every other state now gets a plain quarterly worksheet from the DOL wage base, to copy onto its own form; 2027
+      needs that state's confirmed base), and upload files other than Texas,
       Mississippi and Delaware (Delaware has both the paid leave CSV and the unemployment .txt file).
       Delaware's unemployment file layout gives no line endings or money format; Aera writes cents and CR LF as
       SSA TIB(4), which it refers to, says. Check the first upload with the Division of Unemployment Insurance.

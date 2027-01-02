@@ -121,6 +121,8 @@ _FORMS = {
     },
 }
 SUPPORTED_STATES = "Texas (TX), Mississippi (MS) or Delaware (DE)"
+GENERIC_SOURCES = (("U.S. DOL, Significant Provisions of State UI Laws (wage bases and rate ranges)",
+                    state_unemployment.SOURCE_URL),)
 
 
 class StateReturnError(ValueError):
@@ -261,12 +263,19 @@ def _period(year, quarter):
 
 
 def _configuration(state):
+    """Texas, Mississippi and Delaware follow their own forms' lines. Every other state in the Department of Labor
+    table gets a plain quarterly worksheet (total, excess and taxable wages, contribution at the assigned rate) whose
+    figures are copied onto that state's own return; its lines are not the state's item numbers."""
     if not isinstance(state, str):
-        raise StateReturnError(f"Choose {SUPPORTED_STATES}.")
+        raise StateReturnError(f"Choose {SUPPORTED_STATES} or another state's two-letter code.")
     code = state.strip().upper()
-    if code not in _FORMS:
-        raise StateReturnError(f"State unemployment return worksheets are built only for {SUPPORTED_STATES}.")
-    return code, _FORMS[code]
+    if code in _FORMS:
+        return code, _FORMS[code]
+    if code in state_unemployment.TABLE:
+        return code, {"name": code, "agency": f"{code} state unemployment agency",
+                      "form": "quarterly unemployment wage worksheet (copy the figures onto the state's own return)",
+                      "short": f"{code}-UI", "basis": "gross wages paid", "generic": True}
+    raise StateReturnError(f"No unemployment wage base is known for {code!r}.")
 
 
 def build_return(runs, state, year, quarter, rate_percent, training_rate_percent=None, *, credit=None,
@@ -298,6 +307,9 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
         raise StateReturnError("Credit, interest and penalty are entered for Delaware only.")
 
     start, end = _period(year, quarter)
+    if year == 2027 and code not in state_unemployment.BASES_2027:
+        raise StateReturnError(f"The {code} 2027 unemployment wage base is not confirmed in Aera yet, so no 2027 "
+                               "worksheet is built.")
     base = state_unemployment.BASES_2027[code] if year == 2027 else state_unemployment.info(code)[0]
     current, names, seen, taxed, before_quarter = {}, {}, {}, {}, {}
     payroll_suta = payroll_training = Decimal("0.00")
@@ -372,6 +384,10 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
     if all(r.period for r, paid_on in covered if start <= paid_on <= end):
         counts = tuple(payroll_v1.workers_on_12th([r for r, _ in covered], year, start.month + n) for n in range(3))
     warnings = []
+    if form.get("generic"):
+        warnings.append(f"{code} has no form of its own in Aera. The figures use the state's wage base from the "
+                        "Department of Labor table; the due date is the usual last day of the month after the quarter. "
+                        "Check both, and any surcharges or extra lines, on the state's own return.")
     if year == 2027:
         warnings.append("The lines follow the 2026 form. Compare them with the agency's current 2027 form before filing.")
     excluded = sum(1 for run in runs if run.status == "approved" and run.pay_date.year == year
@@ -399,7 +415,7 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
         total_wages=total_wages, total_excess_wages=total_excess, total_taxable_wages=total_taxable,
         ui_contribution=ui_contribution, training_contribution=training_contribution, total_due=total_due,
         payroll_suta=payroll_suta, payroll_difference=difference, unpriced_results=unpriced,
-        reconciled=reconciled, warnings=tuple(warnings), sources=SOURCES[code], payroll_training=payroll_training,
+        reconciled=reconciled, warnings=tuple(warnings), sources=SOURCES.get(code, GENERIC_SOURCES), payroll_training=payroll_training,
         workers_on_12th=counts,
         credit=credit, interest=interest, penalty=penalty)
 
@@ -441,6 +457,20 @@ def worksheet_lines(result):
             ("Line 10 - Total due (lines 7 + 8 + 9)", money(result.total_due)),
             ("Payroll SUTA accrued in approved pay runs", money(result.payroll_suta)),
             ("Difference (line 5 minus payroll SUTA)", signed_money(result.payroll_difference)),
+            ("Reconciled with payroll SUTA", "Yes" if result.reconciled else "No"),
+        ]
+    elif result.state != "MS":
+        rows += [
+            ("Total wages paid this quarter", money(result.total_wages)),
+            (f"Wages over the {base} annual base (not taxable)", money(result.total_excess_wages)),
+            ("Taxable wages paid this quarter", money(result.total_taxable_wages)),
+            ("Assigned rate (employer-supplied)", rate_text(result.rate_percent)),
+            ("Contribution (taxable wages x rate)", money(result.ui_contribution)),
+            ("Workers on the 12th of each month",
+             ", ".join(map(str, result.workers_on_12th)) if result.workers_on_12th
+             else "Enter from payroll periods (not every pay run records one)"),
+            ("Payroll SUTA accrued in approved pay runs", money(result.payroll_suta)),
+            ("Difference (contribution minus payroll SUTA)", signed_money(result.payroll_difference)),
             ("Reconciled with payroll SUTA", "Yes" if result.reconciled else "No"),
         ]
     else:
@@ -514,7 +544,7 @@ def pdf_bytes(result, company_name=""):
         ("FONTSIZE", (0, 0), (-1, -1), 8.5),
     ]))
     story += [table, Spacer(1, 10)]
-    detail_title = {"TX": "Form C-4 wages list", "MS": "Form UI-3 wage report", "DE": "Form UC-8A"}[result.state]
+    detail_title = {"TX": "Form C-4 wages list", "MS": "Form UI-3 wage report", "DE": "Form UC-8A"}.get(result.state, "Wages by employee")
     story.append(Paragraph(f"Employee detail ({detail_title})", styles["Heading3"]))
     rows = [list(employee_headers(result))] + [list(employee_row(e)) for e in result.employees]
     rows += [["", "Total", f"{result.total_wages:,.2f}", "", f"{result.total_taxable_wages:,.2f}",

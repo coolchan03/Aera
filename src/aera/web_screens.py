@@ -629,6 +629,11 @@ class TaxForms(Screen):
                       message="The file contains taxpayer numbers; store it safely.")
 
 
+def _other_ui_states():
+    from aera import state_unemployment
+    return sorted(code for code in state_unemployment.TABLE if code not in ("TX", "MS", "DE"))
+
+
 class NewPayRun(Screen):
     key, title, view = "newpayrun", "New pay run", "payroll"
     hint = ("Your saved employees are filled in. Enter hours for hourly staff, change this pay's amounts if needed, "
@@ -1284,7 +1289,7 @@ class StateReturns(Screen):
     def fields(self, ws):
         return [_field("state", "State and form", "Texas - TWC Form C-3",
                        ["Texas - TWC Form C-3", "Mississippi - MDES Form UI-2/UI-3",
-                        "Delaware - Form UC-8/UC-8A"]),
+                        "Delaware - Form UC-8/UC-8A"] + [f"{code} - worksheet" for code in _other_ui_states()]),
                 _field("quarter", "Quarter", "1", ["1", "2", "3", "4"]),
                 _field("year", "Tax year", _today()[:4]),
                 _field("rate", "Employer UI contribution rate %"),
@@ -1309,6 +1314,8 @@ class StateReturns(Screen):
             return super().run(ws, action, values, tables, user)
         chosen = str(values.get("state", "")).strip().lower()
         state = {"mis": "MS", "del": "DE"}.get(chosen[:3], "TX")
+        if len(chosen) >= 2 and chosen[2:3] in ("", " ") and chosen[:2].upper() in _other_ui_states():
+            state = chosen[:2].upper()
         try:
             year = int(str(values.get("year", "")).strip())
             quarter = int(str(values.get("quarter", "")).strip())

@@ -68,13 +68,17 @@ class TaxesPage(QWidget):
         inputs.addWidget(self.estimate_button)
 
         # State unemployment return worksheets (Texas, Mississippi and Delaware).
-        self.returns_heading = QLabel("<h2>State unemployment return worksheets: Texas, Mississippi and Delaware</h2>")
+        self.returns_heading = QLabel("<h2>State unemployment return worksheets</h2>")
         self.returns_banner = QLabel(f"<b>{RETURNS_BANNER}</b>")
         self.returns_banner.setWordWrap(True)
         self.returns_state = QComboBox()
         self.returns_state.addItem("Texas - TWC Form C-3", "TX")
         self.returns_state.addItem("Mississippi - MDES Form UI-2/UI-3", "MS")
         self.returns_state.addItem("Delaware - Form UC-8/UC-8A", "DE")
+        from aera import state_unemployment
+        for code in sorted(state_unemployment.TABLE):
+            if code not in ("TX", "MS", "DE"):
+                self.returns_state.addItem(f"{code} - worksheet to copy onto the state's return", code)
         self.returns_state.setAccessibleName("Unemployment return state")
         self.returns_state.currentIndexChanged.connect(lambda _i: self._return_state_changed())
         self.returns_quarter = QComboBox()
