@@ -37,6 +37,13 @@ class StateTests(unittest.TestCase):
             tax("GA", "1000", 52, {})
         self.assertGreater(tax("GA", "1000", 52, {"use_2026_rules": 1}), D("0"))  # the user's explicit choice
 
+    def test_vermont_2027_percentage_method(self):
+        # Weekly 1,500, one allowance: 78,000 - 5,600 = 72,400 a year; 1,755.40 + 6.6% x 15,950 = 2,808.10; / 52.
+        self.assertEqual(tax("VT", "1500.00", 52, {"allowances": 1}), D("54.00"))
+        # Married: 72,400 - 12,188 = 60,212 x 3.35% = 2,017.10; / 52 = 38.79.
+        self.assertEqual(tax("VT", "1500.00", 52, {"allowances": 1}, "mfj"), D("38.79"))
+        self.assertEqual(tax("VT", "70.00", 52, {"allowances": 0}), D("0.00"))
+
     def test_states_that_published_late_in_december(self):
         self.assertEqual(tax("KY", "3270", 12, {}), D("104.33"))  # the 42A003 (TCF) example
         # Mississippi: 52000 - 2300 - 6000 - 10000 = 33700 at 3.75%, / 52, whole dollars (4% gave 26)

@@ -25,7 +25,7 @@ Current list. The dated sections below are history and parts of them are out of 
 | Direct deposit and positive pay | Send your bank's positive pay layout; run a test NACHA file through its test channel |
 | E-filing (IRS, SSA, states) | Get transmitter or filer codes; attach SSA's 26efw2.pdf |
 | Delaware unemployment wage upload file | Download the Delaware Division of Unemployment Insurance upload layout and attach it (Mississippi's was built 2027-01-02 from the MDES ICESA layout) |
-| 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM, VT | Attach each state's 2027 guide (see SOURCE_SEARCH_2027.md) |
+| 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM | Attach each state's 2027 guide (see SOURCE_SEARCH_2027.md) |
 | Device, screen reader and keyboard testing | Try the released apps and report what goes wrong |
 | Security review | Choose an outside reviewer |
 | Taxora round trip | Open an Aera export in the real Taxora |
@@ -53,7 +53,7 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
 - [ ] Company files made with pre1 to pre3, if upgrades from them matter (the owner said on 2026-12-24 there are none).
 
 ## Waits on a publication
-- [ ] 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM and VT, and five unemployment wage bases
+- [ ] 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND and NM (Vermont added 2027-01-02), and five unemployment wage bases
       ([SOURCE_SEARCH_2027.md](SOURCE_SEARCH_2027.md)).
 - [ ] The final Massachusetts Circular M for 2027.
 - [ ] 2027 IRS and state forms. The Texas, Mississippi and Delaware returns for 2027 follow the 2026 lines and say so.

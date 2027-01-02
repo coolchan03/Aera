@@ -160,7 +160,7 @@ class StateWithholdingError(ValueError):
 # https://revenuefiles.mt.gov/files/Forms/Montana_Employer_and_Information_Agent_Guide_2027.pdf
 # https://www.tax.virginia.gov/sites/default/files/taxforms/withholding/any/employer-withholding-tables-january-2027-and-later-any.pdf
 SUPPORTED_2027 = ("AZ", "CA", "CO", "IA", "IL", "IN", "KY", "MA", "MI", "MN", "MO", "MS", "MT", "NC", "NE", "NY",
-                  "OR", "RI", "SC", "VA")
+                  "OR", "RI", "SC", "VA", "VT")
 # Figured on the same rules as 2026 because those are the state's rules for 2027: CT says so (TPG-211, Rev.
 # 12/26); DE, KS, PA, UT and WI had no 2027 edition on 2026-12-29 and their publications name no end date. The
 # same held on 2027-01-01 for NJ (tables of October 2020), OH (August 2026) and WV (IT-100.2A of 2026).
@@ -192,6 +192,11 @@ _CA_2027 = {
                   "102356 4113.41 .1023, 522385 47082.38 .1133, 626864 58919.85 .1243, "
                   "1000000 105300.65 .1353, 1034000 109900.85 .1463"),
 }
+# VT: "Vermont Percentage Method Withholding Tables (for wages paid in 2027)", effective January 1, 2027, annual
+# payroll table; one allowance is $5,600 a year. Read 2027-01-02.
+# https://tax.vermont.gov/sites/tax/files/documents/TaxTables-2027.pdf
+_VT_2027 = (_rows("4050 0 .0335, 56450 1755.40 .066, 130950 6672.40 .076, 268750 17145.20 .0875"),
+            _rows("12188 0 .0335, 99638 2929.58 .066, 223638 11113.58 .076, 334438 19534.38 .0875"))
 _CO_2027 = _rows("0 0 .037, 25000 925 .042, 100000 4075 .044, 500000 21675 .074, 750000 40175 .079, "
                  "1000000 59925 .084")
 
@@ -233,6 +238,8 @@ def _tax_2027(state, wages, periods, answers, filing_status, federal):
         if percent not in _AZ_PERCENTS:
             raise StateWithholdingError("the Arizona percentage must be 0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0 or 3.5")
         return wages * percent / 100
+    if state == "VT":
+        return _bracket(_VT_2027[married], annual - _whole(answers, "allowances") * 5600) / periods
     if state == "IL":
         exempt = _whole(answers, "line1") * 3025 + _whole(answers, "line2") * _IL_LINE2
         return max(Decimal("0"), wages - (exempt / periods).quantize(cent, ROUND_HALF_UP)) * _IL_RATE
