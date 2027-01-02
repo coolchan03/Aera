@@ -32,7 +32,7 @@ class TaxFormsScreenTests(unittest.TestCase):
 
     def test_every_form_previews_and_saves_from_the_test_company(self):
         for form in svc.FORMS:
-            if form in ("txwages", "dewages", "945"):  # covered in tests/test_opening_payroll.py
+            if form in ("txwages", "dewages", "mswages", "945"):  # covered in test_opening_payroll.py and test_mswages.py
                 continue
             self.choose(form)
             if form == "941":

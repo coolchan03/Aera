@@ -24,7 +24,7 @@ Current list. The dated sections below are history and parts of them are out of 
 | Live bank feed (SimpleFIN) | Create a SimpleFIN Bridge token and give it to Aera |
 | Direct deposit and positive pay | Send your bank's positive pay layout; run a test NACHA file through its test channel |
 | E-filing (IRS, SSA, states) | Get transmitter or filer codes; attach SSA's 26efw2.pdf |
-| Mississippi and Delaware wage upload files | Download the states' upload layouts and attach them (mdes.ms.gov refuses automated fetches) |
+| Delaware unemployment wage upload file | Download the Delaware Division of Unemployment Insurance upload layout and attach it (Mississippi's was built 2027-01-02 from the MDES ICESA layout) |
 | 2027 withholding for AL, AR, GA, HI, LA, MD, ME, ND, NM, VT | Attach each state's 2027 guide (see SOURCE_SEARCH_2027.md) |
 | Device, screen reader and keyboard testing | Try the released apps and report what goes wrong |
 | Security review | Choose an outside reviewer |
@@ -64,7 +64,8 @@ Brought up to date 2027-01-01. Finished work is in `docs/AUDIT.md` and `PROGRESS
       desktop and the web, 2027-01-02; formula rows and columns and templates were already there.)
 - [ ] Backups on a schedule while Aera is closed.
 - [ ] Multi-currency books. There is an exchange gain or loss worksheet only.
-- [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas.
+- [ ] State unemployment returns other than Texas, Mississippi and Delaware, and upload files other than Texas and
+      Mississippi (and Delaware's paid leave file).
 - [ ] One paycheck split between states.
 - [ ] Using Aera offline beyond journal entries on the web and Android.
 - [ ] Owner, partner and shareholder records, and expenses by vehicle, for the Taxora export. The export says they are

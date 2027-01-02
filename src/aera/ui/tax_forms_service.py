@@ -15,9 +15,10 @@ FORMS = {"941": "Form 941 (quarterly)", "940": "Form 940 (annual FUTA)", "944": 
          "941x": "Form 941-X (correct a filed quarter)",
          "txwages": "Texas wage report upload file (TxUS CSV)",
          "dewages": "Delaware paid leave wage upload file (CSV)",
+         "mswages": "Mississippi wage report upload file (MDES ICESA UIWAGE.TXT)",
          "w4": "Form W-4 (blank, for an employee)",
          "w9": "Form W-9 (blank, for a vendor)"}
-YEARS_BY_FORM = {"txwages": (2026, 2027)}  # every other form is the 2026 revision only
+YEARS_BY_FORM = {"txwages": (2026, 2027), "mswages": (2026, 2027)}  # every other form is the 2026 revision only
 YEARS = ("2026", "2027")
 FIELDS = {
     "employer": ("name", "ein", "trade_name", "address", "city", "state", "zip", "state_id", "contact",
@@ -189,6 +190,15 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0",
             raise tax_forms.TaxFormError(str(error)) from None
         rows = content.decode().splitlines()
         values = {"employees": len(rows) - 3, "file": "Upload this CSV in the Texas Unemployment System (TxUS)."}
+        make = lambda: content
+    elif form == "mswages":
+        from aera import mswages, state_returns
+        try:
+            content = mswages.wage_file(_runs(workspace), quarter, employer, info["employees"], year)
+        except (mswages.MsWagesError, state_returns.StateReturnError) as error:
+            raise tax_forms.TaxFormError(str(error)) from None
+        values = {"employees": len(content.decode().splitlines()),
+                  "file": "Upload this file, named UIWAGE.TXT, with the UI-2 in the MDES employer portal."}
         make = lambda: content
     elif form == "dewages":
         from aera import dewages
